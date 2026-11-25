@@ -1,0 +1,155 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { signOut, useSession } from "@/lib/auth-client"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useTheme } from "@/components/theme-provider"
+import { Avatar } from "@/components/ui/avatar"
+import { Button } from "@workspace/ui/components/button"
+import { cn } from "@workspace/ui/lib/utils"
+import { Bell, Moon, Sun, User, LogOut, Building2, Menu } from "lucide-react"
+
+interface TopbarProps {
+  sidebarCollapsed: boolean
+  onToggleSidebar: () => void
+}
+
+export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
+  const pathname = usePathname()
+  const { data: session } = useSession()
+  const { resolvedTheme, setTheme } = useTheme()
+
+  // Get user initials for avatar fallback
+  const getInitials = (name?: string | null) => {
+    if (!name) return "U"
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
+  }
+
+  const userName = (session?.user as { name?: string } | undefined)?.name
+  const userEmail = (session?.user as { email?: string } | undefined)?.email
+
+  return (
+    <header
+      className={cn(
+        "sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 transition-all duration-300",
+        sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
+      )}
+      role="banner"
+    >
+      {/* Mobile sidebar toggle */}
+      <button
+        onClick={onToggleSidebar}
+        className="lg:hidden flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        aria-label={sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
+        aria-expanded={!sidebarCollapsed}
+        aria-controls="sidebar"
+      >
+        <Menu className="h-5 w-5" aria-hidden="true" />
+      </button>
+
+      {/* Page title */}
+      <div className="flex-1 min-w-0 hidden sm:block">
+        <h1 className="truncate text-lg font-semibold text-foreground">
+          {getPageTitle(pathname)}
+        </h1>
+      </div>
+
+      {/* Right side actions */}
+      <div className="flex items-center gap-2">
+        {/* Notification bell */}
+        <button
+          className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          aria-label="Notifications"
+        >
+          <Bell className="h-5 w-5" aria-hidden="true" />
+          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-medium text-destructive-foreground">
+            3
+          </span>
+        </button>
+
+        {/* Theme toggle */}
+        <button
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+        >
+          <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
+          <Moon className="h-5 w-5 hidden dark:block" aria-hidden="true" />
+        </button>
+
+        {/* User menu */}
+        <DropdownMenu>
+          {/* Trigger itself renders a <button>; nesting another <button> causes a hydration error. */}
+          <DropdownMenuTrigger
+            className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            aria-label="User menu"
+          >
+            <Avatar
+              className="h-8 w-8"
+              fallback={getInitials(userName)}
+              alt={userName || "User avatar"}
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <div className="flex flex-col space-y-1">
+                <p className="text-sm font-medium truncate">{userName || "User"}</p>
+                <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <Link href="/dashboard/settings" className="flex w-full items-center gap-2">
+                <User className="h-4 w-4" aria-hidden="true" />
+                Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <Link href="/dashboard/settings" className="flex w-full items-center gap-2">
+                <Building2 className="h-4 w-4" aria-hidden="true" />
+                Business Settings
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => signOut({ callbackURL: "/login" })}
+              className="text-destructive focus:text-destructive"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  )
+}
+
+function getPageTitle(pathname: string): string {
+  const titles: Record<string, string> = {
+    "/dashboard": "Overview",
+    "/dashboard/sales": "Sales",
+    "/dashboard/purchases": "Purchases",
+    "/dashboard/inventory": "Inventory",
+    "/dashboard/refills": "Refills",
+    "/dashboard/customers": "Customers",
+    "/dashboard/expenses": "Expenses",
+    "/dashboard/reports": "Reports",
+    "/dashboard/settings": "Settings",
+  }
+
+  // Find exact match or parent route
+  for (const [route, title] of Object.entries(titles)) {
+    if (pathname === route || pathname.startsWith(route + "/")) {
+      return title
+    }
+  }
+  return "Dashboard"
+}
