@@ -43,6 +43,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
 
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
+  const userImage = (session?.user as { image?: string | null } | undefined)?.image
   const pageTitle = getPageTitle(pathname, t)
   // The hamburger controls the mobile drawer; fall back to the rail
   // state only if a caller ever renders the topbar without it.
@@ -127,7 +128,9 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
           >
             <span className="relative inline-flex">
               <Avatar
+                key={userImage ?? "no-photo"}
                 className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
+                src={userImage || undefined}
                 fallback={getInitials(userName)}
                 alt={userName || t.topbar.avatarAlt}
               />

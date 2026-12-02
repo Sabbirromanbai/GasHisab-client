@@ -40,8 +40,9 @@ const EMPTY_TOUCHED: Record<FieldKey, boolean> = {
  * mobile: on success (Better Auth auto-signs-in), the business is created
  * through the tenant API with the mobile as its contact phone, which also
  * creates the owner membership the dashboard needs. Business creation is
- * best-effort — the account exists either way, and the dashboard's honest
- * empty state covers the "no business yet" case.
+ * best-effort — the account exists either way, and if it did not happen
+ * here, the dashboard's no-business gate collects the same name + phone
+ * and finishes the setup there.
  */
 export function SignupForm() {
   const [values, setValues] = useState<Record<FieldKey, string>>({
@@ -129,7 +130,23 @@ export function SignupForm() {
       })
 
       if (result.error) {
-        fail(result.error.message || "Sign up did not complete. Please try again.")
+        // Retry after an interrupted sign-up: the account was already
+        // created, so Better Auth refuses the email. That is NOT a dead
+        // end — signing in lands on the dashboard, whose no-business
+        // gate finishes the setup. Say so instead of echoing the raw
+        // "already exists" error.
+        const errorCode = (result.error as { code?: string }).code ?? ""
+        const errorMessage = result.error.message ?? ""
+        if (
+          errorCode.includes("ALREADY_EXISTS") ||
+          errorMessage.toLowerCase().includes("already exists")
+        ) {
+          fail(
+            "This email already has a GasHisab account. Sign in below to finish setting up your business."
+          )
+          return
+        }
+        fail(errorMessage || "Sign up did not complete. Please try again.")
         return
       }
       if (!result.data) {

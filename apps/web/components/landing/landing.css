@@ -9,13 +9,19 @@
 }
 
 /* ---- Typography: Fraunces/Archivo (EN) · Noto Serif Bengali/Hind Siliguri (BN) ---- */
+/* The Bengali fonts sit in EVERY stack as per-glyph fallbacks: Latin text
+   keeps Fraunces/Archivo, but a Bengali glyph always resolves to Hind
+   Siliguri / Noto Serif Bengali — never to a random system font. This
+   matters even in English mode, where the copy deliberately mixes Bangla
+   in (hero headline, marquee). Without it, that Bangla rendered in
+   whatever default font the visitor's phone happened to have. */
 .gh-landing {
-  font-family: var(--font-body), var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-body), var(--font-bn-body), var(--font-sans), system-ui, sans-serif;
 }
 
 .gh-landing h1,
 .gh-landing h2 {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-bn-display), Georgia, serif;
   letter-spacing: -0.01em;
 }
 
@@ -33,6 +39,14 @@
 /* Bangla script needs more vertical room. */
 .gh-landing[data-lang="bn"] :where(p, li, summary) {
   line-height: 1.9;
+}
+
+/* Wide Latin tracking (eyebrow labels, the hero stamp) spaces Bangla
+   words apart and splits conjuncts (যুক্তাক্ষর) when the browser applies
+   letter-spacing between grapheme clusters — flatten it in Bangla.
+   Same fix dashboard.css already carries for the dashboard. */
+.gh-landing[data-lang="bn"] [class*="tracking-"] {
+  letter-spacing: 0;
 }
 
 /* ---- Art-directed brand surfaces (not default Tailwind emerald/red) ---- */
@@ -419,6 +433,87 @@
   animation: gh-shine 3.4s ease-in-out infinite;
 }
 
+/* ---- Final polish pass: buttons, staggered children, pricing card ---- */
+/* Landing button treatment: a soft sheen sweeps across on hover, the
+   button lifts a touch, and presses down on click. The sheen is a blurred
+   bar of the button's own text colour, so one rule flatters the solid
+   green buttons and the outline ones alike. Transform/opacity only. */
+.gh-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.gh-btn::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 45%;
+  background: currentColor;
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateX(-220%) skewX(-18deg);
+  transition:
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.gh-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.gh-btn:hover::after {
+  opacity: 0.16;
+  transform: translateX(320%) skewX(-18deg);
+}
+
+.gh-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Staggered children: cards/steps/items inside a Reveal section rise in
+   one after another once the section becomes visible — scroll-triggered,
+   so it plays on mobile too, never hover-dependent. The stagger comes
+   from the --gh-delay custom property set inline per item. */
+.gh-reveal .gh-rise-in {
+  opacity: 0;
+}
+
+.gh-reveal.is-visible .gh-rise-in {
+  animation: gh-hero-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--gh-delay, 0s);
+}
+
+/* The pricing card drifts up and down very slowly — ribbon and card are
+   wrapped together, so the whole offer floats as one piece. */
+.gh-animate-float-slow {
+  animation: gh-float 9s ease-in-out infinite alternate;
+}
+
+/* Soft rings keep expanding out of the pricing card and fading away —
+   an animated border halo in brand green/amber, transform/opacity only. */
+@keyframes gh-card-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(1.04, 1.07);
+    opacity: 0;
+  }
+}
+
+.gh-card-ring {
+  animation: gh-card-ring 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gh-price-roll,
   .gh-pop,
@@ -457,5 +552,30 @@
     opacity: 1;
     transform: none;
     transition: none;
+  }
+
+  .gh-btn {
+    transition: none;
+  }
+
+  .gh-btn:hover,
+  .gh-btn:active {
+    transform: none;
+  }
+
+  .gh-btn::after {
+    display: none;
+  }
+
+  .gh-reveal .gh-rise-in,
+  .gh-reveal.is-visible .gh-rise-in {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+
+  .gh-animate-float-slow,
+  .gh-card-ring {
+    animation: none;
   }
 }

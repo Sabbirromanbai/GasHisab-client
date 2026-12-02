@@ -42,38 +42,82 @@ function priceFor(period: Period) {
   return { total, perMonth, saving }
 }
 
-/** Animates a price number between values; instant swap on reduced motion. */
+/**
+ * Price number with two brief, once-only rAF animations: it counts up
+ * from ৳0 the first time it scrolls into view, then rolls between values
+ * when the billing period changes. Instant swap on reduced motion, and
+ * the server renders the real figure — no-JS still shows the true price.
+ */
 function AnimatedPrice({ value }: { value: number }) {
   const { lang } = useLanguage()
   const [display, setDisplay] = React.useState(value)
   const displayRef = React.useRef(value)
   const frameRef = React.useRef(0)
+  const spanRef = React.useRef<HTMLSpanElement>(null)
+  const countedRef = React.useRef(false)
 
-  React.useEffect(() => {
-    const from = displayRef.current
-    if (from === value) return
-
+  const animateTo = React.useCallback((from: number, to: number, duration = 550) => {
+    cancelAnimationFrame(frameRef.current)
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      displayRef.current = value
-      setDisplay(value)
+      displayRef.current = to
+      setDisplay(to)
       return
     }
-
     const start = performance.now()
-    const duration = 550
     const tick = (now: number) => {
       const progress = Math.min((now - start) / duration, 1)
       const eased = 1 - Math.pow(1 - progress, 3)
-      const current = Math.round(from + (value - from) * eased)
+      const current = Math.round(from + (to - from) * eased)
       displayRef.current = current
       setDisplay(current)
       if (progress < 1) frameRef.current = requestAnimationFrame(tick)
     }
     frameRef.current = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frameRef.current)
-  }, [value])
+  }, [])
 
-  return <span className="tabular-nums">{formatNumber(display, lang)}</span>
+  // First scroll into view: count up from ৳0, once only.
+  React.useEffect(() => {
+    const node = spanRef.current
+    if (!node) return
+    if (typeof IntersectionObserver === "undefined") {
+      countedRef.current = true
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && !countedRef.current) {
+            countedRef.current = true
+            animateTo(0, displayRef.current, 900)
+            observer.disconnect()
+          }
+        }
+      },
+      { threshold: 0.4 }
+    )
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frameRef.current)
+    }
+  }, [animateTo])
+
+  // Period switches roll from the current figure to the new one — but
+  // only after the in-view count-up has had its turn.
+  React.useEffect(() => {
+    if (!countedRef.current) {
+      displayRef.current = value
+      return
+    }
+    if (displayRef.current === value) return
+    animateTo(displayRef.current, value)
+  }, [value, animateTo])
+
+  return (
+    <span ref={spanRef} className="tabular-nums">
+      {formatNumber(display, lang)}
+    </span>
+  )
 }
 
 export function Pricing() {
@@ -126,7 +170,7 @@ export function Pricing() {
                   aria-pressed={active}
                   onClick={() => setPeriodId(p.id)}
                   className={cn(
-                    "relative z-10 flex flex-col items-center justify-center gap-1 rounded-[1.15rem] px-1 py-2 transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "relative z-10 flex flex-col items-center justify-center gap-1 rounded-[1.15rem] px-1 py-2 transition-all duration-300 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     active ? "text-white" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -154,8 +198,9 @@ export function Pricing() {
         </div>
 
         {/* Single plan card — the FREE first-month ribbon sits on top of it
-            and is deliberately the loudest element in the section. */}
-        <div className="relative mx-auto mt-16 max-w-3xl">
+            and is deliberately the loudest element in the section. Ribbon
+            and card float together as one piece, very slowly. */}
+        <div className="gh-animate-float-slow relative mx-auto mt-16 max-w-3xl">
           <div className="absolute inset-x-0 -top-9 z-10 flex justify-center px-3">
             <div className="relative max-w-full">
               <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-[#e9a13b]" />
@@ -177,7 +222,18 @@ export function Pricing() {
             </div>
           </div>
 
-          <Reveal className="h-full">
+          <Reveal className="relative h-full">
+            {/* Animated border halo — rings expand out of the card and
+                fade, behind the card itself (transform/opacity only). */}
+            <span
+              aria-hidden="true"
+              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#175c3a]/40 dark:border-green-400/40"
+            />
+            <span
+              aria-hidden="true"
+              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#e9a13b]/50"
+              style={{ animationDelay: "1.7s" }}
+            />
             <article
               aria-label={copy.planName}
               className="relative flex h-full flex-col overflow-hidden rounded-3xl border-2 border-[#175c3a] bg-card px-6 pt-16 pb-7 text-center shadow-xl shadow-[#175c3a]/10 sm:px-9 dark:border-green-500 dark:shadow-green-500/10"
@@ -238,8 +294,12 @@ export function Pricing() {
               </p>
 
               <ul className="mt-7 grid flex-1 gap-x-8 gap-y-3 text-left sm:grid-cols-2">
-                {copy.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2.5 text-sm leading-snug text-foreground">
+                {copy.features.map((feature, index) => (
+                  <li
+                    key={feature}
+                    className="gh-rise-in flex items-start gap-2.5 text-sm leading-snug text-foreground"
+                    style={{ "--gh-delay": `${Math.min(index * 0.06, 0.54)}s` } as React.CSSProperties}
+                  >
                     <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-[#175c3a] p-0.5 text-white dark:bg-green-700">
                       <Check className="size-3.5" aria-hidden="true" />
                     </span>
@@ -251,11 +311,11 @@ export function Pricing() {
               <div className="mt-9 flex justify-center">
                 <Button
                   size="lg"
-                  className="h-12 w-full bg-[#175c3a] px-10 text-base font-bold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] sm:w-auto dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+                  className="gh-btn group h-12 w-full bg-[#175c3a] px-10 text-base font-bold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] sm:w-auto dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
                   render={<Link href="/signup" />}
                 >
                   {copy.cta}
-                  <ArrowRight aria-hidden="true" />
+                  <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
               </div>
             </article>

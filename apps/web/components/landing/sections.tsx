@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { useLanguage } from "@/components/landing/language"
+import { Reveal } from "@/components/landing/reveal"
 
 const PAIN_ICONS = [BookOpen, AlertTriangle, RefreshCw, Wallet] as const
 const FEATURE_ICONS = [Users, RefreshCw, Banknote, ClipboardList, Boxes, Receipt, BarChart3, TrendingUp] as const
@@ -42,19 +43,20 @@ export function PainSolution() {
           {t.pain.items.map((item, index) => {
             const Icon = PAIN_ICONS[index] ?? BookOpen
             return (
-              <article
-                key={item.pain}
-                className={`rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
-              >
-                <div className="flex items-start justify-center sm:justify-between">
-                  <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
-                  <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
-                    {NUMERALS[lang][index]}
-                  </span>
-                </div>
-                <h3 className="mt-3 font-semibold text-card-foreground">{item.pain}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.solution}</p>
-              </article>
+              <Reveal key={item.pain} delay={index * 90} className="h-full">
+                <article
+                  className={`h-full rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
+                >
+                  <div className="flex items-start justify-center sm:justify-between">
+                    <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                    <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
+                      {NUMERALS[lang][index]}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-semibold text-card-foreground">{item.pain}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.solution}</p>
+                </article>
+              </Reveal>
             )
           })}
         </div>
@@ -80,21 +82,22 @@ export function Features() {
           {t.features.items.map((feature, index) => {
             const Icon = FEATURE_ICONS[index] ?? Boxes
             return (
-              <article
-                key={feature.title}
-                className={`group rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 sm:text-left hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5 ${index === 0 ? "sm:col-span-2" : ""}`}
-              >
-                <div className="flex items-start justify-center sm:justify-between">
-                  <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 dark:bg-green-400/10">
-                    <Icon className="size-5.5 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+              <Reveal key={feature.title} delay={index * 70} className={`h-full ${index === 0 ? "sm:col-span-2" : ""}`}>
+                <article
+                  className="group h-full rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 sm:text-left hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5"
+                >
+                  <div className="flex items-start justify-center sm:justify-between">
+                    <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 transition-transform duration-300 group-hover:scale-110 dark:bg-green-400/10">
+                      <Icon className="size-5.5 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                    </div>
+                    <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
+                      {NUMERALS[lang][index]}
+                    </span>
                   </div>
-                  <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
-                    {NUMERALS[lang][index]}
-                  </span>
-                </div>
-                <h3 className="mt-4 font-semibold text-card-foreground">{feature.title}</h3>
-                <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
-              </article>
+                  <h3 className="mt-4 font-semibold text-card-foreground">{feature.title}</h3>
+                  <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
+                </article>
+              </Reveal>
             )
           })}
         </div>

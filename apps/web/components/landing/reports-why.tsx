@@ -1,5 +1,6 @@
 "use client"
 
+import type { CSSProperties } from "react"
 import { BarChart3, Coins, FileText, Languages, Scale, ShieldCheck, Smartphone } from "lucide-react"
 
 import { useLanguage } from "@/components/landing/language"
@@ -27,8 +28,12 @@ export function Reports() {
             </h2>
             <p className="mt-4 leading-relaxed text-muted-foreground">{t.reports.body}</p>
             <ul className="mt-6 space-y-2.5 text-sm text-foreground">
-              {t.reports.bullets.map((item) => (
-                <li key={item} className="flex items-center justify-center gap-2.5 lg:justify-start">
+              {t.reports.bullets.map((item, index) => (
+                <li
+                  key={item}
+                  className="gh-rise-in flex items-center justify-center gap-2.5 lg:justify-start"
+                  style={{ "--gh-delay": `${index * 0.08}s` } as CSSProperties}
+                >
                   <span className="size-1.5 shrink-0 rounded-full bg-[#175c3a] dark:bg-green-400" aria-hidden="true" />
                   {item}
                 </li>
@@ -39,7 +44,11 @@ export function Reports() {
             {t.reports.cards.map((point, index) => {
               const Icon = REPORT_ICONS[index] ?? BarChart3
               return (
-                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40">
+                <article
+                  key={point.title}
+                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40"
+                  style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
+                >
                   <div className="flex justify-center sm:justify-start">
                     <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
                   </div>
@@ -72,7 +81,11 @@ export function WhyGasHisab() {
           {t.why.items.map((point, index) => {
             const Icon = WHY_ICONS[index] ?? Coins
             return (
-              <article key={point.title} className="rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left">
+              <article
+                key={point.title}
+                className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left"
+                style={{ "--gh-delay": `${index * 0.09}s` } as CSSProperties}
+              >
                 <div className="flex justify-center sm:justify-start">
                   <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
                 </div>

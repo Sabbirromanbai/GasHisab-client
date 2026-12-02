@@ -6,9 +6,10 @@ import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
+import { NoBusinessOnboarding } from "./no-business-onboarding"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { ToastProvider } from "@/components/toast"
-import { fetchSubscription } from "@/lib/api"
+import { fetchBusinesses, fetchSubscription } from "@/lib/api"
 import { cn } from "@workspace/ui/lib/utils"
 
 import "./dashboard.css"
@@ -46,6 +47,33 @@ function DashboardShell({ children }: DashboardLayoutProps) {
   // reachable even when the admin's own business is locked.
   const [subscriptionStatus, setSubscriptionStatus] = React.useState<string | null>(null)
   const locked = subscriptionStatus === "expired" || subscriptionStatus === "cancelled"
+
+  // No-business gate: sign-up creates the auth account first and the
+  // business second — if the second step was interrupted, the account
+  // exists with ZERO businesses and every tenant page fails with a
+  // misleading "check connection" card (there is no business to scope
+  // requests to). Detect that state once on boot and swap the whole
+  // shell for the onboarding form that finishes the setup. A FAILED
+  // check never gates: stay silent and render the app as before, the
+  // same "never lock on a guess" rule as the subscription check below.
+  // /admin/* is exempt — the platform panel must stay reachable even
+  // for an admin account that has no business of its own.
+  const [businessGate, setBusinessGate] = React.useState<"unknown" | "ready" | "empty">("unknown")
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchBusinesses(controller.signal)
+      .then((businesses) => {
+        if (!controller.signal.aborted) {
+          setBusinessGate(businesses.length > 0 ? "ready" : "empty")
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBusinessGate("ready")
+      })
+    return () => controller.abort()
+  }, [])
+  const onAdminRoute = (pathname ?? "").startsWith("/admin")
+  const gateActive = businessGate === "empty" && !onAdminRoute
   React.useEffect(() => {
     const controller = new AbortController()
     fetchSubscription(controller.signal)
@@ -122,6 +150,22 @@ function DashboardShell({ children }: DashboardLayoutProps) {
       setSidebarCollapsed((collapsed) => !collapsed)
     }
   }, [])
+
+  // No-business gate — deliberately AFTER every hook in this shell, so
+  // the swap never changes hook order between renders. The onboarding
+  // screen replaces the sidebar, topbar and page content entirely; the
+  // root keeps the gh-dash scope and language attributes it relies on.
+  if (gateActive) {
+    return (
+      <div
+        className="gh-dash min-h-screen bg-background text-foreground antialiased"
+        data-lang={lang}
+        lang={lang === "bn" ? "bn" : "en"}
+      >
+        <NoBusinessOnboarding />
+      </div>
+    )
+  }
 
   return (
     <div

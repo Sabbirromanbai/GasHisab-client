@@ -7,9 +7,16 @@ import { Button } from "@workspace/ui/components/button"
 import { ThemeToggle } from "@/components/landing/theme-toggle"
 import { LanguageToggle, useLanguage } from "@/components/landing/language"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { useSession } from "@/lib/auth-client"
 
 export function SiteHeader() {
   const { t } = useLanguage()
+  // Client-side session check only — the page stays statically generated.
+  // Until the session resolves we render the logged-out buttons (the
+  // neutral default); a signed-in visitor then sees the Dashboard CTA
+  // swap in, never a "Login" button for an account they're already in.
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
 
   const navLinks = [
     { href: "#features", label: t.nav.features },
@@ -50,18 +57,33 @@ export function SiteHeader() {
           {/* Theme toggle stays visible at EVERY width — the user asked for
               it on mobile too, so it is never hidden or moved to the menu. */}
           <ThemeToggle />
-          {/* Login stays visible at every width — never buried in the menu. */}
-          <Button
-            variant="outline"
-            className="h-9 px-2.5 text-sm font-semibold whitespace-nowrap sm:px-4"
-            render={<Link href="/login" />}
-          >
-            {t.nav.login}
-          </Button>
-          <Button size="lg" className="hidden bg-[#175c3a] text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600 xl:inline-flex" render={<Link href="/login" />}>
-            {t.nav.cta}
-            <ArrowRight aria-hidden="true" />
-          </Button>
+          {loggedIn ? (
+            /* Signed in: one clear way back into the app, visible at every
+               width — same slot the Login button held. */
+            <Button
+              size="lg"
+              className="gh-btn group h-9 bg-[#175c3a] px-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-[#12492e] sm:px-4 dark:bg-green-700 dark:hover:bg-green-600"
+              render={<Link href="/dashboard" />}
+            >
+              {t.nav.dashboard}
+              <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
+            </Button>
+          ) : (
+            <>
+              {/* Login stays visible at every width — never buried in the menu. */}
+              <Button
+                variant="outline"
+                className="gh-btn h-9 px-2.5 text-sm font-semibold whitespace-nowrap sm:px-4"
+                render={<Link href="/login" />}
+              >
+                {t.nav.login}
+              </Button>
+              <Button size="lg" className="gh-btn group hidden bg-[#175c3a] text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600 xl:inline-flex" render={<Link href="/login" />}>
+                {t.nav.cta}
+                <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
+              </Button>
+            </>
+          )}
 
           <details className="relative lg:hidden">
             <summary
@@ -81,10 +103,10 @@ export function SiteHeader() {
                 </a>
               ))}
               <a
-                href="/login"
-                className="mt-1 block rounded-lg bg-[#175c3a] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#12492e] focus-visible:outline-2 focus-visible:outline-ring dark:bg-green-700 dark:hover:bg-green-600"
+                href={loggedIn ? "/dashboard" : "/login"}
+                className="gh-btn mt-1 block rounded-lg bg-[#175c3a] px-3 py-2 text-sm font-semibold text-white hover:bg-[#12492e] focus-visible:outline-2 focus-visible:outline-ring dark:bg-green-700 dark:hover:bg-green-600"
               >
-                {t.nav.cta}
+                {loggedIn ? t.nav.dashboard : t.nav.cta}
               </a>
             </nav>
           </details>

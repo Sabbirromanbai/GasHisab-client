@@ -13,6 +13,7 @@ export const en = {
     pricing: "Pricing",
     faq: "FAQ",
     login: "Login",
+    dashboard: "Go to Dashboard",
     cta: "Get early access",
     menu: "Open menu",
     home: "GasHisab home",
@@ -20,7 +21,7 @@ export const en = {
     mobile: "Mobile",
   },
   hero: {
-    stamp: "Early access · Chittagong first",
+    stamp: "Early access · Now across Bangladesh",
     titleA: "বাকির খাতা থেকে",
     titleB: "মুক্তি",
     titleC: "— your whole LPG business,",
@@ -32,6 +33,7 @@ export const en = {
     trust1: "Made for Bangladesh LPG dealers",
     trust2: "English app, Bangla toggle inside",
     trust3: "Runs on the phone in your pocket",
+    trust4: "24/7 WhatsApp support — we're here, day or night",
     chip1Title: "Exchange recorded",
     chip1Body: "Empty received → full delivered. Due updated in the same entry.",
     chip2Title: "Plant batch tracked",
@@ -62,7 +64,7 @@ export const en = {
   pain: {
     label: "প্রতিদিনের ঝামেলা · The daily grind",
     heading: "Problems every dealer in the godown already knows",
-    side: "GasHisab was sketched from real dealer days in Chittagong — the khata, the godown, the plant queue — not from a generic shop template.",
+    side: "GasHisab was sketched from real dealer days across Bangladesh — the khata, the godown, the plant queue — not from a generic shop template.",
     items: [
       {
         pain: "Due khata in a paper notebook",
@@ -158,14 +160,14 @@ export const en = {
       "Purchases + supplier due (purchase & refill separate)",
       "Expense tracking",
       "Full dashboard, reports & month-end summary",
-      "Priority support",
+      "24/7 WhatsApp support",
       "Early access to new features",
     ],
   },
   why: {
     label: "কেন GasHisab · Why GasHisab",
     heading: "Built for Bangladesh, built for dealers",
-    sub: "Not imported software adapted later — GasHisab starts from how LPG dealerships in Bangladesh actually run, beginning with dealers in Chittagong.",
+    sub: "Not imported software adapted later — GasHisab starts from how LPG dealerships actually run, in every corner of Bangladesh.",
     items: [
       { title: "Poisha-accurate money", description: "Every amount is calculated in integer poisha — no rounding drift, no paisa quietly disappearing from your totals." },
       { title: "Bangla when you want it", description: "The app runs in English by default with a persistent Bangla toggle, so staff can work in the language they are comfortable in." },
@@ -176,7 +178,7 @@ export const en = {
   cta: {
     label: "Early access · ফাউন্ডিং ডিলার",
     heading: "Be a founding dealer of GasHisab",
-    body: "We are onboarding a first group of LPG dealers now. Founding dealers shape the product with their feedback and get set up with hands-on help — starting with Chittagong.",
+    body: "We are onboarding a first group of LPG dealers now. Founding dealers shape the product with their feedback and get set up with hands-on help — wherever in Bangladesh you are.",
     primary: "Request early access",
     secondary: "Read the FAQ",
     note: "Founding dealers lock this pricing for life — see the price above and join before early access closes.",
@@ -185,12 +187,13 @@ export const en = {
     label: "সাধারণ প্রশ্ন · FAQ",
     heading: "Questions dealers ask us",
     items: [
-      { q: "Who is GasHisab for?", a: "LPG dealers and distributors in Bangladesh who sell refill and new cylinders and currently track customers, due and stock in notebooks or spreadsheets. It is built first for dealers in Chittagong and expanding from there." },
+      { q: "Who is GasHisab for?", a: "LPG dealers and distributors across Bangladesh who sell refill and new cylinders and currently track customers, due and stock in notebooks or spreadsheets. Wherever your dealership is in the country, GasHisab is built for you." },
       { q: "Does GasHisab control or set my selling price?", a: "Never. GasHisab does not set, suggest, control or enforce your prices. You enter your own selling price for every product and sale — the platform only records the price you choose." },
       { q: "Does it work on a mobile phone?", a: "Yes. GasHisab is mobile-first: sales, refills, collections and stock checks are designed to be done from a phone at the counter, in the godown or on the road." },
       { q: "Is my business data private?", a: "Yes. Each business's data is kept separate and tied to that business only. Your customers, prices, stock and dues are not visible to any other dealer." },
       { q: "How is a refill different from a normal sale in GasHisab?", a: "A refill is an exchange: the customer returns an empty cylinder and receives a full one, and your empties later go to the plant for refilling. GasHisab tracks that whole cycle — including plant batches and pending returns — instead of treating it as a plain sale." },
-      { q: "When can I start using it?", a: "GasHisab is in early access. Founding dealers are being onboarded first, starting in Chittagong. Sign in to request early access and we will be in touch as places open." },
+      { q: "What if I get stuck or need help?", a: "Message us on WhatsApp any time — support runs 24/7, day and night, anywhere in Bangladesh. From first setup to a problem at the counter, we are here to help." },
+      { q: "When can I start using it?", a: "GasHisab is in early access. Founding dealers are being onboarded first, all across Bangladesh. Sign in to request early access and we will be in touch as places open." },
     ],
   },
   footer: {
@@ -201,6 +204,8 @@ export const en = {
     startLinks: ["Login", "Request early access", "FAQ"],
     rights: "All rights reserved.",
     madeFor: "Made for LPG dealers in Bangladesh.",
+    support: "24/7 WhatsApp support",
+    supportNumber: "+880 1608-941748",
   },
 }
 
@@ -215,6 +220,7 @@ export const bn: Dictionary = {
     pricing: "দাম",
     faq: "প্রশ্নোত্তর",
     login: "লগইন",
+    dashboard: "ড্যাশবোর্ডে যান",
     cta: "আগাম অ্যাক্সেস নিন",
     menu: "মেনু খুলুন",
     home: "GasHisab হোম",
@@ -222,7 +228,7 @@ export const bn: Dictionary = {
     mobile: "মোবাইল",
   },
   hero: {
-    stamp: "আগাম অ্যাক্সেস · প্রথমে চট্টগ্রাম",
+    stamp: "আগাম অ্যাক্সেস · এখন সারা বাংলাদেশে",
     titleA: "বাকির খাতা থেকে",
     titleB: "মুক্তি",
     titleC: "— আপনার পুরো LPG ব্যবসা,",
@@ -234,6 +240,7 @@ export const bn: Dictionary = {
     trust1: "বাংলাদেশের LPG ডিলারদের জন্য তৈরি",
     trust2: "ইংরেজি অ্যাপ, ভেতরে বাংলা টগল",
     trust3: "পকেটের ফোনেই চলে",
+    trust4: "২৪/৭ WhatsApp সাপোর্ট — দিনে-রাতে আমরা আছি",
     chip1Title: "এক্সচেঞ্জ লেখা হয়েছে",
     chip1Body: "খালি এসেছে → ভরা গেছে। একই এন্ট্রিতে বাকি আপডেট।",
     chip2Title: "প্ল্যান্ট ব্যাচ ট্র্যাক হচ্ছে",
@@ -264,7 +271,7 @@ export const bn: Dictionary = {
   pain: {
     label: "প্রতিদিনের ঝামেলা",
     heading: "গোডাউনের প্রতিটা ডিলার এই সমস্যাগুলো চেনে",
-    side: "GasHisab আঁকা হয়েছে চট্টগ্রামের আসল ডিলারদের দিন দেখে — খাতা, গোডাউন, প্ল্যান্টের লাইন — কোনো সাধারণ দোকানের টেমপ্লেট থেকে নয়।",
+    side: "GasHisab আঁকা হয়েছে সারা বাংলাদেশের আসল ডিলারদের দিন দেখে — খাতা, গোডাউন, প্ল্যান্টের লাইন — কোনো সাধারণ দোকানের টেমপ্লেট থেকে নয়।",
     items: [
       {
         pain: "কাগজের খাতায় বাকির হিসাব",
@@ -360,14 +367,14 @@ export const bn: Dictionary = {
       "কেনাকাটা + সাপ্লায়ারের বাকি (কেনা ও রিফিল আলাদা)",
       "খরচের হিসাব",
       "পুরো ড্যাশবোর্ড, রিপোর্ট ও মাস-শেষের সারাংশ",
-      "অগ্রাধিকার সাপোর্ট",
+      "২৪/৭ WhatsApp সাপোর্ট",
       "নতুন ফিচারে আগাম অ্যাক্সেস",
     ],
   },
   why: {
     label: "কেন GasHisab",
     heading: "বাংলাদেশের জন্য, ডিলারদের জন্য তৈরি",
-    sub: "বাইরের সফটওয়্যার পরে মানিয়ে নেওয়া নয় — GasHisab শুরু হয় বাংলাদেশের LPG ডিলারশিপ যেভাবে চলে সেখান থেকে, প্রথমে চট্টগ্রামের ডিলারদের নিয়ে।",
+    sub: "বাইরের সফটওয়্যার পরে মানিয়ে নেওয়া নয় — GasHisab শুরু হয় বাংলাদেশের LPG ডিলারশিপ যেভাবে চলে সেখান থেকে — দেশের প্রতিটা প্রান্তের ডিলারদের জন্য।",
     items: [
       { title: "পয়সা পর্যন্ত নির্ভুল টাকা", description: "প্রতিটা অঙ্ক ইন্টিজার পয়সায় হিসাব হয় — রাউন্ডিংয়ের গরমিল নেই, পয়সা চুপচাপ হারিয়েও যায় না।" },
       { title: "চাইলেই বাংলা", description: "অ্যাপ চলে ইংরেজিতে, সঙ্গে স্থায়ী বাংলা টগল — স্টাফরা নিজের স্বস্তির ভাষায় কাজ করতে পারে।" },
@@ -378,7 +385,7 @@ export const bn: Dictionary = {
   cta: {
     label: "আগাম অ্যাক্সেস · ফাউন্ডিং ডিলার",
     heading: "GasHisab-এর ফাউন্ডিং ডিলার হোন",
-    body: "আমরা এখন প্রথম দলের LPG ডিলারদের নিচ্ছি। ফাউন্ডিং ডিলাররা নিজেদের মতামত দিয়ে প্রোডাক্টটা গড়েন আর হাতে-কলমে সাহায্যে সেটআপ পান — শুরু চট্টগ্রাম থেকে।",
+    body: "আমরা এখন প্রথম দলের LPG ডিলারদের নিচ্ছি। ফাউন্ডিং ডিলাররা নিজেদের মতামত দিয়ে প্রোডাক্টটা গড়েন আর হাতে-কলমে সাহায্যে সেটআপ পান — বাংলাদেশের যেকোনো জায়গা থেকেই।",
     primary: "আগাম অ্যাক্সেস চান",
     secondary: "প্রশ্নোত্তর পড়ুন",
     note: "ফাউন্ডিং ডিলারদের জন্য এই দাম সারাজীবন লক থাকে — ওপরের দামটা দেখুন আর আগাম অ্যাক্সেস শেষ হওয়ার আগেই যোগ দিন।",
@@ -387,12 +394,13 @@ export const bn: Dictionary = {
     label: "সাধারণ প্রশ্ন",
     heading: "ডিলাররা আমাদের যা জিজ্ঞেস করেন",
     items: [
-      { q: "GasHisab কাদের জন্য?", a: "বাংলাদেশের LPG ডিলার ও ডিস্ট্রিবিউটরদের জন্য, যারা রিফিল ও নতুন সিলিন্ডার বিক্রি করেন আর এখন কাস্টমার, বাকি ও স্টক খাতা বা স্প্রেডশিটে রাখেন। প্রথমে চট্টগ্রামের ডিলারদের জন্য তৈরি, সেখান থেকে বিস্তার।" },
+      { q: "GasHisab কাদের জন্য?", a: "সারা বাংলাদেশের LPG ডিলার ও ডিস্ট্রিবিউটরদের জন্য, যারা রিফিল ও নতুন সিলিন্ডার বিক্রি করেন আর এখন কাস্টমার, বাকি ও স্টক খাতা বা স্প্রেডশিটে রাখেন। দেশের যেখানেই আপনার ডিলারশিপ হোক, GasHisab আপনার জন্যই তৈরি।" },
       { q: "GasHisab কি আমার বিক্রির দাম ঠিক করে দেয়?", a: "কখনোই না। GasHisab আপনার দাম ঠিক করে না, পরামর্শও দেয় না, চাপিয়েও দেয় না। প্রতিটা প্রোডাক্ট ও বিক্রির দাম আপনি নিজে দেন — প্ল্যাটফর্ম শুধু আপনার দেওয়া দামটাই লিখে রাখে।" },
       { q: "এটা কি মোবাইল ফোনে চলে?", a: "হ্যাঁ। GasHisab মোবাইল-ফার্স্ট: বিক্রি, রিফিল, আদায় আর স্টক দেখা — সব ফোন থেকে করার জন্য তৈরি, কাউন্টারে, গোডাউনে বা রাস্তায়।" },
       { q: "আমার ব্যবসার ডেটা কি গোপন থাকে?", a: "হ্যাঁ। প্রতিটা ব্যবসার ডেটা আলাদা রাখা হয়, শুধু সেই ব্যবসার সঙ্গেই যুক্ত। আপনার কাস্টমার, দাম, স্টক আর বাকি অন্য কোনো ডিলার দেখতে পায় না।" },
       { q: "GasHisab-এ রিফিল সাধারণ বিক্রি থেকে আলাদা কেন?", a: "রিফিল একটা বিনিময়: কাস্টমার খালি সিলিন্ডার ফেরত দেয়, ভরা নেয়; আপনার খালিগুলো পরে প্ল্যান্টে রিফিলে যায়। GasHisab পুরো চক্রটাই ট্র্যাক করে — প্ল্যান্ট ব্যাচ ও পেন্ডিং ফেরতসহ — সাধারণ বিক্রি হিসেবে নয়।" },
-      { q: "আমি কবে থেকে ব্যবহার করতে পারব?", a: "GasHisab এখন আগাম অ্যাক্সেসে আছে। ফাউন্ডিং ডিলারদের আগে নেওয়া হচ্ছে, শুরু চট্টগ্রাম থেকে। সাইন ইন করে আগাম অ্যাক্সেস চান — জায়গা খুললেই আমরা যোগাযোগ করব।" },
+      { q: "আটকে গেলে বা সাহায্য লাগলে কী করব?", a: "যেকোনো সময় WhatsApp-এ মেসেজ করুন — সাপোর্ট ২৪/৭, দিনে-রাতে, সারা বাংলাদেশে। প্রথম সেটআপ থেকে কাউন্টারের যেকোনো সমস্যায় আমরা সাহায্যের জন্য আছি।" },
+      { q: "আমি কবে থেকে ব্যবহার করতে পারব?", a: "GasHisab এখন আগাম অ্যাক্সেসে আছে। ফাউন্ডিং ডিলারদের আগে নেওয়া হচ্ছে, সারা বাংলাদেশ জুড়ে। সাইন ইন করে আগাম অ্যাক্সেস চান — জায়গা খুললেই আমরা যোগাযোগ করব।" },
     ],
   },
   footer: {
@@ -403,6 +411,8 @@ export const bn: Dictionary = {
     startLinks: ["লগইন", "আগাম অ্যাক্সেস চান", "প্রশ্নোত্তর"],
     rights: "সর্বস্বত্ব সংরক্ষিত।",
     madeFor: "বাংলাদেশের LPG ডিলারদের জন্য তৈরি।",
+    support: "২৪/৭ WhatsApp সাপোর্ট",
+    supportNumber: "+৮৮০ ১৬০৮-৯৪১৭৪৮",
   },
 }
 

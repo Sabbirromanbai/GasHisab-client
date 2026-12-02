@@ -44,7 +44,9 @@ export default function Page() {
             <Faq />
           </Reveal>
         </main>
-        <SiteFooter />
+        <Reveal>
+          <SiteFooter />
+        </Reveal>
       </div>
     </LanguageProvider>
   )

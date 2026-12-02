@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Building2, Moon, Sun, UserRound } from "lucide-react"
+import { Building2, Camera, Moon, Sun, Trash2, UserRound } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -10,12 +10,14 @@ import {
   updateBusinessProfile,
   type BusinessSummary,
 } from "@/lib/api"
-import { useSession } from "@/lib/auth-client"
+import { authClient, useSession } from "@/lib/auth-client"
+import { Avatar } from "@/components/ui/avatar"
 import { useTheme } from "@/components/theme-provider"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
 import { DashboardLanguageToggle } from "./language"
 import {
+  BTN_GHOST,
   BTN_PRIMARY,
   CARD_SHADOW,
   ErrorState,
@@ -33,12 +35,13 @@ import {
  * (PATCH /api/businesses/:id; the slug is permanent and shown
  * read-only with a note). Non-owners see the same fields locked,
  * with the honest reason — and a 403 from the API says the same.
- * The account block reads the Better Auth session; preferences wire
- * the real language + theme controls.
+ * The profile block at the top edits the signed-in user through
+ * Better Auth's update-user endpoint (name + image; the photo is a
+ * small data-URI JPEG stored in user.image — no backend change, no
+ * upload service). Preferences wire the real language + theme controls.
  */
 export function SettingsPage() {
   const { t } = useDashboardLanguage()
-  const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
 
   const { data: business, error, loading, reload } = useApiData(
@@ -46,13 +49,14 @@ export function SettingsPage() {
     []
   )
 
-  const user = session?.user as
-    | { name?: string; email?: string; createdAt?: string }
-    | undefined
-
   return (
     <div className="space-y-6">
       <PageHeader title={t.pages.settings.heading} sub={t.pages.settings.sub} />
+
+      {/* The dealer's own profile — name + photo, saved through Better
+          Auth's update-user endpoint. Independent of the business fetch
+          below, so it renders (and works) even if that fetch fails. */}
+      <ProfileForm />
 
       {loading && <SkeletonRows rows={3} />}
       {error && <ErrorState onRetry={reload} />}
@@ -78,22 +82,6 @@ export function SettingsPage() {
           </section>
 
           <div className="space-y-4">
-            <section
-              className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-6", CARD_SHADOW)}
-              style={{ animationDelay: "80ms" }}
-            >
-              <h2 className="flex items-center gap-2.5 text-base font-bold tracking-tight">
-                <span className="inline-flex rounded-xl bg-[#e9a13b]/15 p-2 text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/20 dark:text-amber-300">
-                  <UserRound className="h-4 w-4" aria-hidden="true" />
-                </span>
-                {t.pages.settings.userTitle}
-              </h2>
-              <dl className="mt-4 space-y-2.5 text-sm">
-                <ProfileRow label={t.common.name} value={user?.name || "—"} />
-                <ProfileRow label={t.common.email} value={user?.email || "—"} />
-              </dl>
-            </section>
-
             <section
               className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-6", CARD_SHADOW)}
               style={{ animationDelay: "160ms" }}
@@ -265,6 +253,214 @@ function BusinessProfileForm({
         </button>
       )}
     </form>
+  )
+}
+
+/**
+ * Load an image file, centre-crop it to a square and encode it as a
+ * small JPEG data URI for user.image. 256×256 at q0.85 lands well
+ * under ~60KB for real photos; the step-down passes are a safety net
+ * for unusually noisy images so the stored string stays < ~150KB.
+ */
+async function fileToSquareJpegDataUri(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error("image load failed"))
+      el.src = url
+    })
+    const side = Math.min(img.naturalWidth, img.naturalHeight)
+    if (!side) throw new Error("empty image")
+    const sx = (img.naturalWidth - side) / 2
+    const sy = (img.naturalHeight - side) / 2
+    const render = (size: number, quality: number): string => {
+      const canvas = document.createElement("canvas")
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext("2d")
+      if (!ctx) throw new Error("no 2d context")
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size)
+      return canvas.toDataURL("image/jpeg", quality)
+    }
+    let uri = render(256, 0.85)
+    if (uri.length > 150_000) uri = render(192, 0.8)
+    if (uri.length > 150_000) uri = render(128, 0.75)
+    return uri
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "U"
+  return parts
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+/**
+ * Profile — the signed-in dealer's own name + photo. Saves through
+ * authClient.updateUser (POST /api/auth/update-user), which also
+ * refreshes the session cookie; the explicit refetch makes the
+ * topbar avatar/name update in place. The photo draft is only sent
+ * when it was actually changed, so a name-only save never rewrites
+ * (or wipes) the stored image.
+ */
+function ProfileForm() {
+  const { t } = useDashboardLanguage()
+  const toast = useToast()
+  const { data: session, refetch } = useSession()
+  const user = session?.user as
+    | { name?: string; email?: string; image?: string | null }
+    | undefined
+
+  const [name, setName] = React.useState("")
+  const [draftImage, setDraftImage] = React.useState<string | null>(null)
+  const [imageTouched, setImageTouched] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const [processing, setProcessing] = React.useState(false)
+  const fileRef = React.useRef<HTMLInputElement>(null)
+  const seededForRef = React.useRef<string | null>(null)
+
+  // Seed the form from the session once it arrives. Keyed by email so
+  // the post-save refetch (same user, new name/photo) never clobbers
+  // what is already on screen — local state already matches it.
+  React.useEffect(() => {
+    if (!user) return
+    const key = user.email ?? ""
+    if (seededForRef.current === key) return
+    seededForRef.current = key
+    setName(user.name ?? "")
+    setDraftImage(user.image ?? null)
+    setImageTouched(false)
+  }, [user])
+
+  const onPickFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    // Reset so picking the same file twice still fires onChange.
+    event.target.value = ""
+    if (!file) return
+    if (!file.type.startsWith("image/")) {
+      toast.error(t.pages.settings.photoInvalid)
+      return
+    }
+    setProcessing(true)
+    try {
+      const uri = await fileToSquareJpegDataUri(file)
+      setDraftImage(uri)
+      setImageTouched(true)
+    } catch {
+      toast.error(t.common.somethingWrong)
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) {
+      toast.error(t.common.somethingWrong)
+      return
+    }
+    setBusy(true)
+    try {
+      const { error } = await authClient.updateUser({
+        name: trimmed,
+        ...(imageTouched ? { image: draftImage } : {}),
+      })
+      if (error) throw error
+      toast.success(t.pages.settings.profileSavedToast)
+      setImageTouched(false)
+      await refetch()
+    } catch {
+      toast.error(t.common.somethingWrong)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section
+      className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-6", CARD_SHADOW)}
+      style={{ animationDelay: "40ms" }}
+    >
+      <h2 className="flex items-center gap-2.5 text-base font-bold tracking-tight">
+        <span className="inline-flex rounded-xl bg-[#e9a13b]/15 p-2 text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/20 dark:text-amber-300">
+          <UserRound className="h-4 w-4" aria-hidden="true" />
+        </span>
+        {t.pages.settings.profileTitle}
+      </h2>
+
+      <form onSubmit={submit} className="mt-5 flex flex-col gap-6 sm:flex-row">
+        <div className="flex shrink-0 flex-col items-center gap-3">
+          <Avatar
+            key={draftImage ?? "no-photo"}
+            className="h-20 w-20 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background [&>span]:text-[26px] [&>span]:font-bold dark:ring-[#e9a13b]/30"
+            src={draftImage ?? undefined}
+            fallback={initialsOf(name || user?.name || "")}
+            alt={user?.name || t.pages.settings.profileTitle}
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={onPickFile}
+          />
+          <div className="flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={processing || busy}
+              className={cn(BTN_GHOST, "h-9 px-3.5 text-[13px]")}
+            >
+              <Camera className="size-4" aria-hidden="true" />
+              {processing ? t.common.loading : t.pages.settings.changePhoto}
+            </button>
+            {draftImage && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftImage(null)
+                  setImageTouched(true)
+                }}
+                disabled={processing || busy}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                {t.pages.settings.removePhoto}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-3">
+          <Field label={t.common.name}>
+            <input
+              className={INPUT_CLASS}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+            />
+          </Field>
+          <Field label={t.common.email}>
+            <input className={INPUT_CLASS} value={user?.email ?? ""} readOnly disabled />
+          </Field>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {t.pages.settings.photoHint}
+          </p>
+          <button type="submit" disabled={busy || processing} className={cn(BTN_PRIMARY, "mt-1")}>
+            {busy ? t.common.saving : t.common.save}
+          </button>
+        </div>
+      </form>
+    </section>
   )
 }
 

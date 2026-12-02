@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     "refill management software",
     "dealer due tracking",
     "GasHisab",
-    "LPG business software Chittagong",
+    "LPG business software Bangladesh",
   ],
   authors: [{ name: "GasHisab" }],
   creator: "GasHisab",

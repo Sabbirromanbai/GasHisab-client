@@ -26,7 +26,7 @@ export function AuthShell({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-svh bg-[#faf6ee] [font-family:var(--font-body)] dark:bg-background">
+    <div className="min-h-svh bg-[#faf6ee] [font-family:var(--font-body),var(--font-bn-body),sans-serif] dark:bg-background">
       <div className="mx-auto grid min-h-svh w-full max-w-7xl lg:grid-cols-2">
         {/* Brand panel — full column on desktop, a compact banner on mobile */}
         <aside className="relative overflow-hidden bg-[#0c3527] text-white">
@@ -57,7 +57,7 @@ export function AuthShell({
               <p className="text-xs font-bold tracking-widest text-amber-300/90 uppercase">
                 Bangladesh&apos;s LPG Dealer SaaS
               </p>
-              <p className="mt-3 max-w-md text-4xl leading-tight font-black [font-family:var(--font-display)]">
+              <p className="mt-3 max-w-md text-4xl leading-tight font-black [font-family:var(--font-display),var(--font-bn-display),serif]">
                 বাকির খাতা থেকে মুক্তি — one hisab for the whole business.
               </p>
               <ul className="mt-8 space-y-3.5">
@@ -84,7 +84,7 @@ export function AuthShell({
         {/* Form side */}
         <main className="flex items-center justify-center px-4 py-10 sm:px-8 lg:py-14">
           <div className="w-full max-w-md">
-            <h1 className="text-center text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display)] lg:text-left">
+            <h1 className="text-center text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display),var(--font-bn-display),serif] lg:text-left">
               {heading}
             </h1>
             <p className="mt-2 text-center text-[15px] text-muted-foreground lg:text-left">{subheading}</p>

@@ -1,5 +1,6 @@
 "use client"
 
+import type { CSSProperties } from "react"
 import { ArrowRight, ClipboardList, Factory, PackageCheck, Repeat, UserRound } from "lucide-react"
 
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
@@ -25,7 +26,11 @@ export function HowItWorks() {
         </div>
         <ol className="mt-12 grid gap-5 md:grid-cols-3">
           {t.how.steps.map((step, index) => (
-            <li key={step.title} className="rounded-2xl border border-white/15 bg-white/[0.06] p-6 text-center md:text-left">
+            <li
+              key={step.title}
+              className="gh-rise-in rounded-2xl border border-white/15 bg-white/[0.06] p-6 text-center md:text-left"
+              style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
+            >
               <div className="flex justify-center md:justify-start">
                 <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#b3271e] text-sm font-bold text-white" aria-hidden="true">
                   {formatNumber(index + 1, lang)}
@@ -65,7 +70,10 @@ export function RefillWorkflow() {
             const Icon = REFILL_ICONS[index] ?? Repeat
             return (
               <li key={step.title} className="contents">
-                <article className="rounded-2xl border border-border bg-card p-5 text-center shadow-sm sm:text-left">
+                <article
+                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm sm:text-left"
+                  style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
+                >
                   <div className="mx-auto flex w-fit rounded-xl bg-[#b3271e]/10 p-2.5 sm:mx-0 dark:bg-red-400/10">
                     <Icon className="size-5.5 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
                   </div>
@@ -85,7 +93,10 @@ export function RefillWorkflow() {
           })}
         </ol>
 
-        <p className="mx-auto mt-10 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
+        <p
+          className="gh-rise-in mx-auto mt-10 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground"
+          style={{ "--gh-delay": "0.5s" } as CSSProperties}
+        >
           <ClipboardList className="mt-0.5 size-5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
           {t.refill.note}
         </p>

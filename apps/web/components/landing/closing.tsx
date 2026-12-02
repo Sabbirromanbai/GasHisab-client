@@ -1,7 +1,8 @@
 "use client"
 
+import type { CSSProperties } from "react"
 import Link from "next/link"
-import { ArrowRight, ChevronDown } from "lucide-react"
+import { ArrowRight, ChevronDown, MessageCircle } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { CylinderMark } from "@/components/landing/cylinder-art"
@@ -26,13 +27,13 @@ export function EarlyAccessCta() {
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
               size="lg"
-              className="h-11 bg-[#175c3a] px-6 text-base text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
+              className="gh-btn group h-11 bg-[#175c3a] px-6 text-base text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
               render={<Link href="/login" />}
             >
               {c.primary}
-              <ArrowRight aria-hidden="true" />
+              <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
             </Button>
-            <Button size="lg" variant="outline" className="h-11 px-6 text-base" render={<a href="#faq" />}>
+            <Button size="lg" variant="outline" className="gh-btn h-11 px-6 text-base" render={<a href="#faq" />}>
               {c.secondary}
             </Button>
           </div>
@@ -56,8 +57,12 @@ export function Faq() {
           </h2>
         </div>
         <div className="mt-10 space-y-3">
-          {t.faq.items.map((faq) => (
-            <details key={faq.q} className="group rounded-2xl border border-border bg-card px-5 shadow-sm">
+          {t.faq.items.map((faq, index) => (
+            <details
+              key={faq.q}
+              className="gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
+              style={{ "--gh-delay": `${Math.min(index * 0.07, 0.35)}s` } as CSSProperties}
+            >
               <summary className="flex cursor-pointer list-none items-center justify-center gap-4 py-4 text-center font-semibold text-card-foreground sm:justify-between sm:text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 {faq.q}
                 <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -82,7 +87,7 @@ export function SiteFooter() {
     <footer className="bg-background">
       <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col items-center gap-10 text-center md:flex-row md:items-start md:justify-between md:text-left">
-          <div className="flex max-w-sm flex-col items-center md:items-start">
+          <div className="gh-rise-in flex max-w-sm flex-col items-center md:items-start">
             <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-lg object-cover" />
@@ -92,9 +97,22 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.footer.tagline}</p>
+            <a
+              href="https://wa.me/8801608941748"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded text-sm font-semibold text-foreground transition-colors hover:text-[#175c3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-green-400"
+            >
+              <MessageCircle className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+              {t.footer.support} · {t.footer.supportNumber}
+            </a>
           </div>
 
-          <nav aria-label={t.footer.productTitle} className="flex flex-col items-center text-sm md:items-start">
+          <nav
+            aria-label={t.footer.productTitle}
+            className="gh-rise-in flex flex-col items-center text-sm md:items-start"
+            style={{ "--gh-delay": "0.1s" } as CSSProperties}
+          >
             <p className="font-semibold text-foreground">{t.footer.productTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               {t.footer.productLinks.map((label, index) => (
@@ -107,7 +125,11 @@ export function SiteFooter() {
             </ul>
           </nav>
 
-          <nav aria-label={t.footer.startTitle} className="flex flex-col items-center text-sm md:items-start">
+          <nav
+            aria-label={t.footer.startTitle}
+            className="gh-rise-in flex flex-col items-center text-sm md:items-start"
+            style={{ "--gh-delay": "0.2s" } as CSSProperties}
+          >
             <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
@@ -117,7 +139,10 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <div className="mt-10 flex flex-col items-center gap-2 border-t border-border pt-6 text-center text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:text-left">
+        <div
+          className="gh-rise-in mt-10 flex flex-col items-center gap-2 border-t border-border pt-6 text-center text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:text-left"
+          style={{ "--gh-delay": "0.3s" } as CSSProperties}
+        >
           <p>© {yearText} GasHisab. {t.footer.rights}</p>
           <p>{t.footer.madeFor}</p>
         </div>

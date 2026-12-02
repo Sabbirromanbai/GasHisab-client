@@ -1,16 +1,23 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight, ChevronDown, Factory, Languages, Play, Repeat, Smartphone } from "lucide-react"
+import { ArrowRight, ChevronDown, Factory, Languages, MessageCircle, Play, Repeat, Smartphone } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { DashboardPreview } from "@/components/landing/dashboard-preview"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
+import { useSession } from "@/lib/auth-client"
 
 export function Hero() {
   const { t } = useLanguage()
   const h = t.hero
+  // Same client-side session check as the header: a signed-in dealer gets
+  // a straight door back into the app instead of another trip to /login.
+  // Until the session resolves we render the logged-out CTA (the neutral
+  // default), so the static page never flashes the wrong state.
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
 
   const trustPoints = [
     { icon: Factory, label: h.trust1 },
@@ -48,10 +55,10 @@ export function Hero() {
             <div className="gh-hero-in-delay-2 mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
               <Button
                 size="lg"
-                className="group h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 transition-transform hover:-translate-y-0.5 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                render={<Link href="/login" />}
+                className="gh-btn group h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+                render={<Link href={loggedIn ? "/dashboard" : "/login"} />}
               >
-                {h.ctaPrimary}
+                {loggedIn ? t.nav.dashboard : h.ctaPrimary}
                 <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
               </Button>
               {/* Watch demo — scrolls to the live dashboard preview below. */}
@@ -68,12 +75,28 @@ export function Hero() {
             </div>
 
             <ul className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 lg:justify-start">
-              {trustPoints.map((point) => (
-                <li key={point.label} className="flex items-center gap-2 text-sm font-medium text-foreground">
+              {trustPoints.map((point, index) => (
+                <li
+                  key={point.label}
+                  className="gh-animate-chip flex items-center gap-2 text-sm font-medium text-foreground"
+                  style={{ animationDelay: `${0.55 + index * 0.12}s` }}
+                >
                   <point.icon className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
                   {point.label}
                 </li>
               ))}
+              {/* 24/7 support — the one trust point that is also a door: straight into WhatsApp. */}
+              <li className="gh-animate-chip flex items-center text-sm font-medium" style={{ animationDelay: "0.91s" }}>
+                <a
+                  href="https://wa.me/8801608941748"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-2 rounded text-foreground underline decoration-[#175c3a]/40 underline-offset-4 transition-colors hover:text-[#175c3a] hover:decoration-[#175c3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-green-400"
+                >
+                  <MessageCircle className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  {h.trust4}
+                </a>
+              </li>
             </ul>
           </div>
 

@@ -27,6 +27,7 @@ import {
   type SalesTrendPoint,
 } from "@/lib/api"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
+import { useSession } from "@/lib/auth-client"
 import { useToast } from "@/components/toast"
 import { MoneySplitCard, SalesTrendCard } from "./charts"
 import { SubscriptionCelebration } from "./celebration"
@@ -484,12 +485,35 @@ function MoneyPanel({ data }: { data: DashboardData }) {
   )
 }
 
+type GreetingBand = "morning" | "afternoon" | "evening" | "night"
+
+/** Time band for the personal greeting, from the visitor's local clock. */
+function greetingBand(date: Date): GreetingBand {
+  const hour = date.getHours()
+  if (hour >= 5 && hour < 12) return "morning"
+  if (hour >= 12 && hour < 17) return "afternoon"
+  if (hour >= 17 && hour < 21) return "evening"
+  return "night"
+}
+
 export function DashboardOverview() {
   const [reloadTick, setReloadTick] = React.useState(0)
   const state = useDashboard(reloadTick)
   const trendPoints = useSalesTrend(reloadTick)
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
+  const { data: session } = useSession()
+
+  // Personal greeting: the band comes from the visitor's own clock, so it
+  // is computed only after mount — the server render keeps the neutral
+  // heading/sub and there is no hydration mismatch.
+  const [band, setBand] = React.useState<GreetingBand | null>(null)
+  React.useEffect(() => {
+    setBand(greetingBand(new Date()))
+  }, [])
+  const fullName = (session?.user as { name?: string } | undefined)?.name?.trim()
+  const firstName = fullName ? fullName.split(/\s+/)[0] : undefined
+  const greeting = band ? t.overview.greeting[band] : null
 
   // Refresh feedback: only a USER-triggered reload earns a toast — the
   // initial page load stays quiet. The flag is consumed when the load
@@ -522,10 +546,12 @@ export function DashboardOverview() {
             {todayLabel(lang)} · Asia/Dhaka
           </p>
           <h1 className="mt-1.5 text-[32px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
-            {t.overview.heading}
+            {greeting
+              ? `${greeting}${firstName ? `, ${firstName}` : ""}`
+              : t.overview.heading}
           </h1>
           <p className="mt-1 text-muted-foreground">
-            {t.overview.sub}
+            {greeting ? t.overview.greeting.welcomeBack : t.overview.sub}
           </p>
         </div>
         <button

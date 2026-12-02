@@ -33,6 +33,11 @@
   --sidebar-border: rgb(255 255 255 / 0.13);
   --sidebar-ring: #e9a13b;
   font-feature-settings: "ss01", "cv11";
+  /* Base stack carries the Bengali font as a per-glyph fallback (the
+     landing fix, mirrored): Latin stays on the sans, Bangla glyphs always
+     land on Hind Siliguri instead of a random system font — including in
+     English mode, where Bangla strings still appear. */
+  font-family: var(--font-sans), var(--font-bn-body), system-ui, sans-serif;
 }
 
 .dark .gh-dash {
@@ -86,6 +91,15 @@
    whenever the dashboard is in Bangla. */
 .gh-dash[data-lang="bn"] [class*="tracking-"] {
   letter-spacing: 0;
+}
+
+/* Elements that force the Latin display font through the arbitrary
+   [font-family:var(--font-display)] utility (page titles, card headings)
+   get the Bengali display font as the stack's fallback, so a Bangla
+   heading never drops to a system font in either language mode. In
+   Bangla mode the h1/h2 rule above still wins for real headings. */
+.gh-dash [class*="font-family:var(--font-display)"] {
+  font-family: var(--font-display), var(--font-bn-display), Georgia, serif;
 }
 
 /* ---------- Selection / focus / scrollbars ---------- */
