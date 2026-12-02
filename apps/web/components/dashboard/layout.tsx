@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { SubscriptionBanner } from "./subscription-banner"
+import { MobileBottomNav } from "./bottom-nav"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { ToastProvider } from "@/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
@@ -25,26 +26,68 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   )
 }
 
+const MOBILE_QUERY = "(max-width: 1023.98px)"
+
 function DashboardShell({ children }: DashboardLayoutProps) {
   const { lang } = useDashboardLanguage()
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
+  const [isMobile, setIsMobile] = React.useState(false)
   const pathname = usePathname()
 
-  const toggleSidebar = () => {
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setMobileSidebarOpen(!mobileSidebarOpen)
-    } else {
-      setSidebarCollapsed(!sidebarCollapsed)
-    }
-  }
+  // Reactive breakpoint. The drawer used to read window.innerWidth
+  // during render — a stale snapshot (false during SSR) that gated
+  // the backdrop, the off-canvas transform and the collapsed flag,
+  // and only refreshed when unrelated state happened to re-render
+  // the shell. A matchMedia listener keeps it truthful.
+  React.useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY)
+    const update = () => setIsMobile(query.matches)
+    update()
+    query.addEventListener("change", update)
+    return () => query.removeEventListener("change", update)
+  }, [])
 
-  const closeMobileSidebar = () => {
+  // Close the mobile drawer on EVERY navigation. This effect was the
+  // missing piece: a nav-link tap changed the page but left
+  // mobileSidebarOpen true, so the drawer hung over the new screen
+  // until the hamburger was tapped again.
+  React.useEffect(() => {
     setMobileSidebarOpen(false)
-  }
+  }, [pathname])
 
-  const isMobile = typeof window !== "undefined" && window.innerWidth < 1024
-  const showSidebar = !isMobile || mobileSidebarOpen
+  // Escape closes the drawer, like every other overlay in the app.
+  React.useEffect(() => {
+    if (!mobileSidebarOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [mobileSidebarOpen])
+
+  // The topbar hamburger (mobile-only button) toggles the drawer.
+  const toggleMobileSidebar = React.useCallback(() => {
+    setMobileSidebarOpen((open) => !open)
+  }, [])
+
+  const openMobileSidebar = React.useCallback(() => {
+    setMobileSidebarOpen(true)
+  }, [])
+
+  const closeMobileSidebar = React.useCallback(() => {
+    setMobileSidebarOpen(false)
+  }, [])
+
+  // The sidebar's own chevron: collapses the rail on desktop; inside
+  // the open mobile drawer it is the drawer's close button.
+  const handleSidebarToggle = React.useCallback(() => {
+    if (window.matchMedia(MOBILE_QUERY).matches) {
+      setMobileSidebarOpen(false)
+    } else {
+      setSidebarCollapsed((collapsed) => !collapsed)
+    }
+  }, [])
 
   return (
     <div
@@ -52,8 +95,10 @@ function DashboardShell({ children }: DashboardLayoutProps) {
       data-lang={lang}
       lang={lang === "bn" ? "bn" : "en"}
     >
-      {/* Mobile sidebar overlay */}
-      {isMobile && mobileSidebarOpen && (
+      {/* Mobile drawer backdrop — tap outside the drawer closes it.
+          Keyed off the open state alone (plus lg:hidden): the drawer
+          can only be open below lg, where this scrim exists. */}
+      {mobileSidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={closeMobileSidebar}
@@ -61,13 +106,13 @@ function DashboardShell({ children }: DashboardLayoutProps) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar — static rail on desktop, off-canvas drawer on mobile */}
       <Sidebar
         collapsed={sidebarCollapsed && !isMobile}
-        onToggle={toggleSidebar}
+        onToggle={handleSidebarToggle}
         className={cn(
           "transition-transform duration-300 ease-in-out lg:translate-x-0",
-          isMobile && !mobileSidebarOpen && "-translate-x-full"
+          !mobileSidebarOpen && "-translate-x-full lg:translate-x-0"
         )}
       />
 
@@ -79,13 +124,16 @@ function DashboardShell({ children }: DashboardLayoutProps) {
         {/* Topbar */}
         <Topbar
           sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebar={toggleSidebar}
+          mobileSidebarOpen={mobileSidebarOpen}
+          onToggleSidebar={toggleMobileSidebar}
         />
 
-        {/* Page content — keyed by route so each page settles in softly */}
+        {/* Page content — keyed by route so each page settles in softly.
+            pb-24 on mobile keeps the last content (and the banner's
+            Renew button) clear of the fixed bottom navigation bar. */}
         <main
           id="main-content"
-          className="p-4 lg:p-6"
+          className="p-4 pb-24 lg:p-6"
           tabIndex={-1}
           role="main"
         >
@@ -97,6 +145,9 @@ function DashboardShell({ children }: DashboardLayoutProps) {
           </div>
         </main>
       </div>
+
+      {/* Mobile bottom navigation — phones only; "More" opens the drawer */}
+      <MobileBottomNav onMore={openMobileSidebar} />
     </div>
   )
 }

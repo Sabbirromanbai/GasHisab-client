@@ -20,6 +20,8 @@ import {
   fetchSubscriptionPayments,
   formatCount,
   formatTaka,
+  submitPaymentClaim,
+  type ClaimMethod,
   type Subscription,
   type SubscriptionPayment,
 } from "@/lib/api"
@@ -31,6 +33,8 @@ import {
   CARD_SHADOW,
   EmptyState,
   ErrorState,
+  Field,
+  INPUT_CLASS,
   PageHeader,
   SkeletonRows,
   StatusBadge,
@@ -215,7 +219,11 @@ export function BillingPage() {
             {showManual && (
               <div ref={manualRef} className="ghd-rise">
                 {PAYMENT_CONTACT ? (
-                  <ManualPaymentPanel totalPoisha={selectedTotal} />
+                  <ManualPaymentPanel
+                    totalPoisha={selectedTotal}
+                    months={selected}
+                    onClaimSubmitted={reload}
+                  />
                 ) : (
                   <div className="mt-5 rounded-2xl border border-[#e9a13b]/45 bg-[#e9a13b]/10 px-5 py-4 dark:border-amber-300/25 dark:bg-amber-300/[0.07]">
                     <h3 className="text-sm font-bold">{t.pages.billing.manualTitle}</h3>
@@ -263,7 +271,15 @@ export function BillingPage() {
  * duration, and three honest steps (activation is by hand, after the
  * owner verifies the TrxID).
  */
-function ManualPaymentPanel({ totalPoisha }: { totalPoisha: number }) {
+function ManualPaymentPanel({
+  totalPoisha,
+  months,
+  onClaimSubmitted,
+}: {
+  totalPoisha: number
+  months: PlanMonths
+  onClaimSubmitted: () => void
+}) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [copied, setCopied] = React.useState(false)
@@ -375,8 +391,148 @@ function ManualPaymentPanel({ totalPoisha }: { totalPoisha: number }) {
             </li>
           ))}
         </ol>
+
+        <ClaimForm months={months} onSubmitted={onClaimSubmitted} />
       </div>
     </div>
+  )
+}
+
+/**
+ * The TrxID claim form — step 3 of the manual panel, as a real form.
+ * The dealer reports the Send Money they just made (method, TrxID,
+ * the number it came from, for the duration picked above); the claim
+ * lands in the payment history as "Pending verification" and the plan
+ * extends only when the admin approves it. A TrxID submitted twice is
+ * a 409 from the backend and gets its own, calmer message.
+ */
+function ClaimForm({
+  months,
+  onSubmitted,
+}: {
+  months: PlanMonths
+  onSubmitted: () => void
+}) {
+  const { t } = useDashboardLanguage()
+  const toast = useToast()
+  const [method, setMethod] = React.useState<ClaimMethod>("bkash")
+  const [trxId, setTrxId] = React.useState("")
+  const [senderNumber, setSenderNumber] = React.useState("")
+  const [invalid, setInvalid] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+
+  const methodOptions: { key: ClaimMethod; logo: string; imgClass: string }[] = [
+    { key: "bkash", logo: BKASH_LOGO_URI, imgClass: "h-7 w-auto" },
+    { key: "nagad", logo: NAGAD_LOGO_URI, imgClass: "h-7 w-auto" },
+    { key: "rocket", logo: ROCKET_LOGO_URI, imgClass: "h-9 w-9 rounded-[8px]" },
+  ]
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const trx = trxId.trim()
+    const sender = senderNumber.replace(/[\s-]/g, "")
+    if (trx.length < 6 || !/^01\d{9}$/.test(sender)) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    setBusy(true)
+    try {
+      await submitPaymentClaim({ months, method, trxId: trx, senderNumber: sender })
+      toast.success(t.pages.billing.claimSubmittedToast)
+      setTrxId("")
+      setSenderNumber("")
+      onSubmitted()
+    } catch (claimError) {
+      if (
+        claimError instanceof ApiError &&
+        (claimError.status === 409 || claimError.code === "CLAIM_DUPLICATE")
+      ) {
+        toast.error(t.pages.billing.claimDuplicateToast)
+      } else {
+        toast.error(t.pages.billing.claimFailedToast)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mx-auto mt-7 max-w-xl border-t border-dashed border-[#9a6a14]/25 pt-6 dark:border-amber-300/20"
+    >
+      <h4 className="text-center text-sm font-black tracking-tight sm:text-left">
+        {t.pages.billing.claimTitle}
+      </h4>
+      <p className="mx-auto mt-1.5 text-center text-sm leading-relaxed text-foreground/80 sm:mx-0 sm:text-left">
+        {t.pages.billing.claimBody}
+      </p>
+
+      <p className="mt-5 text-[13px] font-semibold text-foreground/85">
+        {t.pages.billing.claimMethodLabel}
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-2.5" role="radiogroup" aria-label={t.pages.billing.claimMethodLabel}>
+        {methodOptions.map((option) => {
+          const label = (t.common.methods as Record<string, string>)[option.key] ?? option.key
+          const isSelected = method === option.key
+          return (
+            <button
+              key={option.key}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => setMethod(option.key)}
+              className={cn(
+                "flex flex-col items-center gap-1.5 rounded-2xl p-2 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                isSelected
+                  ? "bg-white shadow-[0_0_0_2px_#175c3a,0_12px_26px_-14px_rgb(12_53_39/0.45)] dark:shadow-[0_0_0_2px_var(--color-green-500),0_12px_26px_-14px_rgb(0_0_0/0.8)]"
+                  : "bg-white/70 ring-1 ring-black/[0.06] hover:bg-white hover:shadow-md"
+              )}
+            >
+              <span className="flex h-10 items-center justify-center">
+                <img src={option.logo} alt={label} className={option.imgClass} loading="lazy" />
+              </span>
+              <span className="text-[11px] font-bold text-[#221a08]">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="mt-4 grid gap-3 text-left sm:grid-cols-2">
+        <Field label={t.pages.billing.trxIdLabel}>
+          <input
+            className={cn(INPUT_CLASS, "bg-card font-mono tracking-wide")}
+            value={trxId}
+            onChange={(event) => setTrxId(event.target.value)}
+            placeholder={t.pages.billing.trxIdPlaceholder}
+            autoComplete="off"
+            aria-invalid={invalid}
+          />
+        </Field>
+        <Field label={t.pages.billing.senderLabel}>
+          <input
+            className={cn(INPUT_CLASS, "bg-card tabular-nums")}
+            value={senderNumber}
+            onChange={(event) => setSenderNumber(event.target.value)}
+            placeholder={t.pages.billing.senderPlaceholder}
+            inputMode="tel"
+            autoComplete="tel"
+            aria-invalid={invalid}
+          />
+        </Field>
+      </div>
+
+      {invalid && (
+        <p className="mt-3 text-left text-xs font-semibold text-[#b3271e] dark:text-red-300">
+          {t.pages.billing.claimInvalid}
+        </p>
+      )}
+
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "mt-5 w-full")}>
+        {busy ? t.pages.billing.claimSubmitting : t.pages.billing.claimSubmit}
+      </button>
+    </form>
   )
 }
 
@@ -619,6 +775,16 @@ function PaymentRow({ payment }: { payment: SubscriptionPayment }) {
         <p className="mt-0.5 text-xs text-muted-foreground">
           {formatDate(payment.createdAt, lang)}
         </p>
+        {payment.claimStatus === "pending" && (
+          <span className="mt-1.5 inline-flex items-center rounded-full bg-[#e9a13b]/15 px-2 py-0.5 text-[10px] font-black tracking-wide text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/30 dark:bg-amber-300/10 dark:text-amber-300 dark:ring-amber-300/25">
+            {t.pages.billing.claimPendingChip}
+          </span>
+        )}
+        {payment.claimStatus === "rejected" && (
+          <span className="mt-1.5 inline-flex items-center rounded-full bg-[#b3271e]/10 px-2 py-0.5 text-[10px] font-black tracking-wide text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
+            {t.pages.billing.claimRejectedChip}
+          </span>
+        )}
       </div>
       <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground/70 ring-1 ring-inset ring-border min-[480px]:inline-flex">
         {dot && (

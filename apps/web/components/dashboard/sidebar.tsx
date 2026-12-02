@@ -17,10 +17,14 @@ import {
   ReceiptText,
   CreditCard,
   Settings,
+  Shield,
+  Store,
+  ClipboardCheck,
 } from "lucide-react"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import { useDashboardLanguage } from "./language"
+import { useAdminAccess } from "./admin-access"
 
 // Every module screen exists — no dead links. Labels come from the
 // dashboard dictionary (t.nav.<key>).
@@ -37,6 +41,16 @@ const navigation = [
   { key: "settings", href: "/dashboard/settings", icon: Settings },
 ] as const
 
+// Platform-admin entries — rendered ONLY when the backend probe
+// (useAdminAccess) confirms this account is the super admin. The
+// overview entry matches exactly, or it would light up on every
+// /admin/* child route alongside the child's own entry.
+const adminNavigation = [
+  { key: "adminPanel", href: "/admin", icon: Shield, exact: true },
+  { key: "adminDealers", href: "/admin/dealers", icon: Store, exact: false },
+  { key: "adminClaims", href: "/admin/claims", icon: ClipboardCheck, exact: false },
+] as const
+
 interface SidebarProps {
   collapsed: boolean
   onToggle: () => void
@@ -46,6 +60,7 @@ interface SidebarProps {
 export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
+  const isAdmin = useAdminAccess()
 
   return (
     <aside
@@ -134,6 +149,60 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
               )
             })}
           </ul>
+
+          {/* Platform admin — visible only to the confirmed super admin */}
+          {isAdmin && (
+            <>
+              {!collapsed ? (
+                <p className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">
+                  {t.nav.adminSection}
+                </p>
+              ) : (
+                <div className="mx-2 mt-5 border-t border-sidebar-border" aria-hidden="true" />
+              )}
+              <ul className="space-y-1" role="list" aria-label={t.nav.adminSection}>
+                {adminNavigation.map((item) => {
+                  const label = t.nav[item.key]
+                  const isActive = item.exact
+                    ? pathname === item.href
+                    : pathname === item.href || pathname.startsWith(item.href + "/")
+                  return (
+                    <li key={item.key} className="relative">
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                          isActive
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_0_rgb(255_255_255/0.14),0_6px_16px_-8px_rgb(0_0_0/0.55)]"
+                            : "text-sidebar-foreground/70 hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                          collapsed && "justify-center px-2 hover:translate-x-0"
+                        )}
+                        aria-current={isActive ? "page" : undefined}
+                        title={collapsed ? label : undefined}
+                        prefetch={false}
+                      >
+                        {isActive && (
+                          <span
+                            className="ghd-nav-ind absolute top-[calc(50%-10px)] left-0 h-5 w-[3px] rounded-full bg-[#e9a13b]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <item.icon
+                          className={cn(
+                            "h-5 w-5 flex-shrink-0 transition-colors duration-200",
+                            isActive ? "text-[#e9a13b]" : "text-sidebar-foreground/55 group-hover:text-sidebar-foreground"
+                          )}
+                          aria-hidden="true"
+                        />
+                        {!collapsed && <span>{label}</span>}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
         </nav>
 
         {/* Brand footer — the refill promise, in dealer words */}

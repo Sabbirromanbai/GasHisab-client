@@ -1206,6 +1206,15 @@ export interface SubscriptionPayment {
   status: string
   createdAt: string
   method: string
+  /**
+   * Manual-payment claim fields — present when this payment began as a
+   * dealer's TrxID claim (POST /api/subscription/claims). claimStatus is
+   * "pending" until the platform admin verifies the wallet credit, then
+   * "approved" (payment completes, plan extends) or "rejected".
+   */
+  claimStatus?: "pending" | "approved" | "rejected" | string
+  trxId?: string
+  senderNumber?: string
 }
 
 export async function fetchSubscriptionPayments(
@@ -1218,4 +1227,262 @@ export async function fetchSubscriptionPayments(
     signal
   )
   return Array.isArray(data.payments) ? data.payments : []
+}
+
+export type ClaimMethod = "bkash" | "nagad" | "rocket"
+
+/**
+ * Submit a manual-payment claim (POST /api/subscription/claims): the
+ * dealer has already Send-Money'd the owner and now reports the TrxID.
+ * The payment lands as pending; the plan extends only when the admin
+ * approves the claim. A TrxID that was already submitted throws an
+ * ApiError with status 409 and code "CLAIM_DUPLICATE".
+ */
+export async function submitPaymentClaim(input: {
+  months: 1 | 6 | 12
+  method: ClaimMethod
+  trxId: string
+  senderNumber: string
+}): Promise<SubscriptionPayment> {
+  const data = await tenantRequest<{ payment: SubscriptionPayment }>(
+    "POST",
+    "/api/subscription/claims",
+    input
+  )
+  return data.payment
+}
+
+// =====================================================================
+// Platform admin APIs — a different world from the tenant calls above:
+// the caller is the GasHisab platform owner (backend platformRole
+// "super_admin"), NOT a business member. Requests ride the same
+// same-origin proxy + session cookie, but deliberately WITHOUT any
+// X-Business-Id header — admin endpoints resolve the platform role
+// from the session alone and answer 403 for everyone else.
+// =====================================================================
+
+async function adminRequest<T>(
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal
+): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: "include",
+    headers: {
+      accept: "application/json",
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    signal,
+  })
+  const data = (await response.json().catch(() => null)) as
+    | (Record<string, unknown> & { error?: string; message?: string; code?: string })
+    | null
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      data?.error || data?.message || `GasHisab API request failed (${response.status}) for ${path}`,
+      data?.code
+    )
+  }
+  return data as T
+}
+
+/**
+ * One-shot admin probe for UI visibility (sidebar): "admin" only on a
+ * confirmed 200 from the overview endpoint, "denied" on 401/403, and
+ * "unknown" for anything else (backend unreachable, endpoint not
+ * deployed yet) so callers can avoid caching a transient failure as a
+ * permanent "not an admin".
+ */
+export async function checkAdminAccess(
+  signal?: AbortSignal
+): Promise<"admin" | "denied" | "unknown"> {
+  try {
+    await adminRequest("GET", "/api/admin/overview", undefined, signal)
+    return "admin"
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
+      return "denied"
+    }
+    return "unknown"
+  }
+}
+
+export interface AdminOverviewStats {
+  totalBusinesses: number
+  totalUsers: number
+  trialsActive: number
+  paidActive: number
+  expired: number
+  paymentsThisMonthPoisha: number
+  signupsLast30Days: number
+}
+
+export interface AdminRecentBusiness {
+  businessId: string
+  name: string
+  ownerName: string
+  ownerEmail: string
+  createdAt: string
+  subscriptionStatus: SubscriptionStatus | string
+  currentPeriodEnd: string | null
+}
+
+export interface AdminOverview {
+  stats: AdminOverviewStats
+  recentBusinesses: AdminRecentBusiness[]
+}
+
+/** Platform totals + newest businesses (GET /api/admin/overview). */
+export async function fetchAdminOverview(signal?: AbortSignal): Promise<AdminOverview> {
+  return adminRequest<AdminOverview>("GET", "/api/admin/overview", undefined, signal)
+}
+
+export interface AdminSubscriptionInfo {
+  status: SubscriptionStatus
+  isTrial: boolean
+  currentPeriodEnd: string
+  daysLeft: number
+  startedAt?: string
+}
+
+export interface AdminBusinessListItem {
+  businessId: string
+  name: string
+  ownerName: string
+  ownerEmail: string
+  ownerPhone?: string
+  createdAt: string
+  subscription: AdminSubscriptionInfo
+}
+
+/** Every business on the platform, searchable + filterable by plan state. */
+export async function fetchAdminBusinesses(params?: {
+  q?: string
+  status?: string
+  signal?: AbortSignal
+}): Promise<AdminBusinessListItem[]> {
+  const query = new URLSearchParams()
+  if (params?.q) query.set("q", params.q)
+  if (params?.status) query.set("status", params.status)
+  const suffix = query.toString() ? `?${query}` : ""
+  const data = await adminRequest<{ businesses: AdminBusinessListItem[] }>(
+    "GET",
+    `/api/admin/businesses${suffix}`,
+    undefined,
+    params?.signal
+  )
+  return Array.isArray(data.businesses) ? data.businesses : []
+}
+
+export interface AdminPaymentRecord {
+  _id?: string
+  paymentId?: string
+  amountPoisha: number
+  months: number
+  status: string
+  method: string
+  createdAt: string
+  /** Claim fields — present when the payment began as a TrxID claim. */
+  trxId?: string
+  senderNumber?: string
+  claimStatus?: string
+  note?: string
+}
+
+export interface AdminBusinessDetail {
+  business: {
+    businessId?: string
+    _id?: string
+    name: string
+    slug?: string
+    status?: string
+    createdAt?: string
+    contact?: { email?: string; phone?: string }
+    address?: {
+      addressLine1?: string
+      addressLine2?: string
+      city?: string
+      region?: string
+      postalCode?: string
+      country?: string
+    }
+  }
+  owner: { name?: string; email?: string; phone?: string }
+  subscription: AdminSubscriptionInfo | null
+  payments: AdminPaymentRecord[]
+}
+
+/** One business in full: profile, owner, subscription, payments. */
+export async function fetchAdminBusiness(
+  businessId: string,
+  signal?: AbortSignal
+): Promise<AdminBusinessDetail> {
+  return adminRequest<AdminBusinessDetail>(
+    "GET",
+    `/api/admin/businesses/${businessId}`,
+    undefined,
+    signal
+  )
+}
+
+export interface AdminClaim {
+  paymentId: string
+  businessId: string
+  businessName: string
+  ownerName: string
+  ownerEmail: string
+  ownerPhone?: string
+  amountPoisha: number
+  months: number
+  method: string
+  trxId: string
+  senderNumber: string
+  createdAt: string
+  claimStatus?: string
+  note?: string
+}
+
+/** TrxID claims by state: "pending" (the work queue) or history states. */
+export async function fetchAdminClaims(
+  status: "pending" | "approved" | "rejected",
+  signal?: AbortSignal
+): Promise<AdminClaim[]> {
+  const data = await adminRequest<{ claims: AdminClaim[] }>(
+    "GET",
+    `/api/admin/claims?status=${status}`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.claims) ? data.claims : []
+}
+
+/** Approve a claim — the backend completes the payment + extends the plan. */
+export async function approveClaim(paymentId: string): Promise<void> {
+  await adminRequest("POST", `/api/admin/claims/${paymentId}/approve`, {})
+}
+
+/** Reject a claim, with an optional note the dealer can be told. */
+export async function rejectClaim(paymentId: string, note?: string): Promise<void> {
+  await adminRequest("POST", `/api/admin/claims/${paymentId}/reject`, note ? { note } : {})
+}
+
+/**
+ * Manually extend a dealer's subscription (POST
+ * /api/admin/subscriptions/:businessId/extend) — for cash / offline
+ * payments that never became a claim.
+ */
+export async function adminExtendSubscription(
+  businessId: string,
+  months: 1 | 6 | 12,
+  note?: string
+): Promise<void> {
+  await adminRequest("POST", `/api/admin/subscriptions/${businessId}/extend`, {
+    months,
+    ...(note ? { note } : {}),
+  })
 }

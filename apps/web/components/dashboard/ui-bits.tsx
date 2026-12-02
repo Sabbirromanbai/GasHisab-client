@@ -273,6 +273,11 @@ const STATUS_STYLES: Record<string, string> = {
   partially_paid: "bg-[#e9a13b]/15 text-[#9a6a14] ring-[#e9a13b]/30 dark:bg-amber-300/10 dark:text-amber-300 dark:ring-amber-300/25",
   partially_received: "bg-[#e9a13b]/15 text-[#9a6a14] ring-[#e9a13b]/30 dark:bg-amber-300/10 dark:text-amber-300 dark:ring-amber-300/25",
   dispatched: "bg-[#e9a13b]/15 text-[#9a6a14] ring-[#e9a13b]/30 dark:bg-amber-300/10 dark:text-amber-300 dark:ring-amber-300/25",
+  pending: "bg-[#e9a13b]/15 text-[#9a6a14] ring-[#e9a13b]/30 dark:bg-amber-300/10 dark:text-amber-300 dark:ring-amber-300/25",
+  approved: "bg-[#175c3a]/12 text-[#175c3a] ring-[#175c3a]/20 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/20",
+  completed: "bg-[#175c3a]/12 text-[#175c3a] ring-[#175c3a]/20 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/20",
+  rejected: "bg-[#b3271e]/10 text-[#b3271e] ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20",
+  failed: "bg-[#b3271e]/10 text-[#b3271e] ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20",
 }
 
 export function StatusBadge({ status }: { status: string }) {

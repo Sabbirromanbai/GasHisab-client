@@ -16,10 +16,12 @@ import type { DashboardDictionary } from "./i18n"
 
 interface TopbarProps {
   sidebarCollapsed: boolean
+  /** Mobile drawer state — drives the hamburger's aria-expanded. */
+  mobileSidebarOpen?: boolean
   onToggleSidebar: () => void
 }
 
-export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
+export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar }: TopbarProps) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
@@ -39,6 +41,9 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
   const pageTitle = getPageTitle(pathname, t)
+  // The hamburger controls the mobile drawer; fall back to the rail
+  // state only if a caller ever renders the topbar without it.
+  const menuOpen = mobileSidebarOpen ?? !sidebarCollapsed
 
   // Sign out through the same-origin auth proxy, then hard-navigate to
   // /login (mirrors the login form's explicit redirect). Better Auth's
@@ -62,12 +67,12 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
       className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 shadow-[0_1px_0_0_rgb(255_255_255/0.35)_inset,0_10px_28px_-22px_rgb(12_53_39/0.45)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70 lg:px-6 dark:shadow-[0_10px_28px_-22px_rgb(0_0_0/0.9)]"
       role="banner"
     >
-      {/* Mobile sidebar toggle */}
+      {/* Mobile sidebar toggle — opens/closes the drawer */}
       <button
         onClick={onToggleSidebar}
         className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-        aria-label={sidebarCollapsed ? t.topbar.openSidebar : t.topbar.closeSidebar}
-        aria-expanded={!sidebarCollapsed}
+        aria-label={menuOpen ? t.topbar.closeSidebar : t.topbar.openSidebar}
+        aria-expanded={menuOpen}
         aria-controls="sidebar"
       >
         <Menu className="h-5 w-5" aria-hidden="true" />
@@ -166,6 +171,9 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard/reports": t.nav.reports,
     "/dashboard/billing": t.nav.billing,
     "/dashboard/settings": t.nav.settings,
+    "/admin": t.nav.adminPanel,
+    "/admin/dealers": t.nav.adminDealers,
+    "/admin/claims": t.nav.adminClaims,
   }
 
   // Find exact match or parent route — longest first, so "/dashboard"
