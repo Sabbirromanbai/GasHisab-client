@@ -5,6 +5,7 @@ import { Features, PainSolution } from "@/components/landing/sections"
 import { HowItWorks, RefillWorkflow } from "@/components/landing/workflow"
 import { Reports, WhyGasHisab } from "@/components/landing/reports-why"
 import { Pricing } from "@/components/landing/pricing"
+import { AppDownload } from "@/components/landing/app-download"
 import { EarlyAccessCta, Faq, SiteFooter } from "@/components/landing/closing"
 import { LanguageProvider } from "@/components/landing/language"
 import { Reveal } from "@/components/landing/reveal"
@@ -33,6 +34,9 @@ export default function Page() {
           </Reveal>
           <Reveal>
             <Pricing />
+          </Reveal>
+          <Reveal>
+            <AppDownload />
           </Reveal>
           <Reveal>
             <WhyGasHisab />

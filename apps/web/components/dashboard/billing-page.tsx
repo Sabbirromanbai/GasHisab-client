@@ -182,7 +182,7 @@ export function BillingPage() {
           <StatusCard subscription={data.subscription} onChanged={reload} />
 
           <section
-            className={cn("ghd-rise rounded-3xl border border-border/70 bg-card p-6 sm:p-7", CARD_SHADOW)}
+            className={cn("ghd-rise rounded-3xl border border-border/70 bg-card p-5 sm:p-7", CARD_SHADOW)}
             style={{ animationDelay: "90ms" }}
           >
             <h2 className="text-base font-bold tracking-tight">{t.pages.billing.renewTitle}</h2>
@@ -597,7 +597,7 @@ function LockedNotice({ subscription }: { subscription: Subscription }) {
       role="alert"
     >
       <div className="ghd-lock-shimmer h-1.5 w-full" aria-hidden="true" />
-      <div className="p-6 sm:p-7">
+      <div className="p-5 sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <span className="ghd-lock-pulse inline-flex shrink-0 self-start rounded-full bg-[#b3271e]/10 p-3 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/25">
             <Icon className="h-6 w-6" aria-hidden="true" />
@@ -715,7 +715,7 @@ function StatusCard({
   return (
     <section
       className={cn(
-        "ghd-rise rounded-3xl border border-border/70 bg-card p-6 shadow-[0_1px_2px_rgb(12_53_39/0.05),0_24px_48px_-20px_rgb(12_53_39/0.3)] sm:p-8 dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_24px_48px_-20px_rgb(0_0_0/0.75)]"
+        "ghd-rise rounded-3xl border border-border/70 bg-card p-5 shadow-[0_1px_2px_rgb(12_53_39/0.05),0_24px_48px_-20px_rgb(12_53_39/0.3)] sm:p-8 dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_24px_48px_-20px_rgb(0_0_0/0.75)]"
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

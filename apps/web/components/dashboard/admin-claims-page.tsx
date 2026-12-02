@@ -265,7 +265,7 @@ function ClaimCard({
       value: <span className="text-[15px] font-black">{claim.payerName || "—"}</span>,
     },
     {
-      label: t.pages.billing.claimMethodLabel,
+      label: t.admin.claims.methodLabel,
       value: methodArt ? (
         <span className="inline-flex items-center gap-2">
           <span className="inline-flex h-9 items-center justify-center rounded-lg bg-white px-2 ring-1 ring-black/[0.06]">

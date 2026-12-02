@@ -11,11 +11,14 @@ import {
   formatCount,
   newIdempotencyKey,
   recordOpeningStock,
+  recordStockAdjustment,
   type Product,
+  type StockAdjustmentBucket,
   type StockMovementRow,
   type StockRow,
   type StockTotals,
 } from "@/lib/api"
+import { apiErrorMessage } from "@/lib/errors"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
 import {
@@ -61,6 +64,7 @@ const BUCKETS = [
 export function StockPage() {
   const { t } = useDashboardLanguage()
   const [openingFor, setOpeningFor] = React.useState<Product | null>(null)
+  const [adjustFor, setAdjustFor] = React.useState<{ product: Product; row: StockRow } | null>(null)
   const [from, setFrom] = React.useState(() => {
     const d = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000)
     return d.toISOString().slice(0, 10)
@@ -208,15 +212,24 @@ export function StockPage() {
                         </div>
                       ))}
                     </div>
-                    {refillBucketsEmpty && (
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      {refillBucketsEmpty && (
+                        <button
+                          type="button"
+                          onClick={() => setOpeningFor(product)}
+                          className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                        >
+                          {t.pages.stock.openingButton}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setOpeningFor(product)}
-                        className="mt-4 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                        onClick={() => setAdjustFor({ product, row })}
+                        className={BTN_GHOST}
                       >
-                        {t.pages.stock.openingButton}
+                        {t.pages.stock.adjustButton}
                       </button>
-                    )}
+                    </div>
                   </article>
                 )
               })}
@@ -307,6 +320,25 @@ export function StockPage() {
             product={openingFor}
             onDone={() => {
               setOpeningFor(null)
+              reload()
+              movements.reload()
+            }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={adjustFor !== null}
+        title={t.pages.stock.adjustTitle}
+        onClose={() => setAdjustFor(null)}
+      >
+        {adjustFor && (
+          <AdjustStockForm
+            key={adjustFor.product._id}
+            product={adjustFor.product}
+            row={adjustFor.row}
+            onDone={() => {
+              setAdjustFor(null)
               reload()
               movements.reload()
             }}
@@ -440,8 +472,8 @@ function OpeningStockForm({ product, onDone }: { product: Product; onDone: () =>
       })
       toast.success(t.pages.stock.openingSaved)
       onDone()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
       setBusy(false)
     }
   }
@@ -468,6 +500,164 @@ function OpeningStockForm({ product, onDone }: { product: Product; onDone: () =>
       <Field label={t.common.note}>
         <input className={INPUT_CLASS} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}
+
+const ADJUST_BUCKETS: { bucket: StockAdjustmentBucket; rowKey: "fullQty" | "emptyQty" | "damagedQty" | "rejectedQty" }[] = [
+  { bucket: "full", rowKey: "fullQty" },
+  { bucket: "empty", rowKey: "emptyQty" },
+  { bucket: "damaged", rowKey: "damagedQty" },
+  { bucket: "rejected", rowKey: "rejectedQty" },
+]
+
+/**
+ * Manual correction for ONE refill bucket, available any time (unlike
+ * one-time opening stock): pick the bucket, say add or remove, how
+ * many, and WHY — the backend stores it as an auditable movement.
+ * "New" is deliberately absent: new-cylinder stock comes from
+ * purchases only.
+ */
+function AdjustStockForm({
+  product,
+  row,
+  onDone,
+}: {
+  product: Product
+  row: StockRow
+  onDone: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [bucket, setBucket] = React.useState<StockAdjustmentBucket>("empty")
+  const [direction, setDirection] = React.useState<"add" | "remove">("add")
+  const [qty, setQty] = React.useState("")
+  const [reason, setReason] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [formError, setFormError] = React.useState<string | null>(null)
+  const keyRef = React.useRef(newIdempotencyKey("adjust"))
+
+  const currentFor = (b: StockAdjustmentBucket) =>
+    row[ADJUST_BUCKETS.find((entry) => entry.bucket === b)!.rowKey]
+
+  const fail = (message: string) => {
+    setFormError(message)
+    toast.error(message)
+  }
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const quantity = Number(qty)
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      fail(t.common.errors.invalidQuantity)
+      return
+    }
+    if (!reason.trim()) {
+      fail(t.common.errors.reasonRequired)
+      return
+    }
+    setBusy(true)
+    setFormError(null)
+    try {
+      await recordStockAdjustment({
+        productId: product._id,
+        bucket,
+        delta: direction === "add" ? quantity : -quantity,
+        reason: reason.trim(),
+        idempotencyKey: keyRef.current,
+      })
+      toast.success(t.pages.stock.adjustSaved)
+      onDone()
+    } catch (error) {
+      fail(apiErrorMessage(error, t))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
+        <strong className="text-foreground">{productLabel(product)}</strong> — {t.pages.stock.adjustBody}
+      </p>
+
+      <Field label={t.pages.stock.adjustBucketLabel}>
+        <div className="grid grid-cols-2 gap-2.5">
+          {ADJUST_BUCKETS.map(({ bucket: b }) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => setBucket(b)}
+              aria-pressed={bucket === b}
+              className={cn(
+                "rounded-xl border px-3.5 py-2.5 text-left shadow-sm transition-colors",
+                bucket === b
+                  ? "border-[#175c3a] bg-[#175c3a]/[0.07] dark:border-green-500 dark:bg-green-400/10"
+                  : "border-input bg-background hover:bg-accent"
+              )}
+            >
+              <span className="block text-sm font-bold">{t.common.buckets[b]}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
+                {t.pages.stock.adjustCurrent(formatCount(currentFor(b), lang))}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.stock.adjustQtyLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="numeric"
+            value={qty}
+            onChange={(event) => setQty(event.target.value)}
+          />
+        </Field>
+        <Field label={t.pages.stock.adjustDirectionLabel}>
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-input bg-background p-1 shadow-sm">
+            {(
+              [
+                { value: "add", label: t.pages.stock.adjustAdd },
+                { value: "remove", label: t.pages.stock.adjustRemove },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setDirection(option.value)}
+                aria-pressed={direction === option.value}
+                className={cn(
+                  "h-9 rounded-lg text-sm font-bold transition-colors",
+                  direction === option.value
+                    ? "bg-[#175c3a] text-white dark:bg-green-700"
+                    : "text-muted-foreground hover:bg-accent"
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </Field>
+      </div>
+
+      <Field label={t.pages.stock.adjustReasonLabel}>
+        <input
+          className={INPUT_CLASS}
+          value={reason}
+          placeholder={t.pages.stock.adjustReasonPlaceholder}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </Field>
+
+      {formError && (
+        <p className="rounded-xl bg-[#b3271e]/10 px-3.5 py-2.5 text-sm font-semibold text-[#b3271e] dark:bg-red-400/10 dark:text-red-300">
+          {formError}
+        </p>
+      )}
+
       <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
         {busy ? t.common.saving : t.common.save}
       </button>

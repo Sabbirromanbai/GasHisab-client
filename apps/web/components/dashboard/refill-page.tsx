@@ -36,6 +36,7 @@ import {
   type Supplier,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
+import { apiErrorMessage } from "@/lib/errors"
 import { useDashboardLanguage } from "./language"
 import { SupplierForm } from "./supplier-form"
 import {
@@ -76,6 +77,20 @@ import {
 function snapshotLabel(brand: string, cylinderSizeKg: number): string {
   const name = brand ? brand.charAt(0).toUpperCase() + brand.slice(1) : brand
   return `${name} · ${cylinderSizeKg} kg`
+}
+
+/** An ISO timestamp as a yyyy-mm-dd day in Asia/Dhaka — the same day reckoning as todayInputValue(), so "dispatched today" matches the date the dealer sees. */
+function dhakaDateValue(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "Asia/Dhaka",
+  }).formatToParts(date)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ""
+  return `${get("year")}-${get("month")}-${get("day")}`
 }
 
 /** True when the API refused because the plant lacks this brand's refill authorization. */
@@ -196,7 +211,7 @@ export function RefillPage() {
   }, [batchesState])
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title={t.pages.refill.heading}
         sub={t.pages.refill.sub}
@@ -218,6 +233,7 @@ export function RefillPage() {
           <DispatchSection
             suppliers={data.suppliers}
             products={data.products}
+            batches={batchesState.data ?? []}
             onDispatched={refreshAll}
             onSuppliersChanged={reload}
           />
@@ -288,6 +304,8 @@ function AccountSection({
   const [method, setMethod] = React.useState<PaymentMethod>("cash")
   const [timing, setTiming] = React.useState<"later" | "dispatch">("later")
   const [batchId, setBatchId] = React.useState("")
+  const [paymentMode, setPaymentMode] = React.useState<"batch" | "advance">("batch")
+  const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
 
   const { data: account, error, loading, reload } = useApiData(
@@ -300,14 +318,15 @@ function AccountSection({
 
   const supplierBatches = batches.filter((b) => b.supplierId === supplierId)
 
+  const isAdvance = paymentMode === "advance"
+
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault()
     const poisha = takaToPoisha(amount)
-    if (!supplierId || poisha === null || poisha <= 0) {
-      toast.error(t.common.somethingWrong)
-      return
-    }
-    if (timing === "dispatch" && !batchId) {
+    // Batch payments are always against a batch — without one the API
+    // can only refuse, so the form requires a batch in batch mode.
+    // Advance payments carry no batch/receipt and are always "later".
+    if (!supplierId || (!isAdvance && !batchId) || poisha === null || poisha <= 0) {
       toast.error(t.common.somethingWrong)
       return
     }
@@ -315,17 +334,19 @@ function AccountSection({
     try {
       await recordRefillPayment({
         supplierId,
-        batchId: timing === "dispatch" ? batchId : undefined,
+        ...(isAdvance ? {} : { batchId }),
         amountPoisha: poisha,
         method,
-        timing,
+        timing: isAdvance ? "later" : timing,
         idempotencyKey: newIdempotencyKey("refillpay"),
+        note: note.trim() || undefined,
       })
       toast.success(t.pages.refill.paymentSaved)
       setAmount("")
+      setNote("")
       reload()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
     } finally {
       setBusy(false)
     }
@@ -337,7 +358,14 @@ function AccountSection({
       <div className={cn("rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}>
         <div className="max-w-sm">
           <Field label={t.pages.refill.supplierLabel}>
-            <select className={SELECT_CLASS} value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+            <select
+              className={SELECT_CLASS}
+              value={supplierId}
+              onChange={(event) => {
+                setSupplierId(event.target.value)
+                setBatchId("")
+              }}
+            >
               <option value="">{t.pages.refill.supplierLabel}</option>
               {suppliers.map((supplier) => (
                 <option key={supplier._id} value={supplier._id}>
@@ -355,14 +383,41 @@ function AccountSection({
           <>
             <dl className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
               {[
-                { label: t.pages.refill.charges, value: account.refillChargesPoisha },
-                { label: t.pages.refill.replacementCharges, value: account.replacementChargesPoisha },
-                { label: t.pages.refill.paymentsMade, value: account.paymentsPoisha },
-                { label: t.pages.refill.balance, value: account.balancePoisha },
+                { label: t.pages.refill.charges, value: account.refillChargesPoisha, credit: false },
+                { label: t.pages.refill.replacementCharges, value: account.replacementChargesPoisha, credit: false },
+                { label: t.pages.refill.paymentsMade, value: account.paymentsPoisha, credit: false },
+                { label: t.pages.refill.balance, value: account.balancePoisha, credit: false },
+                ...(account.advancePaymentsPoisha > 0
+                  ? [
+                      { label: t.pages.refill.advancePaid, value: account.advancePaymentsPoisha, credit: false },
+                      { label: t.pages.refill.advanceBalance, value: account.advanceBalancePoisha, credit: true },
+                    ]
+                  : []),
               ].map((stat) => (
-                <div key={stat.label} className="rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]">
-                  <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">{stat.label}</dt>
-                  <dd className="mt-1 truncate text-base font-black tabular-nums sm:text-lg">
+                <div
+                  key={stat.label}
+                  className={
+                    stat.credit
+                      ? "rounded-2xl bg-[#175c3a]/10 px-3.5 py-3 ring-1 ring-inset ring-[#175c3a]/25 dark:bg-green-400/10 dark:ring-green-400/25"
+                      : "rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]"
+                  }
+                >
+                  <dt
+                    className={
+                      stat.credit
+                        ? "text-[11px] font-bold tracking-wide text-[#175c3a] uppercase dark:text-green-300"
+                        : "text-[11px] font-bold tracking-wide text-muted-foreground uppercase"
+                    }
+                  >
+                    {stat.label}
+                  </dt>
+                  <dd
+                    className={
+                      stat.credit
+                        ? "mt-1 truncate text-base font-black text-[#175c3a] tabular-nums sm:text-lg dark:text-green-300"
+                        : "mt-1 truncate text-base font-black tabular-nums sm:text-lg"
+                    }
+                  >
                     {formatTaka(stat.value, lang)}
                   </dd>
                 </div>
@@ -371,7 +426,29 @@ function AccountSection({
 
             <form onSubmit={submitPayment} className="mt-5 border-t border-dashed border-border pt-4">
               <p className="mb-3 text-[13px] font-semibold text-foreground/85">{t.pages.refill.paymentTitle}</p>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <p className="text-[13px] font-semibold text-foreground/85">{t.pages.refill.paymentModeLabel}</p>
+              <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label={t.pages.refill.paymentModeLabel}>
+                {(["batch", "advance"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={paymentMode === mode}
+                    onClick={() => setPaymentMode(mode)}
+                    className={cn(
+                      "rounded-xl px-3 py-2 text-sm font-bold ring-1 ring-inset transition-all duration-200 focus-visible:outline-2 focus-visible:outline-ring",
+                      paymentMode === mode
+                        ? "bg-[#175c3a] text-white ring-[#175c3a] dark:bg-green-700 dark:ring-green-700"
+                        : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
+                    )}
+                  >
+                    {mode === "batch" ? t.pages.refill.paymentModeBatch : t.pages.refill.paymentModeAdvance}
+                  </button>
+                ))}
+              </div>
+              {isAdvance && (
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.pages.refill.advanceHint}</p>
+              )}
+              <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Field label={t.common.amount}>
                   <input className={INPUT_CLASS} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
                 </Field>
@@ -384,13 +461,15 @@ function AccountSection({
                     ))}
                   </select>
                 </Field>
-                <Field label={t.pages.refill.timingLabel}>
-                  <select className={SELECT_CLASS} value={timing} onChange={(event) => setTiming(event.target.value as "later" | "dispatch")}>
-                    <option value="later">{t.pages.refill.timings.later}</option>
-                    <option value="dispatch">{t.pages.refill.timings.dispatch}</option>
-                  </select>
-                </Field>
-                {timing === "dispatch" && (
+                {!isAdvance && (
+                  <Field label={t.pages.refill.timingLabel}>
+                    <select className={SELECT_CLASS} value={timing} onChange={(event) => setTiming(event.target.value as "later" | "dispatch")}>
+                      <option value="later">{t.pages.refill.timings.later}</option>
+                      <option value="dispatch">{t.pages.refill.timings.dispatch}</option>
+                    </select>
+                  </Field>
+                )}
+                {!isAdvance && (
                   <Field label={t.pages.refill.batchesTitle}>
                     <select className={SELECT_CLASS} value={batchId} onChange={(event) => setBatchId(event.target.value)}>
                       <option value="">—</option>
@@ -402,8 +481,16 @@ function AccountSection({
                     </select>
                   </Field>
                 )}
+                <Field label={t.common.note}>
+                  <input className={INPUT_CLASS} value={note} onChange={(event) => setNote(event.target.value)} />
+                </Field>
               </div>
-              <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "mt-4")}>
+              {!isAdvance && supplierBatches.length === 0 && (
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  {t.pages.refill.paymentNoBatchHint}
+                </p>
+              )}
+              <button type="submit" disabled={busy || (!isAdvance && !batchId)} className={cn(BTN_PRIMARY, "mt-4")}>
                 {busy ? t.common.saving : t.pages.refill.payPlant}
               </button>
             </form>
@@ -450,6 +537,15 @@ function RatesSection({
     ratesState.reload()
   }
 
+  /** A rate already sitting on this supplier+product+date is a plain CONFLICT from the API — say exactly that, not the generic string. */
+  const showRateError = (error: unknown) => {
+    if (error instanceof ApiError && error.code === "CONFLICT") {
+      toast.error(t.common.errors.duplicateRate)
+      return
+    }
+    toast.error(apiErrorMessage(error, t))
+  }
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const poisha = takaToPoisha(rateTaka)
@@ -468,7 +564,7 @@ function RatesSection({
           return
         }
       }
-      toast.error(t.common.somethingWrong)
+      showRateError(error)
     } finally {
       setBusy(false)
     }
@@ -487,8 +583,8 @@ function RatesSection({
       setAuthPrompt(null)
       onSuppliersChanged()
       await saveRate(poisha)
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      showRateError(error)
     } finally {
       setAuthorizing(false)
     }
@@ -606,11 +702,13 @@ interface DispatchLine {
 function DispatchSection({
   suppliers,
   products,
+  batches,
   onDispatched,
   onSuppliersChanged,
 }: {
   suppliers: Supplier[]
   products: Product[]
+  batches: RefillBatchListItem[]
   onDispatched: () => void
   onSuppliersChanged: () => void
 }) {
@@ -622,6 +720,24 @@ function DispatchSection({
     const today = todayInputValue().replaceAll("-", "")
     return `DSP-${today}-001`
   })
+  // The challan number is a suggestion, not a cage: once the dealer
+  // types his own, auto-suggest stops overwriting it (until the plant
+  // changes or a dispatch goes through, when a fresh number is due).
+  const [numberEdited, setNumberEdited] = React.useState(false)
+
+  // Next free challan number for today: DSP-<YYYYMMDD>-<NNN> where NNN
+  // is how many batches already went out today, plus one.
+  const suggestedNumber = React.useMemo(() => {
+    const today = todayInputValue()
+    const dispatchedToday = batches.filter(
+      (batch) => dhakaDateValue(batch.dispatchedAt) === today
+    ).length
+    return `DSP-${today.replaceAll("-", "")}-${String(dispatchedToday + 1).padStart(3, "0")}`
+  }, [batches])
+
+  React.useEffect(() => {
+    if (!numberEdited) setDispatchNumber(suggestedNumber)
+  }, [suggestedNumber, numberEdited])
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<DispatchLine[]>([{ productId: "", qty: "" }])
   const [busy, setBusy] = React.useState(false)
@@ -649,7 +765,19 @@ function DispatchSection({
     })
     toast.success(t.pages.refill.dispatchSaved)
     setLines([{ productId: "", qty: "" }])
+    // The used number is spent — let the next free one be suggested
+    // once the refreshed batch list lands.
+    setNumberEdited(false)
     onDispatched()
+  }
+
+  /** Reusing a challan number with different data is an IDEMPOTENCY_CONFLICT from the API — name the real problem, not the generic string. */
+  const showDispatchError = (error: unknown) => {
+    if (error instanceof ApiError && error.code === "IDEMPOTENCY_CONFLICT") {
+      toast.error(t.common.errors.duplicateDispatchNumber)
+      return
+    }
+    toast.error(apiErrorMessage(error, t))
   }
 
   const submit = async (event: React.FormEvent) => {
@@ -671,7 +799,7 @@ function DispatchSection({
           return
         }
       }
-      toast.error(t.common.somethingWrong)
+      showDispatchError(error)
     } finally {
       setBusy(false)
     }
@@ -690,8 +818,8 @@ function DispatchSection({
       onSuppliersChanged()
       const items = buildItems()
       if (items.length > 0) await sendDispatch(items)
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      showDispatchError(error)
     } finally {
       setAuthorizing(false)
     }
@@ -706,7 +834,15 @@ function DispatchSection({
       >
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t.pages.refill.supplierLabel}>
-            <select className={SELECT_CLASS} value={supplierId} onChange={(event) => setSupplierId(event.target.value)}>
+            <select
+              className={SELECT_CLASS}
+              value={supplierId}
+              onChange={(event) => {
+                setSupplierId(event.target.value)
+                // A new plant gets a fresh suggested challan number.
+                setNumberEdited(false)
+              }}
+            >
               <option value="">—</option>
               {suppliers
                 .filter((s) => s.status === "active")
@@ -718,7 +854,14 @@ function DispatchSection({
             </select>
           </Field>
           <Field label={t.pages.refill.dispatchNumberLabel}>
-            <input className={INPUT_CLASS} value={dispatchNumber} onChange={(event) => setDispatchNumber(event.target.value)} />
+            <input
+              className={INPUT_CLASS}
+              value={dispatchNumber}
+              onChange={(event) => {
+                setDispatchNumber(event.target.value)
+                setNumberEdited(true)
+              }}
+            />
           </Field>
           <Field label={t.common.date}>
             <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
@@ -1206,6 +1349,11 @@ function BatchDetail({
                   {t.common.methods[payment.method]}
                   {payment.timing && ` · ${t.pages.refill.timings[payment.timing]}`} ·{" "}
                   {formatDate(payment.paidAt ?? payment.createdAt, lang)}
+                  {payment.sourceType === "advance" && !payment.batchId && (
+                    <span className="ml-2 rounded-full bg-[#175c3a]/10 px-2 py-0.5 text-[11px] font-bold text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/25 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/25">
+                      {t.pages.refill.advanceChip}
+                    </span>
+                  )}
                 </span>
                 <span className="font-semibold text-foreground tabular-nums">
                   {formatTaka(payment.amountPoisha, lang)}
@@ -1291,8 +1439,8 @@ function ResolveForm({ target, onDone }: { target: ResolveTarget; onDone: () => 
       })
       toast.success(t.pages.refill.resolveSaved)
       onDone()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
       setBusy(false)
     }
   }
@@ -1385,8 +1533,8 @@ function ReplacementForm({
       })
       toast.success(t.pages.refill.replacementSaved)
       onDone()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
       setBusy(false)
     }
   }
@@ -1508,14 +1656,14 @@ function ReceiptForm({
             idempotencyKey: newIdempotencyKey("refillpay"),
           })
           toast.success(t.pages.refill.paymentSaved)
-        } catch {
-          toast.error(t.common.somethingWrong)
+        } catch (error) {
+          toast.error(apiErrorMessage(error, t))
         }
       }
       toast.success(t.pages.refill.receiptSaved)
       onDone()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
       setBusy(false)
     }
   }

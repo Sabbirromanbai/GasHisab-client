@@ -85,6 +85,7 @@ export function AdminOverviewPage() {
           icon: Banknote,
           label: t.admin.overview.stats.revenueMonth,
           value: formatTaka(stats.paymentsThisMonthPoisha, lang),
+          sub: t.admin.overview.stats.revenueMonthHint,
           tint: "bg-[#175c3a]/10 text-[#175c3a] ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400",
         },
         {

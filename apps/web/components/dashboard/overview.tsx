@@ -323,7 +323,7 @@ function StockPanel({ data }: { data: DashboardData }) {
   const max = Math.max(1, ...STOCK_BUCKETS.map((b) => data.stock[b.key]), data.stock.newQty)
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
-      <CardHeader className="px-6 pt-6">
+      <CardHeader className="px-5 pt-5">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
           <span className="inline-flex rounded-xl bg-[#175c3a]/10 p-2 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400">
             <Package className="h-4 w-4" aria-hidden="true" />
@@ -331,7 +331,7 @@ function StockPanel({ data }: { data: DashboardData }) {
           {t.overview.stock.title}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-5 px-6 pb-6">
+      <CardContent className="space-y-5 px-5 pb-5">
         {STOCK_BUCKETS.map((bucket) => (
           <div key={bucket.key}>
             <div className="flex items-baseline justify-between text-sm">
@@ -409,7 +409,7 @@ function MoneyPanel({ data }: { data: DashboardData }) {
   const { lang, t } = useDashboardLanguage()
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
-      <CardHeader className="px-6 pt-6">
+      <CardHeader className="px-5 pt-5">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
           <span className="inline-flex rounded-xl bg-[#b3271e]/10 p-2 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/10 dark:bg-red-400/10 dark:text-red-400">
             <HandCoins className="h-4 w-4" aria-hidden="true" />
@@ -417,7 +417,7 @@ function MoneyPanel({ data }: { data: DashboardData }) {
           {t.overview.money.title}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-5 px-6 pb-6">
+      <CardContent className="space-y-5 px-5 pb-5">
         <div>
           <p className="text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase">
             {t.overview.money.customersOweYou}

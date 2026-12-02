@@ -68,7 +68,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
 
   return (
     <header
-      className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 shadow-[0_1px_0_0_rgb(255_255_255/0.35)_inset,0_10px_28px_-22px_rgb(12_53_39/0.45)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70 lg:px-6 dark:shadow-[0_10px_28px_-22px_rgb(0_0_0/0.9)]"
+      className="gh-topbar sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 shadow-[0_1px_0_0_rgb(255_255_255/0.35)_inset,0_10px_28px_-22px_rgb(12_53_39/0.45)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70 lg:px-6 dark:shadow-[0_10px_28px_-22px_rgb(0_0_0/0.9)]"
       role="banner"
     >
       {/* Mobile sidebar toggle — opens/closes the drawer */}

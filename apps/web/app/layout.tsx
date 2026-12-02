@@ -1,9 +1,9 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Archivo, Fraunces, Geist, Geist_Mono, Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google"
 
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
-import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { PwaRegister } from "@/components/pwa-register"
 import { cn } from "@workspace/ui/lib/utils";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'})
@@ -97,11 +97,22 @@ export const metadata: Metadata = {
     follow: true,
   },
   icons: {
-    // Embedded logo (data URI) so the favicon works even where the public
-    // JPG asset is absent. OG/Twitter images above keep the file path.
-    icon: LOGO_DATA_URI,
-    apple: LOGO_DATA_URI,
+    // App icon: the cylinder + flame mark on the brand-green field
+    // (public/icons/icon.svg). The manifest route (app/manifest.ts)
+    // references the same file for installability. PNG raster icons
+    // (incl. an Apple touch icon) can replace this later without any
+    // other change.
+    icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icons/icon.svg",
   },
+}
+
+export const viewport: Viewport = {
+  // Browser chrome + installed-app status bar in the brand's deep
+  // bottle green; cover lets the app draw under notches, with
+  // safe-area insets handled in the dashboard shell CSS.
+  themeColor: "#0c3527",
+  viewportFit: "cover",
 }
 
 export default function RootLayout({
@@ -126,6 +137,7 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider>{children}</ThemeProvider>
+        <PwaRegister />
       </body>
     </html>
   )

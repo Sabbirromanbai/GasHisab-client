@@ -4,6 +4,7 @@ import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
+import { AppSplash } from "./app-splash"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
 import { NoBusinessOnboarding } from "./no-business-onboarding"
@@ -22,6 +23,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <DashboardLanguageProvider>
       <ToastProvider>
+        <AppSplash />
         <DashboardShell>{children}</DashboardShell>
       </ToastProvider>
     </DashboardLanguageProvider>

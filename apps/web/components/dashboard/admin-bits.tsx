@@ -31,16 +31,41 @@ export function useAdminData<T>(
   const [data, setData] = React.useState<T | null>(null)
   const [error, setError] = React.useState<AdminLoadError>(null)
   const [tick, setTick] = React.useState(0)
+  const generationRef = React.useRef(0)
+  const depsRef = React.useRef<React.DependencyList>(deps)
+
+  // When the caller's deps change (tab, filter, search, id — but NOT a
+  // reload() tick bump), the previous data belongs to a different query
+  // and must never stay on screen: e.g. the deleted-dealers tab must not
+  // briefly render the active list with its restore/erase buttons.
+  // Clear it during render (React's render-phase state adjustment) so
+  // consumers go straight to their loading state. reload() only bumps
+  // `tick`, which is not part of `deps`, so mutations keep the current
+  // data visible while refetching — no skeleton flash.
+  const depsChanged =
+    deps.length !== depsRef.current.length ||
+    deps.some((dep, index) => !Object.is(dep, depsRef.current[index]))
+  if (depsChanged) {
+    depsRef.current = deps
+    if (data !== null) setData(null)
+    if (error !== null) setError(null)
+  }
 
   React.useEffect(() => {
+    // Sequence guard: only the newest fetch may write state, so a slow
+    // earlier response can never overwrite a newer one (even when a
+    // loader ignores the abort signal).
+    const generation = ++generationRef.current
     const controller = new AbortController()
     setError(null)
     loader(controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setData(result)
+        if (!controller.signal.aborted && generation === generationRef.current) {
+          setData(result)
+        }
       })
       .catch((loadError: unknown) => {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || generation !== generationRef.current) return
         setError(
           loadError instanceof ApiError && loadError.status === 403 ? "forbidden" : "failed"
         )

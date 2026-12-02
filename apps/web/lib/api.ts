@@ -925,6 +925,24 @@ export async function recordOpeningStock(input: {
   return tenantRequest("POST", "/api/inventory/opening-stock", input)
 }
 
+/** Buckets a manual adjustment may touch — "new" is purchase-only by design. */
+export type StockAdjustmentBucket = "full" | "empty" | "damaged" | "rejected"
+
+/**
+ * Manual stock correction for ONE refill bucket: `delta` is a signed
+ * non-zero integer (+ adds, − removes) and a written `reason` is
+ * required — the backend records it as an auditable stock movement.
+ */
+export async function recordStockAdjustment(input: {
+  productId: string
+  bucket: StockAdjustmentBucket
+  delta: number
+  reason: string
+  idempotencyKey: string
+}): Promise<{ stock: StockRow | null; idempotentReplay?: boolean }> {
+  return tenantRequest("POST", "/api/inventory/adjustments", input)
+}
+
 // ---------- refill ----------
 
 export interface RefillRate {
@@ -988,6 +1006,12 @@ export interface RefillAccountSummary {
   replacementChargesPoisha: number
   paymentsPoisha: number
   balancePoisha: number
+  totalChargesPoisha: number
+  batchPaymentsPoisha: number
+  advancePaymentsPoisha: number
+  advanceAppliedPoisha: number
+  advanceBalancePoisha: number
+  duePoisha: number
 }
 
 /** A batch as the list endpoint returns it: snapshots + supplier name + totals. */

@@ -444,6 +444,13 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                   const methodLabel =
                     (t.common.methods as Record<string, string>)[payment.method?.toLowerCase()] ??
                     payment.method
+                  // Non-claim payments carry claimStatus "none" (truthy!);
+                  // only a real claim status counts. A claim payment shows
+                  // ONE badge — the claim badge, like the claims page —
+                  // never the payment status alongside it.
+                  const isClaim = Boolean(
+                    payment.claimStatus && payment.claimStatus !== "none"
+                  )
                   return (
                     <li key={payment._id ?? payment.paymentId ?? `${payment.createdAt}-${index}`} className="px-5 py-4">
                       <div className="flex items-center gap-3">
@@ -465,9 +472,9 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                         <span className="shrink-0 font-black tabular-nums">
                           {formatTaka(payment.amountPoisha, lang)}
                         </span>
-                        <StatusBadge status={payment.status} />
+                        {!isClaim && <StatusBadge status={payment.status} />}
                       </div>
-                      {(payment.payerName || payment.trxId || payment.senderNumber || payment.claimStatus) && (
+                      {(payment.payerName || payment.trxId || payment.senderNumber || isClaim) && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-11 text-xs text-muted-foreground">
                           {payment.payerName && (
                             <span>
@@ -487,7 +494,9 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                               <span className="font-bold text-foreground tabular-nums">{payment.senderNumber}</span>
                             </span>
                           )}
-                          {payment.claimStatus && <StatusBadge status={payment.claimStatus} />}
+                          {isClaim && payment.claimStatus && (
+                            <StatusBadge status={payment.claimStatus} />
+                          )}
                           {payment.note && <span className="italic">{payment.note}</span>}
                         </div>
                       )}

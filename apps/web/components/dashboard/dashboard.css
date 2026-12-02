@@ -616,3 +616,131 @@
     background-image: none;
   }
 }
+
+/* ---------- Mobile app shell polish ----------
+   Installed-app (PWA / APK wrapper) ergonomics: the dashboard should
+   feel like a native app on a phone — no tap flash, no rubber-band
+   scroll chaining, no iOS focus auto-zoom, and nothing hidden under
+   notches or gesture bars. Shell-level only; pages keep their design. */
+
+.gh-dash {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Text inputs at >=16px stop iOS Safari's focus auto-zoom, which
+   otherwise makes every form feel broken on iPhones. */
+.gh-dash input,
+.gh-dash select,
+.gh-dash textarea {
+  font-size: max(16px, 1em);
+}
+
+/* Topbar grows over the notch/status-bar area in standalone mode:
+   viewport-fit=cover (root layout) lets it draw there, the inset
+   keeps its content clear. On devices without insets this is 0. */
+.gh-dash .gh-topbar {
+  height: calc(4rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Side insets for landscape phones with notches. */
+.gh-dash {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* ---------- Installed-app splash ----------
+   Rendered by AppSplash only in standalone display mode, once per
+   session. Solid brand field (no gradients, no glow): the cylinder
+   mark zooms/fades in, the wordmark rises under it, then the overlay
+   fades away. Total visible life ~1.25s. */
+.gh-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+  background: #0c3527;
+  color: #f6f2e9;
+  opacity: 1;
+  transition: opacity 280ms ease;
+}
+
+.gh-splash-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gh-splash-mark {
+  animation: gh-splash-mark-in 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-splash-mark img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.55);
+}
+
+.gh-splash-word {
+  margin: 6px 0 0;
+  font-family: var(--font-display), var(--font-bn-display), serif;
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: #8fd3ab;
+  animation: gh-splash-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.gh-splash-word span {
+  color: #e2574c;
+}
+
+.gh-splash-tag {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #e9a13b;
+  animation: gh-splash-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+}
+
+@keyframes gh-splash-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gh-splash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-splash-mark,
+  .gh-splash-word,
+  .gh-splash-tag {
+    animation: none;
+  }
+
+  .gh-splash {
+    transition: none;
+  }
+}

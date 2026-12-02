@@ -169,7 +169,8 @@ export const en = {
         trials: "On free trial",
         paidActive: "Paid & active",
         expired: "Expired",
-        revenueMonth: "Revenue this month",
+        revenueMonth: "Income this month (completed payments)",
+        revenueMonthHint: "Approved claims + manual extensions",
         signups30: "New signups · 30 days",
       },
       recentTitle: "Newest dealers",
@@ -287,6 +288,7 @@ export const en = {
       rejectedToast: "Claim rejected.",
       actionFailed: "That action could not be completed. Please try again.",
       submittedLabel: "Submitted",
+      methodLabel: "Payment method",
       claimStatus: {
         pending: "Pending",
         approved: "Approved",
@@ -353,6 +355,31 @@ export const en = {
     partialLoadFailed:
       "Some information could not be loaded. What you see below did load — check your connection and try again for the rest.",
     somethingWrong: "Something went wrong. Please try again.",
+    errors: {
+      insufficientEmptyStock:
+        "Not enough empty cylinders in stock — add stock first, then try again.",
+      insufficientRefillCylinder:
+        "Not enough refilled cylinders in stock for this. Receive a refill first, or check the stock.",
+      insufficientStock:
+        "Not enough stock for this — the count would go below zero. Check the current stock first.",
+      supplierBrandNotAuthorized:
+        "This plant is not authorized to refill this brand yet. Authorize the brand for the plant first.",
+      reasonRequired: "Please write a reason — a reason is required here.",
+      invalidDelta: "Enter a whole number of cylinders — zero does not work.",
+      invalidBucket: "Please pick a valid stock type.",
+      duplicate: "This already exists — it may have been saved already. Refresh and check.",
+      duplicateDispatchNumber:
+        "This challan number has already been used — try again with a new number.",
+      duplicateRate:
+        "A rate is already set for this product on this date — to change the rate, set a new rate from a new date.",
+      subscriptionInactive:
+        "Your subscription is not active. Go to Billing to renew, then try again.",
+      receiptExceedsDispatch: "Received quantity cannot be more than what was dispatched.",
+      singleBrandRequired:
+        "One batch can carry only one brand. Put other brands in a separate batch.",
+      invalidQuantity: "Enter a valid whole-number quantity.",
+      exceedsRemaining: "That is more than the remaining quantity. Lower the number and try again.",
+    },
     required: "This field is required.",
     previous: "Previous",
     next: "Next",
@@ -496,6 +523,19 @@ export const en = {
       openingBody: "One-time starting balance for a product with no stock yet. Covers Full, Empty, Damaged and Rejected — new-cylinder stock comes from purchases only.",
       openingSaved: "Opening stock recorded.",
       openingUnavailable: "Opening stock is only for a product whose refill buckets are all empty.",
+      adjustButton: "Adjust stock",
+      adjustTitle: "Adjust stock",
+      adjustBody:
+        "Add cylinders or correct a count in a refill bucket. New-cylinder stock cannot be adjusted here — it comes from purchases only.",
+      adjustBucketLabel: "Stock type",
+      adjustCurrent: (count: string) => `Now: ${count}`,
+      adjustDirectionLabel: "Add or remove",
+      adjustAdd: "Add (+)",
+      adjustRemove: "Remove (−)",
+      adjustQtyLabel: "How many cylinders",
+      adjustReasonLabel: "Reason",
+      adjustReasonPlaceholder: "e.g. Counted wrong before / recounted by hand",
+      adjustSaved: "Stock adjusted.",
       movementsTitle: "Stock movements",
       movementsEmpty: "No stock movements in this period.",
       fromLabel: "From",
@@ -583,6 +623,14 @@ export const en = {
       replacementCharges: "Replacement charges",
       paymentsMade: "Payments made",
       balance: "Balance to plant",
+      advancePaid: "Advance paid",
+      advanceBalance: "Advance balance",
+      paymentModeLabel: "Payment type",
+      paymentModeBatch: "Against a batch",
+      paymentModeAdvance: "Advance (no batch)",
+      advanceHint:
+        "Advance stays as a credit with the plant and is applied to future batch charges, oldest first.",
+      advanceChip: "Advance",
       ratesTitle: "Refill rates",
       rateFormTitle: "Set a refill rate",
       rateSaved: "Refill rate saved.",
@@ -651,6 +699,8 @@ export const en = {
       payPlant: "Pay plant",
       paymentSaved: "Plant payment recorded.",
       paymentTitle: "Record a plant payment",
+      paymentNoBatchHint:
+        "This supplier has no batch yet — dispatch a batch first; payments are always made against a batch.",
       timingLabel: "Payment timing",
       timings: { dispatch: "At dispatch", receiving: "At receiving", later: "Later" },
       remaining: (qty: string) => `${qty} still at the plant`,
@@ -694,6 +744,24 @@ export const en = {
         quantity: (qty: string) => `${qty} cylinders`,
         receipts: (count: string) => `${count} receipts`,
       },
+      tapHint: "Tap a row to see the details behind it.",
+      details: "Details",
+      detail: {
+        purchaseSection: "Purchases — new cylinders",
+        refillSection: "Refill — plant account",
+        separateNote:
+          "Purchase money and refill money are kept separate — one is never netted off against the other.",
+        totalPurchases: "Total purchased",
+        recentPurchases: "Recent purchases",
+        noPurchases: "No purchases from this supplier yet.",
+        receiptItems: "Items in this receipt",
+        itemLine: (n: string) => `Item ${n}`,
+        reason: "Reason",
+        reference: "Reference",
+        source: "Source",
+        discount: "Discount",
+        subtotal: "Subtotal",
+      },
     },
     expenses: {
       heading: "Expenses",
@@ -718,6 +786,10 @@ export const en = {
       emptyTitle: "No expenses in this month",
       emptyBody: "Record the month's first cost and it will show here and in the dashboard totals.",
       totalForPeriod: "Total for this period",
+      detailsTitle: "Expense details",
+      detailsHint: "Details",
+      numberLabel: "Expense no.",
+      recordedLabel: "Recorded on",
     },
     settings: {
       heading: "Settings",
@@ -1024,7 +1096,8 @@ export const bn: DashboardDictionary = {
         trials: "ফ্রি ট্রায়ালে আছে",
         paidActive: "পেইড ও সক্রিয়",
         expired: "মেয়াদ শেষ",
-        revenueMonth: "এই মাসের আয়",
+        revenueMonth: "এই মাসের আয় (সম্পন্ন পেমেন্ট)",
+        revenueMonthHint: "অনুমোদিত ক্লেইম + ম্যানুয়াল এক্সটেনশন",
         signups30: "নতুন সাইনআপ · ৩০ দিনে",
       },
       recentTitle: "নতুন ডিলার",
@@ -1140,6 +1213,7 @@ export const bn: DashboardDictionary = {
       rejectedToast: "দাবি বাতিল হয়েছে।",
       actionFailed: "কাজটা করা যায়নি। আবার চেষ্টা করুন।",
       submittedLabel: "জমা দিয়েছে",
+      methodLabel: "পেমেন্টের মাধ্যম",
       claimStatus: {
         pending: "অপেক্ষমাণ",
         approved: "অনুমোদিত",
@@ -1206,6 +1280,31 @@ export const bn: DashboardDictionary = {
     partialLoadFailed:
       "কিছু তথ্য লোড করা যায়নি। নিচে যা দেখছেন তা লোড হয়েছে — বাকিটার জন্য সংযোগ দেখে আবার চেষ্টা করুন।",
     somethingWrong: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    errors: {
+      insufficientEmptyStock:
+        "স্টকে যথেষ্ট খালি সিলিন্ডার নেই — আগে স্টক যোগ করুন, তারপর আবার চেষ্টা করুন।",
+      insufficientRefillCylinder:
+        "স্টকে যথেষ্ট রিফিল সিলিন্ডার নেই — আগে রিফিল ফেরত আনুন, নাহলে স্টক দেখে নিন।",
+      insufficientStock:
+        "এই কাজের জন্য স্টক যথেষ্ট নেই — হিসাব শূন্যের নিচে নেমে যাবে। আগে বর্তমান স্টক দেখে নিন।",
+      supplierBrandNotAuthorized:
+        "এই প্ল্যান্টের কাছে এই ব্র্যান্ডের রিফিলের অনুমতি এখনো নেই। আগে প্ল্যান্টের জন্য ব্র্যান্ডের অনুমতি দিন।",
+      reasonRequired: "কারণ লিখুন — এখানে কারণ লেখা বাধ্যতামূলক।",
+      invalidDelta: "সিলিন্ডারের সংখ্যা পূর্ণ সংখ্যায় লিখুন — শূন্য হবে না।",
+      invalidBucket: "সঠিক স্টকের ধরন বেছে নিন।",
+      duplicate: "এটা আগেই আছে — হয়তো সেভ হয়ে গেছে। রিফ্রেশ করে দেখে নিন।",
+      duplicateDispatchNumber:
+        "এই চালান নম্বর আগেই ব্যবহার হয়েছে — নতুন নম্বর দিয়ে আবার চেষ্টা করুন",
+      duplicateRate:
+        "এই তারিখে এই প্রোডাক্টের রেট আগেই বসানো আছে — রেট বদলাতে চাইলে নতুন তারিখ থেকে নতুন রেট বসান",
+      subscriptionInactive:
+        "আপনার সাবস্ক্রিপশন সক্রিয় নেই। বিলিং-এ গিয়ে রিনিউ করুন, তারপর আবার চেষ্টা করুন।",
+      receiptExceedsDispatch: "ফেরত পাওয়া সংখ্যা পাঠানো সংখ্যার বেশি হতে পারে না।",
+      singleBrandRequired:
+        "এক ব্যাচে শুধু এক ব্র্যান্ডই যাবে। অন্য ব্র্যান্ডের জন্য আলাদা ব্যাচ করুন।",
+      invalidQuantity: "সঠিক পূর্ণ সংখ্যায় পরিমাণ লিখুন।",
+      exceedsRemaining: "এটা বাকি পরিমাণের চেয়ে বেশি। সংখ্যা কমিয়ে আবার চেষ্টা করুন।",
+    },
     required: "এই ঘরটি পূরণ করা জরুরি।",
     previous: "আগের",
     next: "পরের",
@@ -1349,6 +1448,19 @@ export const bn: DashboardDictionary = {
       openingBody: "যে প্রোডাক্টের এখনো কোনো স্টক নেই, তার জন্য একবারের শুরুর হিসাব। ভরা, খালি, নষ্ট আর রিজেক্ট — নতুন সিলিন্ডারের স্টক আসে শুধু কেনা থেকে।",
       openingSaved: "শুরুর স্টক লেখা হয়েছে।",
       openingUnavailable: "শুরুর স্টক শুধু সেই প্রোডাক্টের জন্য, যার রিফিল বাকেটগুলো সব খালি।",
+      adjustButton: "স্টক যোগ/সংশোধন",
+      adjustTitle: "স্টক যোগ/সংশোধন",
+      adjustBody:
+        "রিফিল বাকেটে সিলিন্ডার যোগ করুন বা গণনার ভুল ঠিক করুন। নতুন সিলিন্ডারের স্টক এখানে বদলানো যায় না — ওটা আসে শুধু কেনা থেকে।",
+      adjustBucketLabel: "স্টকের ধরন",
+      adjustCurrent: (count: string) => `এখন আছে: ${count}`,
+      adjustDirectionLabel: "যোগ না কমান",
+      adjustAdd: "যোগ (+)",
+      adjustRemove: "কমান (−)",
+      adjustQtyLabel: "কয়টি সিলিন্ডার",
+      adjustReasonLabel: "কারণ",
+      adjustReasonPlaceholder: "যেমন: গণনায় ভুল ছিল / নতুন করে গুনে পেয়েছি",
+      adjustSaved: "স্টক সংশোধন হয়েছে।",
       movementsTitle: "স্টকের আনা-নেওয়া",
       movementsEmpty: "এই সময়ে কোনো স্টক আনা-নেওয়া হয়নি।",
       fromLabel: "থেকে",
@@ -1436,6 +1548,14 @@ export const bn: DashboardDictionary = {
       replacementCharges: "বদলির চার্জ",
       paymentsMade: "দেওয়া পেমেন্ট",
       balance: "প্ল্যান্টের পাওনা",
+      advancePaid: "অগ্রিম দেওয়া",
+      advanceBalance: "অগ্রিম জমা আছে",
+      paymentModeLabel: "পেমেন্টের ধরন",
+      paymentModeBatch: "ব্যাচের বিপরীতে",
+      paymentModeAdvance: "অগ্রিম (ব্যাচ ছাড়া)",
+      advanceHint:
+        "অগ্রিম টাকা প্ল্যান্টের কাছে জমা থাকবে — পরের ব্যাচের চার্জ থেকে আগের হিসাব অনুযায়ী নিজে নিজে সমন্বয় হবে।",
+      advanceChip: "অগ্রিম",
       ratesTitle: "রিফিলের রেট",
       rateFormTitle: "রিফিলের রেট বসান",
       rateSaved: "রিফিলের রেট সেভ হয়েছে।",
@@ -1504,6 +1624,8 @@ export const bn: DashboardDictionary = {
       payPlant: "প্ল্যান্টকে দিন",
       paymentSaved: "প্ল্যান্টের পেমেন্ট লেখা হয়েছে।",
       paymentTitle: "প্ল্যান্টের পেমেন্ট লিখুন",
+      paymentNoBatchHint:
+        "এই সাপ্লায়ারের কোনো ব্যাচ নেই — আগে একটি ব্যাচ পাঠান; পেমেন্ট সবসময় ব্যাচের বিপরীতে হয়",
       timingLabel: "পেমেন্টের সময়",
       timings: { dispatch: "পাঠানোর সময়", receiving: "ফেরতের সময়", later: "পরে" },
       remaining: (qty: string) => `${qty} এখনো প্ল্যান্টে`,
@@ -1547,6 +1669,23 @@ export const bn: DashboardDictionary = {
         quantity: (qty: string) => `${qty}টি সিলিন্ডার`,
         receipts: (count: string) => `${count}টি রসিদ`,
       },
+      tapHint: "বিস্তারিত দেখতে যেকোনো সারিতে চাপ দিন।",
+      details: "বিস্তারিত",
+      detail: {
+        purchaseSection: "কেনা — নতুন সিলিন্ডার",
+        refillSection: "রিফিল — প্ল্যান্টের হিসাব",
+        separateNote: "কেনার টাকা আর রিফিলের টাকা আলাদা রাখা হয় — একটা দিয়ে আরেকটা কখনো কাটা হয় না।",
+        totalPurchases: "মোট কেনা",
+        recentPurchases: "সাম্প্রতিক কেনা",
+        noPurchases: "এই সাপ্লায়ারের থেকে এখনো কোনো কেনা নেই।",
+        receiptItems: "এই রসিদের আইটেম",
+        itemLine: (n: string) => `আইটেম ${n}`,
+        reason: "কারণ",
+        reference: "রেফারেন্স",
+        source: "উৎস",
+        discount: "ছাড়",
+        subtotal: "উপমোট",
+      },
     },
     expenses: {
       heading: "খরচ",
@@ -1571,6 +1710,10 @@ export const bn: DashboardDictionary = {
       emptyTitle: "এই মাসে কোনো খরচ নেই",
       emptyBody: "মাসের প্রথম খরচ লিখুন — এখানে আর ড্যাশবোর্ডের মোটে দেখা যাবে।",
       totalForPeriod: "এই সময়ের মোট",
+      detailsTitle: "খরচের বিস্তারিত",
+      detailsHint: "বিস্তারিত",
+      numberLabel: "খরচ নং",
+      recordedLabel: "লেখা হয়েছে",
     },
     settings: {
       heading: "সেটিংস",

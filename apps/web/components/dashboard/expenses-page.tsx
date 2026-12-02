@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Plus, ReceiptText } from "lucide-react"
+import { ChevronRight, Plus, ReceiptText } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -51,6 +51,7 @@ export function ExpensesPage() {
   const [status, setStatus] = React.useState<"posted" | "voided" | "all">("posted")
   const [formOpen, setFormOpen] = React.useState(false)
   const [voiding, setVoiding] = React.useState<Expense | null>(null)
+  const [selected, setSelected] = React.useState<Expense | null>(null)
 
   const categories = useApiData((signal) => fetchExpenseCategories(signal), [])
   const { data, error, loading, reload } = useApiData(
@@ -143,8 +144,10 @@ export function ExpensesPage() {
           {data.expenses.map((expense, i) => (
             <li
               key={expense._id}
+              onClick={() => setSelected(expense)}
+              title={t.pages.expenses.detailsHint}
               className={cn(
-                "ghd-rise flex items-center gap-3.5 rounded-2xl border border-border/70 bg-card px-4 py-3.5",
+                "ghd-rise flex cursor-pointer items-center gap-3.5 rounded-2xl border border-border/70 bg-card px-4 py-3.5 transition-colors hover:bg-accent/60 active:bg-accent",
                 CARD_SHADOW
               )}
               style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
@@ -169,12 +172,16 @@ export function ExpensesPage() {
               {expense.status === "posted" && (
                 <button
                   type="button"
-                  onClick={() => setVoiding(expense)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setVoiding(expense)
+                  }}
                   className="shrink-0 text-sm font-bold text-[#b3271e] hover:underline dark:text-red-300"
                 >
                   {t.pages.expenses.voidButton}
                 </button>
               )}
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </li>
           ))}
         </ul>
@@ -189,6 +196,18 @@ export function ExpensesPage() {
             reload()
           }}
         />
+      </Sheet>
+
+      <Sheet open={selected !== null} title={t.pages.expenses.detailsTitle} onClose={() => setSelected(null)}>
+        {selected && (
+          <ExpenseDetail
+            expense={selected}
+            onVoid={() => {
+              setSelected(null)
+              setVoiding(selected)
+            }}
+          />
+        )}
       </Sheet>
 
       <Sheet open={voiding !== null} title={t.pages.expenses.voidTitle} onClose={() => setVoiding(null)}>
@@ -345,5 +364,82 @@ function VoidForm({ expense, onDone }: { expense: Expense; onDone: () => void })
         {busy ? t.common.saving : t.pages.expenses.voidButton}
       </button>
     </form>
+  )
+}
+
+/** Date + time in Dhaka time — the list only shows the day, the detail shows when it was recorded. */
+function formatDateTime(iso: string | undefined, lang: "en" | "bn"): string {
+  if (!iso) return "—"
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return "—"
+  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Dhaka",
+  }).format(date)
+}
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5">
+      <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-sm font-semibold break-words">{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * Full expense detail, opened by tapping a list row. Everything shown
+ * comes from the list payload itself (GET /api/expenses carries the
+ * full record), so the sheet opens instantly with no extra fetch.
+ * The list payload has no "recorded by" or updated-at field — those
+ * simply aren't shown.
+ */
+function ExpenseDetail({ expense, onVoid }: { expense: Expense; onVoid: () => void }) {
+  const { lang, t } = useDashboardLanguage()
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-base font-bold">{expense.category}</p>
+          <p className="text-xs text-muted-foreground">
+            {t.pages.expenses.numberLabel}: {expense.expenseNumber}
+          </p>
+        </div>
+        <StatusBadge status={expense.status} />
+      </div>
+
+      <p className="mt-4 text-3xl font-black tabular-nums">{formatTaka(expense.amountPoisha, lang)}</p>
+
+      <dl className="mt-4 divide-y divide-border/60 border-y border-border/60">
+        <DetailRow label={t.pages.expenses.categoryLabel}>{expense.category}</DetailRow>
+        <DetailRow label={t.pages.expenses.dateLabel}>{formatDate(expense.expenseDate, lang)}</DetailRow>
+        <DetailRow label={t.common.method}>{t.common.methods[expense.method]}</DetailRow>
+        {expense.reference && <DetailRow label={t.pages.expenses.referenceLabel}>{expense.reference}</DetailRow>}
+        {expense.note && (
+          <DetailRow label={t.pages.expenses.noteLabel}>
+            <span className="whitespace-pre-wrap">{expense.note}</span>
+          </DetailRow>
+        )}
+        <DetailRow label={t.common.status}>{t.pages.expenses.statusFilter[expense.status]}</DetailRow>
+        {expense.status === "voided" && expense.voidReason && (
+          <DetailRow label={t.pages.expenses.voidReasonLabel}>{expense.voidReason}</DetailRow>
+        )}
+        <DetailRow label={t.pages.expenses.recordedLabel}>{formatDateTime(expense.createdAt, lang)}</DetailRow>
+      </dl>
+
+      {expense.status === "posted" && (
+        <button
+          type="button"
+          onClick={onVoid}
+          className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#b3271e] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+        >
+          {t.pages.expenses.voidButton}
+        </button>
+      )}
+    </div>
   )
 }
