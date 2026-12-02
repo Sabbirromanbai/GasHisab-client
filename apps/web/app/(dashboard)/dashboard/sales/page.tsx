@@ -1,7 +1,7 @@
-import { ModulePage } from "@/components/dashboard/module-page"
+import { SalesPage } from "@/components/dashboard/sales-page"
 
 export const dynamic = 'force-dynamic'
 
-export default function SalesPage() {
-  return <ModulePage module="sales" />
+export default function SalesRoutePage() {
+  return <SalesPage />
 }

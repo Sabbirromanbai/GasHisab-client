@@ -1,0 +1,514 @@
+"use client"
+
+import * as React from "react"
+import { Plus, ShoppingCart, Trash2 } from "lucide-react"
+
+import { cn } from "@workspace/ui/lib/utils"
+import {
+  createSale,
+  fetchCustomers,
+  fetchProducts,
+  fetchSalePayments,
+  fetchSales,
+  formatCount,
+  formatTaka,
+  newIdempotencyKey,
+  PAYMENT_METHODS,
+  poishaToTakaInput,
+  recordSalePayment,
+  takaToPoisha,
+  type PaymentMethod,
+  type Sale,
+} from "@/lib/api"
+import { useToast } from "@/components/toast"
+import { useDashboardLanguage } from "./language"
+import {
+  BTN_PRIMARY,
+  CARD_SHADOW,
+  EmptyState,
+  ErrorState,
+  Field,
+  INPUT_CLASS,
+  PageHeader,
+  PaymentForm,
+  SELECT_CLASS,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
+  formatDate,
+  productLabel,
+  todayInputValue,
+  useApiData,
+} from "./ui-bits"
+
+/**
+ * Sales — new-cylinder sales at the dealer's own prices. A sale is
+ * created unpaid by the backend, so "paid now" is a second, immediate
+ * POST /api/sales/:id/payments; each line can carry returnedEmptyQty
+ * (খালি ফেরত) — empties of that line's own product, credited to empty
+ * stock by the backend's exchange rule.
+ */
+export function SalesPage() {
+  const { t } = useDashboardLanguage()
+  const [formOpen, setFormOpen] = React.useState(false)
+
+  const { data, error, loading, reload } = useApiData(
+    async (signal) => {
+      const [sales, customers, products] = await Promise.all([
+        fetchSales({ signal }),
+        fetchCustomers({ limit: 100, signal }),
+        fetchProducts(signal),
+      ])
+      return { sales, customers: customers.customers, products }
+    },
+    []
+  )
+
+  const customerName = React.useCallback(
+    (id?: string | null) => {
+      if (!id) return null
+      return data?.customers.find((c) => c._id === id)?.name ?? null
+    },
+    [data]
+  )
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t.pages.sales.heading}
+        sub={t.pages.sales.sub}
+        action={
+          <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t.pages.sales.newButton}
+          </button>
+        }
+      />
+
+      {loading && <SkeletonRows />}
+      {error && <ErrorState onRetry={reload} />}
+      {data && data.sales.length === 0 && (
+        <EmptyState
+          icon={ShoppingCart}
+          title={t.pages.sales.emptyTitle}
+          body={t.pages.sales.emptyBody}
+          action={
+            <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t.pages.sales.newButton}
+            </button>
+          }
+        />
+      )}
+
+      {data && data.sales.length > 0 && (
+        <ul className="space-y-3" role="list">
+          {data.sales.map((sale, i) => (
+            <SaleRow
+              key={sale._id}
+              sale={sale}
+              index={i}
+              customerName={customerName(sale.customerId)}
+              onChanged={reload}
+            />
+          ))}
+        </ul>
+      )}
+
+      {data && (
+        <Sheet open={formOpen} title={t.pages.sales.formTitle} onClose={() => setFormOpen(false)}>
+          <SaleForm
+            customers={data.customers}
+            products={data.products}
+            salesCount={data.sales.length}
+            onDone={() => {
+              setFormOpen(false)
+              reload()
+            }}
+          />
+        </Sheet>
+      )}
+    </div>
+  )
+}
+
+function SaleRow({
+  sale,
+  index,
+  customerName,
+  onChanged,
+}: {
+  sale: Sale
+  index: number
+  customerName: string | null
+  onChanged: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [open, setOpen] = React.useState(false)
+  const [payments, setPayments] = React.useState<Awaited<ReturnType<typeof fetchSalePayments>> | null>(null)
+
+  React.useEffect(() => {
+    if (!open || payments !== null) return
+    const controller = new AbortController()
+    fetchSalePayments(sale._id, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setPayments(rows)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPayments([])
+      })
+    return () => controller.abort()
+  }, [open, payments, sale._id])
+
+  const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    try {
+      await recordSalePayment(sale._id, {
+        amountPoisha,
+        method,
+        idempotencyKey: newIdempotencyKey("salepay"),
+      })
+      toast.success(t.pages.sales.paymentRecorded)
+      setPayments(null)
+      onChanged()
+    } catch {
+      toast.error(t.common.somethingWrong)
+    }
+  }
+
+  const itemSummary = sale.items
+    .map((item) => {
+      const base = `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`
+      return item.returnedEmptyQty ? `${base} (−${formatCount(item.returnedEmptyQty, lang)})` : base
+    })
+    .join(", ")
+
+  return (
+    <li className="ghd-rise" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}>
+      <div className={cn("rounded-2xl border border-border/70 bg-card p-4 sm:p-5", CARD_SHADOW)}>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="w-full text-left"
+        >
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[15px] font-bold">
+              {sale.invoiceNumber}
+              <span className="ml-2 text-sm font-medium text-muted-foreground">
+                {formatDate(sale.saleDate, lang)} · {customerName ?? t.common.walkIn}
+              </span>
+            </span>
+            <StatusBadge status={sale.status} />
+          </span>
+          <span className="mt-1 block truncate text-sm text-muted-foreground">{itemSummary}</span>
+          <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+            <span>
+              {t.common.total}: <strong>{formatTaka(sale.total, lang)}</strong>
+            </span>
+            <span>
+              {t.common.paid}: <strong>{formatTaka(sale.paidAmount, lang)}</strong>
+            </span>
+            <span>
+              {t.common.due}: <strong>{formatTaka(sale.dueAmount, lang)}</strong>
+            </span>
+          </span>
+        </button>
+
+        {open && (
+          <div className="mt-4 border-t border-dashed border-border pt-4">
+            <h3 className="text-sm font-bold">{t.pages.sales.paymentsTitle}</h3>
+            {payments === null ? (
+              <p className="mt-2 text-sm text-muted-foreground">{t.common.loading}</p>
+            ) : payments.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">{t.pages.sales.noPayments}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border/70" role="list">
+                {payments.map((payment) => (
+                  <li key={payment._id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="text-muted-foreground">
+                      {formatDate(payment.paidAt ?? payment.createdAt, lang)} · {t.common.methods[payment.method]}
+                    </span>
+                    <span className="font-bold tabular-nums">{formatTaka(payment.amount, lang)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {sale.dueAmount > 0 && (
+              <div className="mt-4">
+                <p className="mb-2 text-[13px] font-semibold text-foreground/85">{t.pages.sales.collectDue}</p>
+                <PaymentForm
+                  maxPoisha={sale.dueAmount}
+                  onSubmit={submitPayment}
+                  submitLabel={t.common.recordPayment}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  )
+}
+
+interface SaleLine {
+  productId: string
+  qty: string
+  priceTaka: string
+  returnedQty: string
+}
+
+function SaleForm({
+  customers,
+  products,
+  salesCount,
+  onDone,
+}: {
+  customers: { _id: string; name: string }[]
+  products: Awaited<ReturnType<typeof fetchProducts>>
+  salesCount: number
+  onDone: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const activeProducts = products.filter((p) => p.status === "active")
+  const [customerId, setCustomerId] = React.useState("")
+  const [invoice, setInvoice] = React.useState(() => {
+    const today = todayInputValue().replaceAll("-", "")
+    return `INV-${today}-${String(salesCount + 1).padStart(3, "0")}`
+  })
+  const [date, setDate] = React.useState(todayInputValue())
+  const [lines, setLines] = React.useState<SaleLine[]>([
+    { productId: "", qty: "1", priceTaka: "", returnedQty: "0" },
+  ])
+  const [paidNow, setPaidNow] = React.useState("")
+  const [method, setMethod] = React.useState<PaymentMethod>("cash")
+  const [note, setNote] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [invalid, setInvalid] = React.useState(false)
+  const saleKeyRef = React.useRef(newIdempotencyKey("sale"))
+
+  const updateLine = (index: number, patch: Partial<SaleLine>) => {
+    setLines((current) =>
+      current.map((line, i) => {
+        if (i !== index) return line
+        const next = { ...line, ...patch }
+        if (patch.productId !== undefined) {
+          const product = activeProducts.find((p) => p._id === patch.productId)
+          if (product) next.priceTaka = poishaToTakaInput(product.sellingPrice)
+        }
+        return next
+      })
+    )
+  }
+
+  const linePoisha = (line: SaleLine) => {
+    const qty = Number(line.qty)
+    const price = takaToPoisha(line.priceTaka)
+    if (!Number.isSafeInteger(qty) || qty < 1 || price === null) return 0
+    return qty * price
+  }
+  const totalPoisha = lines.reduce((sum, line) => sum + linePoisha(line), 0)
+  const paidPoisha = paidNow.trim() === "" ? 0 : (takaToPoisha(paidNow) ?? -1)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const items = lines
+      .filter((line) => line.productId)
+      .map((line) => {
+        const qty = Number(line.qty)
+        const returned = Number(line.returnedQty || "0")
+        return {
+          productId: line.productId,
+          quantity: qty,
+          unitSellingPricePoisha: takaToPoisha(line.priceTaka) ?? -1,
+          ...(returned > 0 ? { returnedEmptyQty: returned } : {}),
+          _qty: qty,
+          _returned: returned,
+        }
+      })
+    const valid =
+      invoice.trim() !== "" &&
+      items.length > 0 &&
+      items.every(
+        (item) =>
+          Number.isSafeInteger(item._qty) &&
+          item._qty >= 1 &&
+          item.unitSellingPricePoisha >= 0 &&
+          Number.isSafeInteger(item._returned) &&
+          item._returned >= 0 &&
+          item._returned <= item._qty
+      ) &&
+      paidPoisha >= 0 &&
+      paidPoisha <= totalPoisha
+    if (!valid) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    setBusy(true)
+    try {
+      const sale = await createSale({
+        customerId: customerId || undefined,
+        invoiceNumber: invoice.trim(),
+        saleDate: date || undefined,
+        items: items.map(({ _qty, _returned, ...item }) => item),
+        note: note.trim() || undefined,
+        idempotencyKey: saleKeyRef.current,
+      })
+      if (paidPoisha > 0) {
+        try {
+          await recordSalePayment(sale._id, {
+            amountPoisha: paidPoisha,
+            method,
+            idempotencyKey: newIdempotencyKey("salepay"),
+          })
+          toast.success(t.pages.sales.createdPaidToast)
+        } catch {
+          toast.error(t.pages.sales.paymentFailedToast)
+        }
+      } else {
+        toast.success(t.pages.sales.createdToast)
+      }
+      onDone()
+    } catch {
+      toast.error(t.common.somethingWrong)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label={t.pages.sales.customerLabel}>
+        <select className={SELECT_CLASS} value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+          <option value="">{t.common.walkIn}</option>
+          {customers
+            .filter((c) => (c as { status?: string }).status !== "inactive")
+            .map((customer) => (
+              <option key={customer._id} value={customer._id}>
+                {customer.name}
+              </option>
+            ))}
+        </select>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.sales.invoiceLabel}>
+          <input className={INPUT_CLASS} value={invoice} onChange={(event) => setInvoice(event.target.value)} />
+        </Field>
+        <Field label={t.pages.sales.dateLabel}>
+          <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
+        </Field>
+      </div>
+
+      <fieldset>
+        <legend className="mb-2 text-[13px] font-semibold text-foreground/85">{t.pages.sales.itemsLabel}</legend>
+        <div className="space-y-3">
+          {lines.map((line, index) => (
+            <div key={index} className="rounded-2xl border border-border/70 p-3.5">
+              <div className="flex items-center gap-2">
+                <select
+                  className={SELECT_CLASS}
+                  value={line.productId}
+                  onChange={(event) => updateLine(index, { productId: event.target.value })}
+                  aria-label={t.pages.sales.productLabel}
+                >
+                  <option value="">{t.pages.sales.productLabel}</option>
+                  {activeProducts.map((product) => (
+                    <option key={product._id} value={product._id}>
+                      {productLabel(product)}
+                    </option>
+                  ))}
+                </select>
+                {lines.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                    aria-label={t.pages.sales.removeLine}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-[#b3271e] transition-colors hover:bg-[#b3271e]/10 dark:text-red-300"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2.5">
+                <Field label={t.pages.sales.qtyLabel}>
+                  <input
+                    className={INPUT_CLASS}
+                    inputMode="numeric"
+                    value={line.qty}
+                    onChange={(event) => updateLine(index, { qty: event.target.value })}
+                  />
+                </Field>
+                <Field label={t.pages.sales.priceLabel}>
+                  <input
+                    className={INPUT_CLASS}
+                    inputMode="decimal"
+                    value={line.priceTaka}
+                    onChange={(event) => updateLine(index, { priceTaka: event.target.value })}
+                  />
+                </Field>
+                <Field label={t.pages.sales.returnedLabel}>
+                  <input
+                    className={INPUT_CLASS}
+                    inputMode="numeric"
+                    value={line.returnedQty}
+                    onChange={(event) => updateLine(index, { returnedQty: event.target.value })}
+                  />
+                </Field>
+              </div>
+              {linePoisha(line) > 0 && (
+                <p className="mt-2 text-right text-sm font-bold tabular-nums">
+                  {formatTaka(linePoisha(line), lang)}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setLines((current) => [...current, { productId: "", qty: "1", priceTaka: "", returnedQty: "0" }])}
+          className="mt-3 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+        >
+          + {t.pages.sales.addLine}
+        </button>
+      </fieldset>
+
+      <div className="flex items-baseline justify-between border-t border-dashed border-border pt-3">
+        <span className="text-sm font-bold">{t.common.total}</span>
+        <span className="text-xl font-black tabular-nums">{formatTaka(totalPoisha, lang)}</span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.sales.paidNowLabel} hint={t.pages.sales.paidNowHint}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={paidNow}
+            onChange={(event) => setPaidNow(event.target.value)}
+            placeholder="0"
+          />
+        </Field>
+        <Field label={t.common.method}>
+          <select className={SELECT_CLASS} value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {t.common.methods[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <Field label={t.pages.sales.noteLabel}>
+        <input className={INPUT_CLASS} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+
+      {invalid && (
+        <p className="text-sm font-semibold text-[#b3271e] dark:text-red-300">{t.common.somethingWrong}</p>
+      )}
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}

@@ -1,0 +1,550 @@
+"use client"
+
+import * as React from "react"
+import { Plus, Search, UserRound, X } from "lucide-react"
+
+import { cn } from "@workspace/ui/lib/utils"
+import {
+  createCustomer,
+  deactivateCustomer,
+  fetchCustomerDue,
+  fetchCustomerPayments,
+  fetchCustomerSales,
+  fetchCustomers,
+  formatCount,
+  formatTaka,
+  newIdempotencyKey,
+  recordSalePayment,
+  updateCustomer,
+  type Customer,
+  type CustomerDue,
+  type PaymentMethod,
+  type Sale,
+} from "@/lib/api"
+import { useToast } from "@/components/toast"
+import { useDashboardLanguage } from "./language"
+import {
+  BTN_GHOST,
+  BTN_PRIMARY,
+  CARD_SHADOW,
+  DueBadge,
+  EmptyState,
+  ErrorState,
+  Field,
+  INPUT_CLASS,
+  PageHeader,
+  PaymentForm,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
+  formatDate,
+  useApiData,
+} from "./ui-bits"
+
+/**
+ * Customers — list + search, per-customer due (GET /api/customers/:id/due),
+ * add/edit/deactivate, and a detail view with the customer's sales,
+ * payments and per-sale due collection (POST /api/sales/:id/payments —
+ * payments live on sales in this backend; there is no free-floating
+ * customer payment, so collection always targets a real sale).
+ */
+export function CustomersPage() {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [searchInput, setSearchInput] = React.useState("")
+  const [search, setSearch] = React.useState("")
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [sheet, setSheet] = React.useState<{ mode: "add" } | { mode: "edit"; customer: Customer } | null>(null)
+  const [dues, setDues] = React.useState<Record<string, CustomerDue | null>>({})
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
+  const { data, error, loading, reload } = useApiData(
+    (signal) => fetchCustomers({ search: search || undefined, limit: 50, signal }),
+    [search]
+  )
+
+  // Due per listed customer — the list endpoint carries no due field, so
+  // each customer's due is read from its own endpoint (parallel, failures
+  // degrade to "unknown" rather than breaking the list).
+  const customers = data?.customers
+  React.useEffect(() => {
+    if (!customers || customers.length === 0) return
+    const controller = new AbortController()
+    Promise.allSettled(customers.map((c) => fetchCustomerDue(c._id, controller.signal))).then(
+      (results) => {
+        if (controller.signal.aborted) return
+        const next: Record<string, CustomerDue | null> = {}
+        customers.forEach((c, i) => {
+          const result = results[i]
+          next[c._id] = result?.status === "fulfilled" ? result.value : null
+        })
+        setDues(next)
+      }
+    )
+    return () => controller.abort()
+  }, [customers])
+
+  const selected = customers?.find((c) => c._id === selectedId) ?? null
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t.pages.customers.heading}
+        sub={t.pages.customers.sub}
+        action={
+          <button type="button" onClick={() => setSheet({ mode: "add" })} className={BTN_PRIMARY}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t.pages.customers.addButton}
+          </button>
+        }
+      />
+
+      <div className="ghd-rise relative" style={{ animationDelay: "60ms" }}>
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <input
+          className={cn(INPUT_CLASS, "pl-10")}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          placeholder={t.pages.customers.searchPlaceholder}
+          aria-label={t.common.search}
+        />
+      </div>
+
+      {loading && <SkeletonRows />}
+      {error && <ErrorState onRetry={reload} />}
+      {data && data.customers.length === 0 && (
+        <EmptyState
+          icon={UserRound}
+          title={search ? t.pages.customers.noResults : t.pages.customers.emptyTitle}
+          body={search ? "" : t.pages.customers.emptyBody}
+          action={
+            !search ? (
+              <button type="button" onClick={() => setSheet({ mode: "add" })} className={BTN_PRIMARY}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t.pages.customers.addButton}
+              </button>
+            ) : undefined
+          }
+        />
+      )}
+
+      {data && data.customers.length > 0 && (
+        <ul className="space-y-3" role="list">
+          {data.customers.map((customer, i) => {
+            const due = dues[customer._id]
+            const isSelected = customer._id === selectedId
+            return (
+              <li
+                key={customer._id}
+                className="ghd-rise"
+                style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(isSelected ? null : customer._id)}
+                  aria-expanded={isSelected}
+                  className={cn(
+                    "w-full rounded-2xl border bg-card p-4 text-left transition-all duration-300 hover:-translate-y-0.5 sm:p-5",
+                    CARD_SHADOW,
+                    isSelected ? "border-[#175c3a]/50 ring-1 ring-[#175c3a]/30" : "border-border/70"
+                  )}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[15px] font-bold">{customer.name}</span>
+                      <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                        {customer.mobile || customer.phone || "—"}
+                        {customer.address ? ` · ${customer.address}` : ""}
+                      </span>
+                      {due && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {t.pages.customers.salesCount(formatCount(due.salesCount, lang))}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-1.5">
+                      {due ? (
+                        <DueBadge poisha={due.outstandingDuePoisha} />
+                      ) : (
+                        <span className="ghd-shimmer h-6 w-16 rounded-full bg-muted/70" aria-hidden="true" />
+                      )}
+                      {customer.status !== "active" && <StatusBadge status={customer.status} />}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {selected && (
+        <CustomerDetail
+          key={selected._id}
+          customer={selected}
+          onClose={() => setSelectedId(null)}
+          onEdit={() => setSheet({ mode: "edit", customer: selected })}
+          onChanged={reload}
+          onDeactivated={() => {
+            setSelectedId(null)
+            reload()
+          }}
+        />
+      )}
+
+      <Sheet
+        open={sheet !== null}
+        title={
+          sheet?.mode === "edit" ? t.pages.customers.editTitle : t.pages.customers.formTitle
+        }
+        onClose={() => setSheet(null)}
+      >
+        {sheet && (
+          <CustomerForm
+            initial={sheet.mode === "edit" ? sheet.customer : null}
+            onDone={() => {
+              setSheet(null)
+              reload()
+            }}
+          />
+        )}
+      </Sheet>
+    </div>
+  )
+}
+
+function CustomerForm({
+  initial,
+  onDone,
+}: {
+  initial: Customer | null
+  onDone: () => void
+}) {
+  const { t } = useDashboardLanguage()
+  const toast = useToast()
+  const [name, setName] = React.useState(initial?.name ?? "")
+  const [phone, setPhone] = React.useState(initial?.mobile ?? initial?.phone ?? "")
+  const [address, setAddress] = React.useState(initial?.address ?? "")
+  const [notes, setNotes] = React.useState(initial?.notes ?? "")
+  const [busy, setBusy] = React.useState(false)
+  const [nameError, setNameError] = React.useState(false)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!name.trim()) {
+      setNameError(true)
+      return
+    }
+    setBusy(true)
+    try {
+      const payload = {
+        name: name.trim(),
+        mobile: phone.trim() || undefined,
+        address: address.trim() || undefined,
+        notes: notes.trim() || undefined,
+      }
+      if (initial) {
+        await updateCustomer(initial._id, payload)
+        toast.success(t.pages.customers.updatedToast)
+      } else {
+        await createCustomer(payload)
+        toast.success(t.pages.customers.addedToast)
+      }
+      onDone()
+    } catch {
+      toast.error(t.common.somethingWrong)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label={t.pages.customers.nameLabel}>
+        <input
+          className={INPUT_CLASS}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-invalid={nameError}
+          autoFocus
+        />
+        {nameError && (
+          <span className="mt-1 block text-xs font-semibold text-[#b3271e] dark:text-red-300">
+            {t.common.required}
+          </span>
+        )}
+      </Field>
+      <Field label={t.pages.customers.phoneLabel}>
+        <input className={INPUT_CLASS} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" />
+      </Field>
+      <Field label={t.pages.customers.addressLabel}>
+        <input className={INPUT_CLASS} value={address} onChange={(event) => setAddress(event.target.value)} />
+      </Field>
+      <Field label={t.pages.customers.noteLabel}>
+        <textarea
+          className={cn(INPUT_CLASS, "h-auto py-2.5")}
+          rows={3}
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </Field>
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}
+
+function CustomerDetail({
+  customer,
+  onClose,
+  onEdit,
+  onChanged,
+  onDeactivated,
+}: {
+  customer: Customer
+  onClose: () => void
+  onEdit: () => void
+  onChanged: () => void
+  onDeactivated: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [confirmingDeactivate, setConfirmingDeactivate] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+
+  const { data, error, loading, reload } = useApiData(
+    async (signal) => {
+      const [due, sales, payments] = await Promise.all([
+        fetchCustomerDue(customer._id, signal),
+        fetchCustomerSales(customer._id, signal),
+        fetchCustomerPayments(customer._id, signal),
+      ])
+      return { due, sales: sales.sales, payments: payments.payments }
+    },
+    [customer._id]
+  )
+
+  const deactivate = async () => {
+    setBusy(true)
+    try {
+      await deactivateCustomer(customer._id)
+      toast.success(t.pages.customers.deactivatedToast)
+      onDeactivated()
+    } catch {
+      toast.error(t.common.somethingWrong)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section
+      className={cn("ghd-rise rounded-3xl border border-border/70 bg-card p-5 sm:p-6", CARD_SHADOW)}
+      aria-label={customer.name}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-xl font-black tracking-tight [font-family:var(--font-display)]">
+            {customer.name}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {customer.mobile || customer.phone || "—"}
+            {customer.address ? ` · ${customer.address}` : ""}
+          </p>
+          {customer.notes && <p className="mt-1 text-sm text-muted-foreground">{customer.notes}</p>}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" onClick={onEdit} className={BTN_GHOST}>
+            {t.common.edit}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.common.close}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {loading && (
+        <div className="mt-5">
+          <SkeletonRows rows={2} />
+        </div>
+      )}
+      {error && (
+        <div className="mt-5">
+          <ErrorState onRetry={reload} />
+        </div>
+      )}
+
+      {data && (
+        <>
+          <dl className="mt-5 grid grid-cols-3 gap-3">
+            {[
+              { label: t.pages.customers.totalSold, value: data.due.totalSoldPoisha },
+              { label: t.pages.customers.totalPaid, value: data.due.totalPaidPoisha },
+              { label: t.pages.customers.outstanding, value: data.due.outstandingDuePoisha },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]">
+                <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                  {stat.label}
+                </dt>
+                <dd className="mt-1 truncate text-base font-black tabular-nums sm:text-lg">
+                  {formatTaka(stat.value, lang)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <h3 className="mt-6 text-sm font-bold tracking-wide">{t.pages.customers.detailSales}</h3>
+          {data.sales.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">{t.pages.customers.noSales}</p>
+          ) : (
+            <ul className="mt-3 space-y-2.5" role="list">
+              {data.sales.map((sale) => (
+                <CustomerSaleRow
+                  key={sale._id}
+                  sale={sale}
+                  onPaid={() => {
+                    reload()
+                    onChanged()
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+
+          <h3 className="mt-6 text-sm font-bold tracking-wide">{t.pages.customers.detailPayments}</h3>
+          {data.payments.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">{t.pages.customers.noPayments}</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border/70" role="list">
+              {data.payments.map((payment) => (
+                <li key={payment._id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="text-muted-foreground">
+                    {formatDate(payment.paidAt ?? payment.createdAt, lang)} · {t.common.methods[payment.method]}
+                  </span>
+                  <span className="font-bold tabular-nums">{formatTaka(payment.amount, lang)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {customer.status === "active" && (
+            <div className="mt-7 border-t border-dashed border-border pt-4">
+              {confirmingDeactivate ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <p className="flex-1 text-sm text-muted-foreground">
+                    {t.pages.customers.deactivateConfirm}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={deactivate}
+                      className="inline-flex h-10 items-center rounded-full bg-[#b3271e] px-4 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
+                    >
+                      {t.pages.customers.deactivate}
+                    </button>
+                    <button type="button" onClick={() => setConfirmingDeactivate(false)} className={BTN_GHOST}>
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDeactivate(true)}
+                  className="text-sm font-semibold text-[#b3271e] hover:underline dark:text-red-300"
+                >
+                  {t.pages.customers.deactivate}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [collecting, setCollecting] = React.useState(false)
+  const itemSummary = sale.items
+    .map((item) => `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`)
+    .join(", ")
+
+  const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    try {
+      await recordSalePayment(sale._id, {
+        amountPoisha,
+        method,
+        idempotencyKey: newIdempotencyKey("salepay"),
+      })
+      toast.success(t.pages.customers.paymentRecorded)
+      setCollecting(false)
+      onPaid()
+    } catch {
+      toast.error(t.common.somethingWrong)
+    }
+  }
+
+  return (
+    <li className="rounded-2xl border border-border/60 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold">
+          {t.pages.customers.invoice} {sale.invoiceNumber}
+          <span className="ml-2 font-medium text-muted-foreground">{formatDate(sale.saleDate, lang)}</span>
+        </p>
+        <StatusBadge status={sale.status} />
+      </div>
+      <p className="mt-1 truncate text-sm text-muted-foreground">{itemSummary}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+        <span>
+          {t.common.total}: <strong>{formatTaka(sale.total, lang)}</strong>
+        </span>
+        <span>
+          {t.common.paid}: <strong>{formatTaka(sale.paidAmount, lang)}</strong>
+        </span>
+        <span>
+          {t.common.due}: <strong>{formatTaka(sale.dueAmount, lang)}</strong>
+        </span>
+        {sale.dueAmount > 0 && !collecting && (
+          <button
+            type="button"
+            onClick={() => setCollecting(true)}
+            className="ml-auto text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+          >
+            {t.pages.customers.payForSale}
+          </button>
+        )}
+      </div>
+      {collecting && sale.dueAmount > 0 && (
+        <div className="mt-3 border-t border-dashed border-border pt-3">
+          <PaymentForm
+            maxPoisha={sale.dueAmount}
+            onSubmit={submitPayment}
+            submitLabel={t.common.recordPayment}
+          />
+          <button
+            type="button"
+            onClick={() => setCollecting(false)}
+            className="mt-2 text-sm font-semibold text-muted-foreground hover:underline"
+          >
+            {t.common.cancel}
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}

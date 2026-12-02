@@ -35,6 +35,18 @@ export interface BusinessSummary {
   name: string
   slug?: string
   role?: string
+  status?: string
+  contact?: { email?: string; phone?: string }
+  address?: {
+    addressLine1?: string
+    addressLine2?: string
+    city?: string
+    region?: string
+    postalCode?: string
+    country?: string
+  }
+  createdAt?: string
+  updatedAt?: string
 }
 
 /** Exact shape of GET /api/reports/dashboard → { dashboard } (Step 9). */
@@ -263,4 +275,718 @@ export function formatTaka(poisha: number, lang: "en" | "bn" = "en"): string {
 /** Plain grouped count (cylinders, customers) in the same style. */
 export function formatCount(value: number, lang: "en" | "bn" = "en"): string {
   return value.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN")
+}
+
+// =====================================================================
+// Module APIs (Customers, Sales, Purchases, Suppliers, Stock, Refill,
+// Reports, Expenses) — every call rides the same tenant flow as the
+// dashboard: session cookie via the same-origin proxy + X-Business-Id
+// of the caller's first active business. Shapes mirror the backend
+// routes/services in GasHisab-server/src exactly; money is integer
+// poisha end-to-end.
+// =====================================================================
+
+/** An API failure with the backend's own message, when it sent one. */
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+let businessPromise: Promise<BusinessSummary> | null = null
+
+/** The tenant for module calls — resolved once per page load. */
+function tenantBusiness(): Promise<BusinessSummary> {
+  if (!businessPromise) {
+    businessPromise = firstBusiness().catch((error) => {
+      businessPromise = null
+      throw error
+    })
+  }
+  return businessPromise
+}
+
+async function tenantRequest<T>(
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal
+): Promise<T> {
+  const business = await tenantBusiness()
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: "include",
+    headers: {
+      accept: "application/json",
+      "x-business-id": business._id,
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    signal,
+  })
+  const data = (await response.json().catch(() => null)) as
+    | (Record<string, unknown> & { error?: string; message?: string; code?: string })
+    | null
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      data?.error || data?.message || `GasHisab API request failed (${response.status}) for ${path}`,
+      data?.code
+    )
+  }
+  return data as T
+}
+
+/** Unique idempotency key for one logical write (safe to retry with). */
+export function newIdempotencyKey(prefix: string): string {
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  return `${prefix}-${random}`
+}
+
+/**
+ * Convert a dealer-typed taka string ("1450", "1450.50") to integer
+ * poisha with pure integer math — never floats. Returns null when the
+ * text is not a valid non-negative amount.
+ */
+export function takaToPoisha(value: string): number | null {
+  const cleaned = value.replace(/[,\s]/g, "").trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null
+  const [takaPart, poishaPart = ""] = cleaned.split(".")
+  const poisha = Number(takaPart) * 100 + Number(poishaPart.padEnd(2, "0"))
+  return Number.isSafeInteger(poisha) ? poisha : null
+}
+
+/** Poisha → editable taka string for prefilling a money input. */
+export function poishaToTakaInput(poisha: number): string {
+  const taka = Math.trunc(poisha / 100)
+  const rest = Math.abs(poisha % 100)
+  return rest === 0 ? String(taka) : `${taka}.${String(rest).padStart(2, "0")}`
+}
+
+export type PaymentMethod = "cash" | "bkash" | "nagad" | "bank" | "other"
+export const PAYMENT_METHODS: PaymentMethod[] = ["cash", "bkash", "nagad", "bank", "other"]
+
+// ---------- catalog ----------
+
+export interface Product {
+  _id: string
+  brand: string
+  cylinderSizeKg: number
+  purchasePrice: number
+  sellingPrice: number
+  status: string
+  kind: string
+  sku?: string
+  nameEn?: string
+  nameBn?: string
+}
+
+/** All products of the business (catalog list is unpaginated). */
+export async function fetchProducts(signal?: AbortSignal): Promise<Product[]> {
+  const data = await tenantRequest<{ products: Product[] }>("GET", "/api/catalog/products", undefined, signal)
+  return Array.isArray(data.products) ? data.products : []
+}
+
+// ---------- customers ----------
+
+export interface Customer {
+  _id: string
+  name: string
+  phone?: string
+  mobile?: string
+  address?: string
+  notes?: string
+  status: string
+  createdAt: string
+}
+
+export interface CustomerDue {
+  customerId: string
+  salesCount: number
+  salesWithDue: number
+  totalSoldPoisha: number
+  totalPaidPoisha: number
+  outstandingDuePoisha: number
+}
+
+export interface Paged<T> {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export async function fetchCustomers(params?: {
+  search?: string
+  page?: number
+  limit?: number
+  signal?: AbortSignal
+}): Promise<Paged<Customer> & { customers: Customer[] }> {
+  const query = new URLSearchParams()
+  if (params?.search) query.set("search", params.search)
+  query.set("page", String(params?.page ?? 1))
+  query.set("limit", String(params?.limit ?? 50))
+  return tenantRequest("GET", `/api/customers?${query}`, undefined, params?.signal)
+}
+
+export async function createCustomer(input: {
+  name: string
+  mobile?: string
+  address?: string
+  notes?: string
+}): Promise<Customer> {
+  const data = await tenantRequest<{ customer: Customer }>("POST", "/api/customers", input)
+  return data.customer
+}
+
+export async function updateCustomer(
+  customerId: string,
+  input: { name: string; mobile?: string; address?: string; notes?: string }
+): Promise<Customer> {
+  const data = await tenantRequest<{ customer: Customer }>("PATCH", `/api/customers/${customerId}`, input)
+  return data.customer
+}
+
+export async function deactivateCustomer(customerId: string): Promise<Customer> {
+  const data = await tenantRequest<{ customer: Customer }>(
+    "POST",
+    `/api/customers/${customerId}/deactivate`,
+    {}
+  )
+  return data.customer
+}
+
+export async function fetchCustomerDue(customerId: string, signal?: AbortSignal): Promise<CustomerDue> {
+  return tenantRequest<CustomerDue>("GET", `/api/customers/${customerId}/due`, undefined, signal)
+}
+
+export async function fetchCustomerSales(
+  customerId: string,
+  signal?: AbortSignal
+): Promise<Paged<Sale> & { sales: Sale[] }> {
+  return tenantRequest("GET", `/api/customers/${customerId}/sales?limit=50`, undefined, signal)
+}
+
+export async function fetchCustomerPayments(
+  customerId: string,
+  signal?: AbortSignal
+): Promise<Paged<SalePayment> & { payments: SalePayment[] }> {
+  return tenantRequest("GET", `/api/customers/${customerId}/payments?limit=50`, undefined, signal)
+}
+
+// ---------- sales ----------
+
+export interface SaleItem {
+  _id?: string
+  productId: string
+  kind: string
+  brand: string
+  cylinderSizeKg: number
+  quantity: number
+  returnedEmptyQty?: number
+  unitPrice: number
+  lineTotal: number
+}
+
+export interface Sale {
+  _id: string
+  customerId?: string | null
+  invoiceNumber: string
+  saleDate: string
+  items: SaleItem[]
+  subtotal: number
+  discount: number
+  total: number
+  paidAmount: number
+  dueAmount: number
+  status: "unpaid" | "partially_paid" | "paid" | "cancelled"
+  note?: string
+  createdAt: string
+}
+
+export interface SalePayment {
+  _id: string
+  saleId?: string
+  customerId?: string
+  amount: number
+  method: PaymentMethod
+  paidAt?: string
+  reference?: string
+  note?: string
+  createdAt: string
+}
+
+export async function fetchSales(params?: {
+  customerId?: string
+  status?: string
+  signal?: AbortSignal
+}): Promise<Sale[]> {
+  const query = new URLSearchParams()
+  if (params?.customerId) query.set("customerId", params.customerId)
+  if (params?.status) query.set("status", params.status)
+  const suffix = query.toString() ? `?${query}` : ""
+  const data = await tenantRequest<{ sales: Sale[] }>("GET", `/api/sales${suffix}`, undefined, params?.signal)
+  return Array.isArray(data.sales) ? data.sales : []
+}
+
+export async function fetchSalePayments(saleId: string, signal?: AbortSignal): Promise<SalePayment[]> {
+  const data = await tenantRequest<{ payments: SalePayment[] }>(
+    "GET",
+    `/api/sales/${saleId}/payments`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.payments) ? data.payments : []
+}
+
+export interface SaleItemInput {
+  productId: string
+  quantity: number
+  unitSellingPricePoisha: number
+  returnedEmptyQty?: number
+}
+
+export async function createSale(input: {
+  customerId?: string
+  invoiceNumber: string
+  saleDate?: string
+  items: SaleItemInput[]
+  note?: string
+  idempotencyKey: string
+}): Promise<Sale> {
+  const data = await tenantRequest<{ sale: Sale }>("POST", "/api/sales", input)
+  return data.sale
+}
+
+export async function recordSalePayment(
+  saleId: string,
+  input: { amountPoisha: number; method: PaymentMethod; idempotencyKey: string; note?: string }
+): Promise<SalePayment> {
+  const data = await tenantRequest<{ payment: SalePayment }>("POST", `/api/sales/${saleId}/payments`, input)
+  return data.payment
+}
+
+// ---------- suppliers & purchases ----------
+
+export interface Supplier {
+  _id: string
+  name: string
+  mobile?: string
+  contact?: { phone?: string; email?: string }
+  address?: string
+  notes?: string
+  brandAuthorizations: { brand: string; status: string }[]
+  status: string
+  createdAt: string
+}
+
+export interface SupplierBalance {
+  supplierId: string
+  purchase: { obligationsPoisha: number; paidPoisha: number; outstandingDuePoisha: number }
+  refill: { paidPoisha: number; paymentCount: number }
+  totalSupplierPaymentsPoisha: number
+  combined: false
+}
+
+export async function fetchSuppliers(params?: {
+  search?: string
+  signal?: AbortSignal
+}): Promise<Paged<Supplier> & { suppliers: Supplier[] }> {
+  const query = new URLSearchParams({ page: "1", limit: "100" })
+  if (params?.search) query.set("search", params.search)
+  return tenantRequest("GET", `/api/suppliers?${query}`, undefined, params?.signal)
+}
+
+export async function createSupplier(input: {
+  name: string
+  mobile?: string
+  email?: string
+  address?: string
+  notes?: string
+  brandAuthorizations?: { brand: string }[]
+}): Promise<Supplier> {
+  const data = await tenantRequest<{ supplier: Supplier }>("POST", "/api/suppliers", input)
+  return data.supplier
+}
+
+export async function fetchSupplierBalance(supplierId: string, signal?: AbortSignal): Promise<SupplierBalance> {
+  const data = await tenantRequest<{ balance: SupplierBalance }>(
+    "GET",
+    `/api/suppliers/${supplierId}/balance`,
+    undefined,
+    signal
+  )
+  return data.balance
+}
+
+export interface PurchaseItem {
+  _id?: string
+  productId: string
+  kind: string
+  quantity: number
+  unitCostPoisha: number
+  sellingPricePoisha: number
+  lineTotalPoisha: number
+}
+
+export interface Purchase {
+  _id: string
+  supplierId: string
+  purchaseNumber?: string
+  purchasedAt: string
+  items: PurchaseItem[]
+  totalAmountPoisha: number
+  totalSellingPoisha: number
+  paymentStatus: "unpaid" | "partially_paid" | "paid"
+  amountPaidPoisha: number
+  amountDuePoisha: number
+  status: string
+  note?: string
+  createdAt: string
+}
+
+export interface SupplierPayment {
+  _id: string
+  supplierId?: string
+  amountPoisha: number
+  method: PaymentMethod
+  sourceType?: string
+  paidAt?: string
+  reference?: string
+  note?: string
+  createdAt: string
+}
+
+export async function fetchPurchases(params?: { supplierId?: string; signal?: AbortSignal }): Promise<Purchase[]> {
+  const query = new URLSearchParams()
+  if (params?.supplierId) query.set("supplierId", params.supplierId)
+  const suffix = query.toString() ? `?${query}` : ""
+  const data = await tenantRequest<{ purchases: Purchase[] }>("GET", `/api/purchases${suffix}`, undefined, params?.signal)
+  return Array.isArray(data.purchases) ? data.purchases : []
+}
+
+export async function fetchPurchasePayments(purchaseId: string, signal?: AbortSignal): Promise<SupplierPayment[]> {
+  const data = await tenantRequest<{ payments: SupplierPayment[] }>(
+    "GET",
+    `/api/purchases/${purchaseId}/payments`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.payments) ? data.payments : []
+}
+
+export async function createPurchase(input: {
+  supplierId: string
+  purchaseNumber?: string
+  purchasedAt?: string
+  items: { productId: string; quantity: number; unitCostPoisha: number; sellingPricePoisha: number }[]
+  note?: string
+  idempotencyKey: string
+}): Promise<Purchase> {
+  const data = await tenantRequest<{ purchase: Purchase }>("POST", "/api/purchases", input)
+  return data.purchase
+}
+
+export async function recordPurchasePayment(
+  purchaseId: string,
+  input: { amountPoisha: number; method: PaymentMethod; idempotencyKey: string; note?: string }
+): Promise<SupplierPayment> {
+  const data = await tenantRequest<{ payment: SupplierPayment }>(
+    "POST",
+    `/api/purchases/${purchaseId}/payments`,
+    input
+  )
+  return data.payment
+}
+
+// ---------- reports (Step 9) ----------
+
+export interface ReportData<TItem, TTotals> extends Paged<TItem> {
+  type: string
+  from: string | null
+  to: string | null
+  items: TItem[]
+  totals: TTotals
+}
+
+export async function fetchReport<TItem, TTotals>(params: {
+  type: string
+  from?: string
+  to?: string
+  page?: number
+  limit?: number
+  signal?: AbortSignal
+}): Promise<ReportData<TItem, TTotals>> {
+  const query = new URLSearchParams()
+  if (params.from) query.set("from", params.from)
+  if (params.to) query.set("to", params.to)
+  query.set("page", String(params.page ?? 1))
+  query.set("limit", String(params.limit ?? 50))
+  const data = await tenantRequest<{ report: ReportData<TItem, TTotals> }>(
+    "GET",
+    `/api/reports/${params.type}?${query}`,
+    undefined,
+    params.signal
+  )
+  return data.report
+}
+
+export interface StockRow {
+  _id: string
+  productId: string
+  fullQty: number
+  emptyQty: number
+  damagedQty: number
+  rejectedQty: number
+  newQty: number
+}
+
+export interface StockTotals {
+  fullQty: number
+  emptyQty: number
+  damagedQty: number
+  rejectedQty: number
+  newQty: number
+}
+
+export interface StockMovementRow {
+  _id: string
+  productId: string
+  movementType: string
+  quantity: number
+  stockBucket: "full" | "empty" | "damaged" | "rejected" | "new"
+  direction: "in" | "out"
+  sourceType?: string
+  reference?: string
+  note?: string
+  reason?: string
+  createdAt: string
+}
+
+/** One-time opening stock for a product whose refill buckets are empty. */
+export async function recordOpeningStock(input: {
+  productId: string
+  quantities: { full: number; empty: number; damaged: number; rejected: number }
+  idempotencyKey: string
+  note?: string
+}): Promise<{ stock: StockRow | null; idempotentReplay?: boolean }> {
+  return tenantRequest("POST", "/api/inventory/opening-stock", input)
+}
+
+// ---------- refill ----------
+
+export interface RefillRate {
+  _id: string
+  supplierId: string
+  productId: string
+  brand: string
+  cylinderSizeKg: number
+  unitRatePoisha: number
+  effectiveFrom: string
+  createdAt: string
+}
+
+export interface RefillBatchItem {
+  _id: string
+  productId: string
+  brand: string
+  cylinderSizeKg: number
+  dispatchedQty: number
+  receivedQty: number
+  rateId: string
+  unitRatePoisha: number
+}
+
+export interface RefillBatch {
+  _id: string
+  supplierId: string
+  dispatchNumber: string
+  brand: string
+  dispatchedAt: string
+  items: RefillBatchItem[]
+  status: "dispatched" | "partially_received" | "received"
+  createdAt: string
+}
+
+export interface RefillReceiptItem {
+  _id?: string
+  batchItemId: string
+  productId: string
+  brand: string
+  cylinderSizeKg: number
+  fullQty: number
+  rejectedQty: number
+  damagedQty: number
+  unitRatePoisha: number
+  chargePoisha: number
+}
+
+export interface RefillReceipt {
+  _id: string
+  supplierId: string
+  batchId: string
+  receivedAt: string
+  items: RefillReceiptItem[]
+  note?: string
+  createdAt: string
+}
+
+export interface RefillAccountSummary {
+  refillChargesPoisha: number
+  replacementChargesPoisha: number
+  paymentsPoisha: number
+  balancePoisha: number
+}
+
+export async function createRefillRate(input: {
+  supplierId: string
+  productId: string
+  unitRatePoisha: number
+  effectiveFrom?: string
+}): Promise<RefillRate> {
+  const data = await tenantRequest<{ rate: RefillRate }>("POST", "/api/refill-rates", input)
+  return data.rate
+}
+
+export async function dispatchRefillBatch(input: {
+  supplierId: string
+  dispatchNumber: string
+  items: { productId: string; quantity: number }[]
+  dispatchedAt?: string
+}): Promise<RefillBatch> {
+  const data = await tenantRequest<{ batch: RefillBatch }>("POST", "/api/refill-batches", input)
+  return data.batch
+}
+
+export async function recordRefillReceipt(
+  batchId: string,
+  input: {
+    idempotencyKey: string
+    items: { batchItemId: string; fullQty: number; rejectedQty: number; damagedQty: number }[]
+    receivedAt?: string
+    note?: string
+  }
+): Promise<RefillReceipt> {
+  const data = await tenantRequest<{ receipt: RefillReceipt }>(
+    "POST",
+    `/api/refill-batches/${batchId}/receipts`,
+    input
+  )
+  return data.receipt
+}
+
+export type RefillPaymentTiming = "dispatch" | "receiving" | "later"
+
+export async function recordRefillPayment(input: {
+  supplierId: string
+  batchId?: string
+  receiptId?: string
+  amountPoisha: number
+  method: PaymentMethod
+  timing: RefillPaymentTiming
+  idempotencyKey: string
+  note?: string
+}): Promise<SupplierPayment> {
+  const data = await tenantRequest<{ payment: SupplierPayment }>("POST", "/api/refills/payments", input)
+  return data.payment
+}
+
+export async function fetchRefillAccount(supplierId: string, signal?: AbortSignal): Promise<RefillAccountSummary> {
+  const data = await tenantRequest<{ summary: RefillAccountSummary }>(
+    "GET",
+    `/api/refills/suppliers/${supplierId}/account`,
+    undefined,
+    signal
+  )
+  return data.summary
+}
+
+// ---------- expenses (Step 8) ----------
+
+export interface Expense {
+  _id: string
+  expenseNumber: string
+  categoryId: string
+  category: string
+  amountPoisha: number
+  expenseDate: string
+  method: PaymentMethod
+  reference?: string
+  note?: string
+  status: "posted" | "voided"
+  voidReason?: string
+  createdAt: string
+}
+
+export interface ExpenseCategory {
+  _id: string
+  name: string
+  isDefault: boolean
+  status: string
+}
+
+export async function fetchExpenses(params?: {
+  month?: string
+  categoryId?: string
+  status?: string
+  page?: number
+  signal?: AbortSignal
+}): Promise<Paged<Expense> & { expenses: Expense[]; totalAmountPoisha: number }> {
+  const query = new URLSearchParams()
+  if (params?.month) query.set("month", params.month)
+  if (params?.categoryId) query.set("categoryId", params.categoryId)
+  if (params?.status) query.set("status", params.status)
+  query.set("page", String(params?.page ?? 1))
+  query.set("limit", "100")
+  return tenantRequest("GET", `/api/expenses?${query}`, undefined, params?.signal)
+}
+
+export async function createExpense(input: {
+  categoryId: string
+  amountPoisha: number
+  expenseDate?: string
+  method: PaymentMethod
+  note?: string
+  reference?: string
+  idempotencyKey: string
+}): Promise<Expense> {
+  const data = await tenantRequest<{ expense: Expense }>("POST", "/api/expenses", input)
+  return data.expense
+}
+
+export async function voidExpense(expenseId: string, reason?: string): Promise<Expense> {
+  const data = await tenantRequest<{ expense: Expense }>("POST", `/api/expenses/${expenseId}/void`, {
+    reason,
+  })
+  return data.expense
+}
+
+export async function fetchExpenseCategories(signal?: AbortSignal): Promise<ExpenseCategory[]> {
+  const data = await tenantRequest<{ categories: ExpenseCategory[] }>(
+    "GET",
+    "/api/expense-categories",
+    undefined,
+    signal
+  )
+  return Array.isArray(data.categories) ? data.categories : []
+}
+
+export async function createExpenseCategory(name: string): Promise<ExpenseCategory> {
+  const data = await tenantRequest<{ category: ExpenseCategory }>("POST", "/api/expense-categories", { name })
+  return data.category
+}
+
+// ---------- business profile (read-only: the API has no business PATCH) ----------
+
+/** The caller's first business, full profile fields included. */
+export async function fetchBusinessProfile(signal?: AbortSignal): Promise<BusinessSummary> {
+  return tenantBusiness()
 }

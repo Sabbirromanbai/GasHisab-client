@@ -159,12 +159,18 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard": t.nav.overview,
     "/dashboard/customers": t.nav.customers,
     "/dashboard/sales": t.nav.sales,
+    "/dashboard/purchases": t.nav.purchases,
+    "/dashboard/refill": t.nav.refill,
     "/dashboard/stock": t.nav.stock,
+    "/dashboard/expenses": t.nav.expenses,
     "/dashboard/reports": t.nav.reports,
+    "/dashboard/settings": t.nav.settings,
   }
 
-  // Find exact match or parent route
-  for (const [route, title] of Object.entries(titles)) {
+  // Find exact match or parent route — longest first, so "/dashboard"
+  // itself does not prefix-match (and shadow) every child route.
+  const routes = Object.entries(titles).sort((a, b) => b[0].length - a[0].length)
+  for (const [route, title] of routes) {
     if (pathname === route || pathname.startsWith(route + "/")) {
       return title
     }

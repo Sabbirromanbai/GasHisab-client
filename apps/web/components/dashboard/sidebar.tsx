@@ -12,20 +12,27 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  Truck,
+  Repeat,
+  ReceiptText,
+  Settings,
 } from "lucide-react"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import { useDashboardLanguage } from "./language"
 
-// Only modules that exist are listed — no dead links. Purchases, Suppliers,
-// Refill, Expenses and Settings join this nav when their screens are built.
-// Labels come from the dashboard dictionary (t.nav.<key>).
+// Every module screen exists — no dead links. Labels come from the
+// dashboard dictionary (t.nav.<key>).
 const navigation = [
   { key: "overview", href: "/dashboard", icon: LayoutDashboard },
   { key: "customers", href: "/dashboard/customers", icon: Users },
   { key: "sales", href: "/dashboard/sales", icon: ShoppingCart },
+  { key: "purchases", href: "/dashboard/purchases", icon: Truck },
+  { key: "refill", href: "/dashboard/refill", icon: Repeat },
   { key: "stock", href: "/dashboard/stock", icon: Package },
+  { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
   { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
+  { key: "settings", href: "/dashboard/settings", icon: Settings },
 ] as const
 
 interface SidebarProps {
