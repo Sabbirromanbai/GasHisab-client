@@ -26,9 +26,11 @@ export function HowItWorks() {
         <ol className="mt-12 grid gap-5 md:grid-cols-3">
           {t.how.steps.map((step, index) => (
             <li key={step.title} className="rounded-2xl border border-white/15 bg-white/[0.06] p-6">
-              <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#b3271e] text-sm font-bold text-white" aria-hidden="true">
-                {formatNumber(index + 1, lang)}
-              </span>
+              <div className="flex justify-center md:justify-start">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#b3271e] text-sm font-bold text-white" aria-hidden="true">
+                  {formatNumber(index + 1, lang)}
+                </span>
+              </div>
               <h3 className="mt-4 font-semibold">{step.title}</h3>
               <p className="gh-deepband-muted mt-2 text-sm leading-relaxed">{step.description}</p>
             </li>
@@ -64,7 +66,7 @@ export function RefillWorkflow() {
             return (
               <li key={step.title} className="contents">
                 <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                  <div className="inline-flex rounded-xl bg-[#b3271e]/10 p-2.5 dark:bg-red-400/10">
+                  <div className="mx-auto flex w-fit rounded-xl bg-[#b3271e]/10 p-2.5 sm:mx-0 dark:bg-red-400/10">
                     <Icon className="size-5.5 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
                   </div>
                   <p className="mt-3 text-xs font-bold tracking-wide text-muted-foreground uppercase">

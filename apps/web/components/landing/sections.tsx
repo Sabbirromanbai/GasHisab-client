@@ -46,9 +46,9 @@ export function PainSolution() {
                 key={item.pain}
                 className={`rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
               >
-                <div className="flex items-start justify-between">
+                <div className="flex items-start justify-center sm:justify-between">
                   <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
-                  <span className="font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+                  <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
                     {NUMERALS[lang][index]}
                   </span>
                 </div>
@@ -84,11 +84,11 @@ export function Features() {
                 key={feature.title}
                 className={`group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5 ${index === 0 ? "sm:col-span-2" : ""}`}
               >
-                <div className="flex items-start justify-between">
+                <div className="flex items-start justify-center sm:justify-between">
                   <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 dark:bg-green-400/10">
                     <Icon className="size-5.5 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
                   </div>
-                  <span className="font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+                  <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
                     {NUMERALS[lang][index]}
                   </span>
                 </div>

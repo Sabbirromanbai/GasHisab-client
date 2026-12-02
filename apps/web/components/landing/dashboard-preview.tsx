@@ -14,10 +14,10 @@ const KPI_VALUES = [
 ] as const
 
 const STOCK_ROWS = [
-  { count: 286, width: "86%", barClass: "bg-green-600 dark:bg-green-500" },
-  { count: 118, width: "42%", barClass: "bg-amber-500 dark:bg-amber-400" },
-  { count: 6, width: "6%", barClass: "bg-[#b3271e] dark:bg-red-400" },
-  { count: 45, width: "18%", barClass: "bg-foreground/60" },
+  { count: 286, width: "86%", barClass: "bg-green-600 dark:bg-green-500", breathe: "5s" },
+  { count: 118, width: "42%", barClass: "bg-amber-500 dark:bg-amber-400", breathe: "6.5s" },
+  { count: 6, width: "6%", barClass: "bg-[#b3271e] dark:bg-red-400", breathe: "4.6s" },
+  { count: 45, width: "18%", barClass: "bg-foreground/60", breathe: "7s" },
 ] as const
 
 /**
@@ -73,7 +73,7 @@ export function DashboardPreview() {
                 <li key={row.count} className="flex items-center gap-3 text-xs">
                   <span className="w-24 shrink-0 text-muted-foreground">{p.stockRows[index]}</span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                    <span className={`gh-bar block h-full rounded-full ${row.barClass}`} style={{ width: row.width }} />
+                    <span className={`gh-bar-live block h-full rounded-full ${row.barClass}`} style={{ width: row.width, animationDuration: `1.3s, ${row.breathe}` }} />
                   </span>
                   <span className="w-8 text-right font-semibold text-foreground tabular-nums">{formatNumber(row.count, lang)}</span>
                 </li>

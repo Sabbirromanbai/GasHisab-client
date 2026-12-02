@@ -40,7 +40,9 @@ export function Reports() {
               const Icon = REPORT_ICONS[index] ?? BarChart3
               return (
                 <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40">
-                  <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  <div className="flex justify-center sm:justify-start">
+                    <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  </div>
                   <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
                 </article>
@@ -71,7 +73,9 @@ export function WhyGasHisab() {
             const Icon = WHY_ICONS[index] ?? Coins
             return (
               <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
-                <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                <div className="flex justify-center sm:justify-start">
+                  <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                </div>
                 <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
               </article>

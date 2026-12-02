@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight, Factory, Languages, Play, Repeat, Smartphone } from "lucide-react"
+import { ArrowRight, ChevronDown, Factory, Languages, Play, Repeat, Smartphone } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { DashboardPreview } from "@/components/landing/dashboard-preview"
@@ -29,16 +29,16 @@ export function Hero() {
           {/* Copy — left-aligned editorial column on desktop */}
           <div className="text-center lg:col-span-6 lg:text-left">
             <p className="gh-hero-in inline-flex items-center gap-2.5">
-              <span className="gh-stamp inline-block rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-300">
+              <span className="gh-stamp gh-stamp-sway inline-block rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-300">
                 {h.stamp}
               </span>
             </p>
 
-            <h1 className="gh-hero-in-delay mt-6 text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
-              {h.titleA}{" "}
-              <span className="text-[#b3271e] dark:text-red-400">{h.titleB}</span>{" "}
-              {h.titleC}{" "}
-              <span className="text-[#175c3a] italic dark:text-green-400">{h.titleD}</span>
+            <h1 className="mt-6 text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
+              <span className="gh-hero-word" style={{ animationDelay: "0.1s" }}>{h.titleA}</span>{" "}
+              <span className="gh-hero-word text-[#b3271e] dark:text-red-400" style={{ animationDelay: "0.26s" }}>{h.titleB}</span>{" "}
+              <span className="gh-hero-word" style={{ animationDelay: "0.42s" }}>{h.titleC}</span>{" "}
+              <span className="gh-hero-word text-[#175c3a] italic dark:text-green-400" style={{ animationDelay: "0.58s" }}>{h.titleD}</span>
             </h1>
 
             <p className="gh-hero-in-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg lg:mx-0">
@@ -59,8 +59,9 @@ export function Hero() {
                 href="#demo"
                 className="group inline-flex h-12 items-center gap-3 rounded-full border border-border bg-card py-1.5 pr-7 pl-1.5 text-base font-semibold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#b3271e] text-white shadow-md shadow-[#b3271e]/30 transition-transform duration-300 group-hover:scale-110 dark:bg-red-600">
-                  <Play className="ml-0.5 size-4 fill-current" aria-hidden="true" />
+                <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-[#b3271e] text-white shadow-md shadow-[#b3271e]/30 transition-transform duration-300 group-hover:scale-110 dark:bg-red-600">
+                  <span aria-hidden="true" className="gh-ring-pulse absolute inset-0 rounded-full border-2 border-[#b3271e]/50 dark:border-red-400/50" />
+                  <Play className="relative ml-0.5 size-4 fill-current" aria-hidden="true" />
                 </span>
                 {h.demo}
               </a>
@@ -81,8 +82,7 @@ export function Hero() {
           <div id="demo" className="relative scroll-mt-24 lg:col-span-6">
             <div
               aria-hidden="true"
-              className="gh-animate-chip pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
-              style={{ animationDelay: "0.5s" }}
+              className="gh-chip-float-a pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
             >
               <p className="flex items-center gap-2 text-xs font-bold text-foreground">
                 <span className="inline-flex rounded-lg bg-[#175c3a]/10 p-1.5 dark:bg-green-400/10">
@@ -94,8 +94,7 @@ export function Hero() {
             </div>
             <div
               aria-hidden="true"
-              className="gh-animate-chip pointer-events-none absolute -bottom-5 right-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
-              style={{ animationDelay: "0.8s" }}
+              className="gh-chip-float-b pointer-events-none absolute -bottom-5 right-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
             >
               <p className="flex items-center gap-2 text-xs font-bold text-foreground">
                 <span className="inline-flex rounded-lg bg-[#b3271e]/10 p-1.5 dark:bg-red-400/10">
@@ -110,7 +109,16 @@ export function Hero() {
           </div>
         </div>
 
-        <div className="pb-14 sm:pb-16" />
+        {/* Scroll cue — a slow bob pointing down to the features. */}
+        <div className="flex justify-center pt-2 pb-12 sm:pb-14 [@media(max-height:560px)]:hidden">
+          <a
+            href="#features"
+            aria-label={t.nav.features}
+            className="gh-scroll-cue inline-flex size-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <ChevronDown className="size-5" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
       {/* Dealer-vocabulary marquee */}

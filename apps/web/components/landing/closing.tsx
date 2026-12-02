@@ -81,8 +81,8 @@ export function SiteFooter() {
   return (
     <footer className="bg-background">
       <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
-          <div className="max-w-sm">
+        <div className="flex flex-col items-center gap-10 text-center md:flex-row md:items-start md:justify-between md:text-left">
+          <div className="flex max-w-sm flex-col items-center md:items-start">
             <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-lg object-cover" />
@@ -94,7 +94,7 @@ export function SiteFooter() {
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.footer.tagline}</p>
           </div>
 
-          <nav aria-label={t.footer.productTitle} className="text-sm">
+          <nav aria-label={t.footer.productTitle} className="flex flex-col items-center text-sm md:items-start">
             <p className="font-semibold text-foreground">{t.footer.productTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               {t.footer.productLinks.map((label, index) => (
@@ -107,7 +107,7 @@ export function SiteFooter() {
             </ul>
           </nav>
 
-          <nav aria-label={t.footer.startTitle} className="text-sm">
+          <nav aria-label={t.footer.startTitle} className="flex flex-col items-center text-sm md:items-start">
             <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
@@ -117,7 +117,7 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col items-center gap-2 border-t border-border pt-6 text-center text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:text-left">
           <p>© {yearText} GasHisab. {t.footer.rights}</p>
           <p>{t.footer.madeFor}</p>
         </div>

@@ -22,12 +22,12 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/70 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 sm:gap-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:gap-2.5" aria-label={t.nav.home}>
           {/* Embedded data-URI logo: renders even where the public JPG is absent. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-lg object-cover" />
-          <span className="text-lg font-bold tracking-tight">
+          <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-8 shrink-0 rounded-lg object-cover sm:size-9" />
+          <span className="text-base font-bold tracking-tight sm:text-lg">
             <span className="text-[#175c3a] dark:text-green-400">Gas</span>
             <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
           </span>
@@ -45,15 +45,15 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <LanguageToggle />
-          <span className="hidden min-[480px]:block">
-            <ThemeToggle />
-          </span>
+          {/* Theme toggle stays visible at EVERY width — the user asked for
+              it on mobile too, so it is never hidden or moved to the menu. */}
+          <ThemeToggle />
           {/* Login stays visible at every width — never buried in the menu. */}
           <Button
             variant="outline"
-            className="h-9 px-3 text-sm font-semibold whitespace-nowrap sm:px-4"
+            className="h-9 px-2.5 text-sm font-semibold whitespace-nowrap sm:px-4"
             render={<Link href="/login" />}
           >
             {t.nav.login}

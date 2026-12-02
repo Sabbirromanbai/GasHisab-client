@@ -90,7 +90,7 @@ export function LanguageToggle() {
           aria-pressed={lang === option}
           onClick={() => setLang(option)}
           className={cn(
-            "relative z-10 rounded-full px-2.5 py-1 text-xs font-bold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            "relative z-10 flex min-h-9 items-center justify-center rounded-full px-2 text-xs font-bold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2.5",
             lang === option ? "text-white" : "text-muted-foreground hover:text-foreground"
           )}
         >

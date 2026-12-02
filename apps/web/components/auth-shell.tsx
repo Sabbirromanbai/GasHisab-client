@@ -36,7 +36,7 @@ export function AuthShell({
           <div className="relative flex flex-col px-5 py-6 sm:px-8 lg:h-full lg:justify-between lg:px-12 lg:py-12">
             <Link
               href="/"
-              className="flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="mx-auto flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:mx-0"
               aria-label="GasHisab home"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

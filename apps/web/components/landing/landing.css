@@ -256,6 +256,106 @@
   animation: gh-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
+/* ---- Hero motion enrichment: staggered words, sway, parallax chips,
+   living bars, pulse ring, scroll cue, drifting grid (transform/opacity) ---- */
+/* Headline phrases rise one after another (delay set inline per phrase). */
+.gh-hero-word {
+  display: inline-block;
+  animation: gh-hero-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The rotated stamp badge gently rocks instead of sitting frozen. */
+@keyframes gh-sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(-2deg);
+  }
+}
+
+.gh-stamp-sway {
+  animation: gh-sway 7s ease-in-out infinite alternate;
+}
+
+/* Floating chips: entrance first, then a slow float whose duration/phase
+   differs per chip, so the mock's layers drift out of sync (depth). */
+.gh-chip-float-a {
+  animation:
+    gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both,
+    gh-float 9s ease-in-out 1.5s infinite alternate;
+}
+
+.gh-chip-float-b {
+  animation:
+    gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both,
+    gh-float 11s ease-in-out 1.9s infinite alternate-reverse;
+}
+
+/* Stock bars keep breathing after their entrance grow — like live data.
+   The breathe starts only after the grow has finished (no overlap). */
+@keyframes gh-bar-breathe {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.93);
+  }
+}
+
+.gh-bar-live {
+  transform-origin: left;
+  animation:
+    gh-bar-grow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both,
+    gh-bar-breathe 5s ease-in-out 1.9s infinite alternate;
+}
+
+/* Soft ring expanding out of the demo play button. */
+@keyframes gh-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.gh-ring-pulse {
+  animation: gh-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Scroll cue: a slow, heavy bob — no cartoon bounce. */
+@keyframes gh-cue {
+  from {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  to {
+    transform: translateY(7px);
+    opacity: 1;
+  }
+}
+
+.gh-scroll-cue {
+  animation: gh-cue 2.2s ease-in-out infinite alternate;
+}
+
+/* The hero's blueprint grid drifts by exactly one cell, very slowly. */
+@keyframes gh-grid-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 44px 22px;
+  }
+}
+
+.gh-hero-grid {
+  animation: gh-grid-drift 26s ease-in-out infinite alternate;
+}
+
 /* Slow sheen sweeping across the popular plan's top strip. */
 @keyframes gh-shine {
   from {
@@ -289,7 +389,15 @@
   .gh-flame,
   .gh-hero-in,
   .gh-hero-in-delay,
-  .gh-hero-in-delay-2 {
+  .gh-hero-in-delay-2,
+  .gh-hero-word,
+  .gh-stamp-sway,
+  .gh-chip-float-a,
+  .gh-chip-float-b,
+  .gh-bar-live,
+  .gh-ring-pulse,
+  .gh-scroll-cue,
+  .gh-hero-grid {
     animation: none;
   }
 
