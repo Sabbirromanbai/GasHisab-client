@@ -11,12 +11,18 @@ export function Reports() {
   const { t } = useLanguage()
 
   return (
-    <section id="reports" aria-labelledby="reports-heading" className="scroll-mt-20 border-b border-border bg-muted/40">
-      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+    <section id="reports" aria-labelledby="reports-heading" className="relative scroll-mt-20 overflow-hidden border-b border-border bg-muted/40">
+      <span
+        aria-hidden="true"
+        className="gh-outline-word pointer-events-none absolute -top-6 right-2 hidden text-[11rem] leading-none font-black select-none [font-family:var(--font-bn-display)] lg:block"
+      >
+        হিসাব
+      </span>
+      <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
           <div>
             <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.reports.label}</p>
-            <h2 id="reports-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            <h2 id="reports-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.reports.heading}
             </h2>
             <p className="mt-4 leading-relaxed text-muted-foreground">{t.reports.body}</p>
@@ -33,7 +39,7 @@ export function Reports() {
             {t.reports.cards.map((point, index) => {
               const Icon = REPORT_ICONS[index] ?? BarChart3
               return (
-                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40">
                   <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
                   <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
@@ -55,7 +61,7 @@ export function WhyGasHisab() {
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.why.label}</p>
-          <h2 id="why-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="why-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.why.heading}
           </h2>
           <p className="mt-3 text-muted-foreground">{t.why.sub}</p>

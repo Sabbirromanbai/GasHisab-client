@@ -3,6 +3,7 @@ import { Archivo, Fraunces, Geist, Geist_Mono, Hind_Siliguri, Noto_Serif_Bengali
 
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
+import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import { cn } from "@workspace/ui/lib/utils";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'})
@@ -96,8 +97,10 @@ export const metadata: Metadata = {
     follow: true,
   },
   icons: {
-    icon: "/gashisab-logo.jpg",
-    apple: "/gashisab-logo.jpg",
+    // Embedded logo (data URI) so the favicon works even where the public
+    // JPG asset is absent. OG/Twitter images above keep the file path.
+    icon: LOGO_DATA_URI,
+    apple: LOGO_DATA_URI,
   },
 }
 

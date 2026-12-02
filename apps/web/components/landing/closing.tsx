@@ -1,12 +1,12 @@
 "use client"
 
-import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, ChevronDown } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
+import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 
 export function EarlyAccessCta() {
   const { t } = useLanguage()
@@ -16,10 +16,10 @@ export function EarlyAccessCta() {
     <section aria-labelledby="cta-heading" className="border-b border-border bg-muted/40">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm sm:px-12">
-          <CylinderMark className="pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.07]" />
-          <CylinderMark className="pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.07]" />
+          <CylinderMark className="pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.12]" />
+          <CylinderMark className="pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.12]" />
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{c.label}</p>
-          <h2 id="cta-heading" className="mt-3 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="cta-heading" className="mt-3 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {c.heading}
           </h2>
           <p className="mx-auto mt-4 max-w-xl leading-relaxed text-muted-foreground">{c.body}</p>
@@ -51,7 +51,7 @@ export function Faq() {
       <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div>
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.faq.label}</p>
-          <h2 id="faq-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="faq-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.faq.heading}
           </h2>
         </div>
@@ -84,7 +84,8 @@ export function SiteFooter() {
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
             <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
-              <Image src="/gashisab-logo.jpg" alt="GasHisab logo" width={36} height={36} sizes="36px" className="size-9 rounded-lg object-cover" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-lg object-cover" />
               <span className="text-lg font-bold tracking-tight">
                 <span className="text-[#175c3a] dark:text-green-400">Gas</span>
                 <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
@@ -120,6 +121,15 @@ export function SiteFooter() {
           <p>© {yearText} GasHisab. {t.footer.rights}</p>
           <p>{t.footer.madeFor}</p>
         </div>
+
+        {/* Oversized wordmark — the sign-off of a hand-built brand. */}
+        <p
+          aria-hidden="true"
+          className="mt-8 text-center text-[19vw] leading-[0.85] font-black tracking-tight select-none [font-family:var(--font-display)] lg:text-[11rem]"
+        >
+          <span className="text-[#175c3a]/10 dark:text-green-400/10">Gas</span>
+          <span className="text-[#b3271e]/10 dark:text-red-400/10">Hisab</span>
+        </p>
       </div>
     </footer>
   )

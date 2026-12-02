@@ -32,7 +32,7 @@ export function PainSolution() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.pain.label}</p>
-            <h2 id="pain-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            <h2 id="pain-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.pain.heading}
             </h2>
           </div>
@@ -71,7 +71,7 @@ export function Features() {
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="max-w-2xl">
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.features.label}</p>
-          <h2 id="features-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="features-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.features.heading}
           </h2>
           <p className="mt-3 text-muted-foreground">{t.features.sub}</p>
@@ -82,7 +82,7 @@ export function Features() {
             return (
               <article
                 key={feature.title}
-                className={`group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${index === 0 ? "sm:col-span-2" : ""}`}
+                className={`group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5 ${index === 0 ? "sm:col-span-2" : ""}`}
               >
                 <div className="flex items-start justify-between">
                   <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 dark:bg-green-400/10">

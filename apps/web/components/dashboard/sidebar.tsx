@@ -7,28 +7,23 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   LayoutDashboard,
   ShoppingCart,
-  Truck,
   Package,
-  RotateCcw,
   Users,
-  CreditCard,
   BarChart3,
-  Settings,
   ChevronLeft,
   ChevronRight,
-  Building2,
 } from "lucide-react"
+import { CylinderMark } from "@/components/landing/cylinder-art"
+import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 
+// Only modules that exist are listed — no dead links. Purchases, Suppliers,
+// Refill, Expenses and Settings join this nav when their screens are built.
 const navigation = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Sales", href: "/dashboard/sales", icon: ShoppingCart },
-  { name: "Purchases", href: "/dashboard/purchases", icon: Truck },
-  { name: "Inventory", href: "/dashboard/inventory", icon: Package },
-  { name: "Refills", href: "/dashboard/refills", icon: RotateCcw },
   { name: "Customers", href: "/dashboard/customers", icon: Users },
-  { name: "Expenses", href: "/dashboard/expenses", icon: CreditCard },
+  { name: "Sales", href: "/dashboard/sales", icon: ShoppingCart },
+  { name: "Stock", href: "/dashboard/stock", icon: Package },
   { name: "Reports", href: "/dashboard/reports", icon: BarChart3 },
-  { name: "Settings", href: "/dashboard/settings", icon: Settings },
 ] as const
 
 interface SidebarProps {
@@ -52,14 +47,19 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {/* Logo / Brand */}
         <div className={cn("flex h-16 items-center justify-between px-4 border-b border-sidebar-border", collapsed && "justify-center")}>
           {!collapsed && (
-            <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-lg text-sidebar-foreground">
-              <Building2 className="h-6 w-6 text-emerald-600" aria-hidden="true" />
-              <span>GasHisab</span>
+            <Link href="/dashboard" className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-sidebar-foreground">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover" aria-hidden="true" />
+              <span>
+                <span className="text-[#175c3a] dark:text-green-400">Gas</span>
+                <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
+              </span>
             </Link>
           )}
           {collapsed && (
             <Link href="/dashboard" className="flex items-center justify-center" aria-label="GasHisab Home">
-              <Building2 className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover" aria-hidden="true" />
             </Link>
           )}
           <button
@@ -105,16 +105,16 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </ul>
         </nav>
 
-        {/* Business Switcher Placeholder */}
-        <div className={cn("p-3 border-t border-sidebar-border", collapsed && "hidden")}>
-          <div className="flex items-center gap-2 rounded-md bg-sidebar-accent px-3 py-2 text-sm text-sidebar-accent-foreground">
-            <Building2 className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-            <span className="truncate font-medium">Current Business</span>
-            <span className="ml-auto text-xs opacity-60">▼</span>
+        {/* Brand footer — the refill promise, in dealer words */}
+        <div className={cn("border-t border-sidebar-border p-4", collapsed && "hidden")}>
+          <div className="flex items-center gap-3">
+            <CylinderMark className="h-9 w-6 shrink-0" />
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Refill · Stock · Due
+              <br />
+              <span className="font-semibold text-sidebar-foreground">সব হিসাব, এক জায়গায়।</span>
+            </p>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground text-center">
-            Business switcher — to be implemented
-          </p>
         </div>
       </div>
     </aside>

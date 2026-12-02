@@ -1,205 +1,253 @@
 "use client"
 
 import * as React from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { cn } from "@workspace/ui/lib/utils"
+import Link from "next/link"
 import {
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Package,
-  AlertTriangle,
+  AlertCircle,
   ArrowRight,
+  Banknote,
+  CircleDollarSign,
+  HandCoins,
+  Package,
+  PlugZap,
+  RefreshCw,
+  Repeat,
+  Truck,
   Users,
-  CreditCard,
 } from "lucide-react"
 
-// Demo KPI data — replace with real API data later
-interface KPIData {
-  name: string
-  value: string
-  change: string
-  changeType: "increase" | "decrease"
-  icon: React.ComponentType<{ className?: string }>
-  description: string
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { cn } from "@workspace/ui/lib/utils"
+import { fetchDashboard, formatCount, formatTaka, type DashboardData } from "@/lib/api"
+
+/**
+ * Dashboard overview — wired to the real Step 9 backend contract
+ * (GET /api/reports/dashboard via lib/api.ts).
+ *
+ * Honesty rule: numbers render ONLY from a successful API response. While
+ * loading, skeletons show. If the backend is unreachable (e.g. the public
+ * landing deployment, where no backend is hosted yet), a designed empty
+ * state says so plainly — no demo figures are ever dressed up as real data.
+ */
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "ready"; data: DashboardData }
+  | { status: "unavailable" }
+
+function useDashboard() {
+  const [state, setState] = React.useState<LoadState>({ status: "loading" })
+  const [reloadTick, setReloadTick] = React.useState(0)
+
+  React.useEffect(() => {
+    const controller = new AbortController()
+    setState({ status: "loading" })
+    fetchDashboard(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ status: "ready", data })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ status: "unavailable" })
+      })
+    return () => controller.abort()
+  }, [reloadTick])
+
+  return { state, reload: () => setReloadTick((n) => n + 1) }
 }
 
-const kpiData: readonly KPIData[] = [
-  {
-    name: "Total Sales (MTD)",
-    value: "৳ 12,45,678",
-    change: "+12.5%",
-    changeType: "increase" as const,
-    icon: DollarSign,
-    description: "vs last month",
-  },
-  {
-    name: "Total Collection",
-    value: "৳ 9,87,234",
-    change: "+8.2%",
-    changeType: "increase" as const,
-    icon: CreditCard,
-    description: "vs last month",
-  },
-  {
-    name: "Total Due",
-    value: "৳ 2,58,444",
-    change: "-3.1%",
-    changeType: "decrease" as const,
-    icon: AlertTriangle,
-    description: "vs last month",
-  },
-  {
-    name: "Active Cylinders",
-    value: "1,234",
-    change: "+15",
-    changeType: "increase" as const,
-    icon: Package,
-    description: "in inventory",
-  },
-] as const
+function todayLabel() {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Asia/Dhaka",
+  }).format(new Date())
+}
 
-// Demo recent transactions
-const recentTransactions = [
-  { id: "TXN-001", customer: "Rahman Gas House", type: "Sale", amount: "৳ 45,600", status: "Paid", time: "2 min ago" },
-  { id: "TXN-002", customer: "Karim LPG Center", type: "Collection", amount: "৳ 32,400", status: "Completed", time: "15 min ago" },
-  { id: "TXN-003", customer: "Ali Brothers", type: "Sale", amount: "৳ 28,900", status: "Partial", time: "1 hour ago" },
-  { id: "TXN-004", customer: "Hasan Gas Supply", type: "Refill", amount: "৳ 1,25,000", status: "Pending", time: "3 hours ago" },
-  { id: "TXN-005", customer: "City Gas Point", type: "Sale", amount: "৳ 56,700", status: "Paid", time: "5 hours ago" },
-] as const
-
-// Demo stock alerts
-const stockAlerts = [
-  { product: "12kg Cylinder (Bashundhara)", current: 12, threshold: 20, status: "Low Stock" as const },
-  { product: "35kg Cylinder (Total)", current: 8, threshold: 15, status: "Critical" as const },
-  { product: "12kg Cylinder (Omera)", current: 25, threshold: 20, status: "OK" as const },
-  { product: "35kg Cylinder (Bashundhara)", current: 5, threshold: 10, status: "Critical" as const },
-] as const
-
-function KPICard({ name, value, change, changeType, icon: Icon, description }: typeof kpiData[0]) {
+function KpiCard({
+  title,
+  value,
+  sub,
+  icon: Icon,
+  accent,
+}: {
+  title: string
+  value: string
+  sub: string
+  icon: React.ComponentType<{ className?: string }>
+  accent: string
+}) {
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{name}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+        <span className={cn("inline-flex rounded-lg p-1.5", accent)}>
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
-        <p className={cn("text-xs mt-1 flex items-center gap-1", changeType === "increase" ? "text-emerald-600" : "text-red-600")}>
-          <span className="flex items-center">
-            {changeType === "increase" ? (
-              <TrendingUp className="h-3 w-3" aria-hidden="true" />
-            ) : (
-              <TrendingDown className="h-3 w-3" aria-hidden="true" />
-            )}
+        <div className="text-[26px] leading-none font-black tracking-tight tabular-nums">{value}</div>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{sub}</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Skeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-32 animate-pulse rounded-2xl border border-border bg-muted/50" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-7">
+        <div className="h-64 animate-pulse rounded-2xl border border-border bg-muted/50 lg:col-span-4" />
+        <div className="h-64 animate-pulse rounded-2xl border border-border bg-muted/50 lg:col-span-3" />
+      </div>
+    </div>
+  )
+}
+
+function UnavailableState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="rounded-3xl border border-dashed border-border bg-card px-6 py-14 text-center sm:px-12">
+      <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#175c3a]/10 dark:bg-green-400/10">
+        <PlugZap className="size-7 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+      </span>
+      <h2 className="mt-5 text-xl font-bold tracking-tight">Your business data will appear here</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+        This dashboard reads live figures — today&apos;s sales, refills, stock and dues — from your
+        GasHisab backend. It is not connected yet, so there is nothing honest to show. Once the
+        backend is connected, this page fills itself from your real entries.
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-[#175c3a] px-6 text-sm font-semibold text-white shadow-lg shadow-[#175c3a]/25 transition-transform hover:-translate-y-0.5 hover:bg-[#12492e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-green-700 dark:hover:bg-green-600"
+      >
+        <RefreshCw className="size-4" aria-hidden="true" />
+        Try connecting again
+      </button>
+    </div>
+  )
+}
+
+const STOCK_BUCKETS = [
+  { key: "fullQty", label: "Full", bar: "bg-[#175c3a] dark:bg-green-500", text: "text-[#175c3a] dark:text-green-400" },
+  { key: "emptyQty", label: "Empty", bar: "bg-[#e9a13b]", text: "text-[#9a6a14] dark:text-amber-300" },
+  { key: "damagedQty", label: "Damaged", bar: "bg-[#b3271e] dark:bg-red-500", text: "text-[#b3271e] dark:text-red-400" },
+  { key: "rejectedQty", label: "Rejected", bar: "bg-[#7a1610] dark:bg-red-800", text: "text-[#7a1610] dark:text-red-300" },
+] as const
+
+function StockPanel({ data }: { data: DashboardData }) {
+  const max = Math.max(1, ...STOCK_BUCKETS.map((b) => data.stock[b.key]), data.stock.newQty)
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Package className="h-4.5 w-4.5 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+          Godown stock right now
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {STOCK_BUCKETS.map((bucket) => (
+          <div key={bucket.key}>
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="font-medium">{bucket.label}</span>
+              <span className={cn("font-black tabular-nums", bucket.text)}>
+                {formatCount(data.stock[bucket.key])}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn("h-full rounded-full transition-[width] duration-700", bucket.bar)}
+                style={{ width: `${Math.max(2, (data.stock[bucket.key] / max) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+        <div className="flex items-center justify-between rounded-xl border border-dashed border-[#175c3a]/40 bg-[#175c3a]/5 px-4 py-3 dark:border-green-400/30 dark:bg-green-400/5">
+          <span className="text-sm font-semibold">New cylinders (separate stock)</span>
+          <span className="text-lg font-black tabular-nums text-[#175c3a] dark:text-green-400">
+            {formatCount(data.stock.newQty)}
           </span>
-          {change} {description}
-        </p>
-      </CardContent>
-    </Card>
-  )
-}
-
-function RecentTransactionsTable() {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          Recent Transactions
-          <a href="/dashboard/sales" className="text-sm font-normal text-primary hover:underline flex items-center gap-1">
-            View all
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </a>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full" role="table">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm">Transaction</th>
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm hidden md:table-cell">Customer</th>
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm hidden lg:table-cell">Type</th>
-                <th className="text-right p-4 font-medium text-muted-foreground text-sm">Amount</th>
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm hidden sm:table-cell">Status</th>
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm">Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {recentTransactions.map((txn) => (
-                <tr key={txn.id} className="hover:bg-muted/50 transition-colors">
-                  <td className="p-4 font-mono text-sm">{txn.id}</td>
-                  <td className="p-4 text-sm hidden md:table-cell">{txn.customer}</td>
-                  <td className="p-4 text-sm hidden lg:table-cell">
-                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                      {txn.type}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right font-medium text-sm">{txn.amount}</td>
-                  <td className="p-4 text-sm hidden sm:table-cell">
-                    <span className={cn(
-                      "inline-flex items-center px-2 py-1 rounded-full text-xs font-medium",
-                      txn.status === "Paid" || txn.status === "Completed" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400" :
-                      txn.status === "Partial" ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400" :
-                      "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400"
-                    )}>
-                      {txn.status}
-                    </span>
-                  </td>
-                  <td className="p-4 text-sm text-muted-foreground">{txn.time}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
+        <Link
+          href="/dashboard/stock"
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[#175c3a] hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
+        >
+          Open stock
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
       </CardContent>
     </Card>
   )
 }
 
-function StockAlertsTable() {
+function MoneyPanel({ data }: { data: DashboardData }) {
+  const { supplierDue, month } = data
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          Stock Alerts
-          <a href="/dashboard/inventory" className="text-sm font-normal text-primary hover:underline flex items-center gap-1">
-            View all
-            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </a>
+        <CardTitle className="flex items-center gap-2">
+          <HandCoins className="h-4.5 w-4.5 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+          Due &amp; this month
         </CardTitle>
       </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full" role="table">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm">Product</th>
-                <th className="text-center p-4 font-medium text-muted-foreground text-sm">Current Stock</th>
-                <th className="text-center p-4 font-medium text-muted-foreground text-sm">Threshold</th>
-                <th className="text-left p-4 font-medium text-muted-foreground text-sm">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {stockAlerts.map((alert) => (
-                <tr key={alert.product} className="hover:bg-muted/50 transition-colors">
-                  <td className="p-4 font-medium text-sm">{alert.product}</td>
-                  <td className="p-4 text-center text-sm">{alert.current}</td>
-                  <td className="p-4 text-center text-sm text-muted-foreground">{alert.threshold}</td>
-                  <td className="p-4 text-sm">
-                    <span className={cn(
-                      "inline-flex items-center px-2 py-1 rounded-full text-xs font-medium",
-                      alert.status === "Critical" ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400" :
-                      alert.status === "Low Stock" ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400" :
-                      "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
-                    )}>
-                      {alert.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <CardContent className="space-y-5">
+        <div>
+          <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+            Supplier — kept in two separate streams
+          </p>
+          <dl className="mt-2.5 space-y-2.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="flex items-center gap-2 text-sm">
+                <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                Purchase due
+              </dt>
+              <dd className="font-black tabular-nums">{formatTaka(supplierDue.purchaseDuePoisha)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="flex items-center gap-2 text-sm">
+                <Repeat className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                Refill plant credit
+              </dt>
+              <dd className="font-black tabular-nums">{formatTaka(supplierDue.refillCreditPoisha)}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Purchase due and refill credit are never merged into one number.
+          </p>
+        </div>
+
+        <div className="border-t border-dashed border-border pt-4">
+          <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">This month</p>
+          <dl className="mt-2.5 space-y-2.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-sm">Money in (customer payments)</dt>
+              <dd className="font-black tabular-nums text-[#175c3a] dark:text-green-400">
+                {formatTaka(month.incomePoisha)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-sm">Money out (supplier payments)</dt>
+              <dd className="font-black tabular-nums text-[#b3271e] dark:text-red-400">
+                {formatTaka(month.outflowPoisha)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5">
+              <dt className="text-sm font-semibold">Net</dt>
+              <dd className="font-black tabular-nums">{formatTaka(month.netPoisha)}</dd>
+            </div>
+          </dl>
+          {month.expensePoisha === null && (
+            <p className="mt-3 flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Expenses are not included yet — the expense module is not part of the connected
+              backend, so no expense total is shown instead of an invented one.
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -207,49 +255,77 @@ function StockAlertsTable() {
 }
 
 export function DashboardOverview() {
+  const { state, reload } = useDashboard()
+
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Welcome back. Here&apos;s what&apos;s happening with your business today.</p>
+          <p className="text-xs font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-400">
+            {todayLabel()} · Asia/Dhaka
+          </p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight [font-family:var(--font-display)]">
+            Today at the godown
+          </h1>
+          <p className="mt-1 text-muted-foreground">
+            Live figures from your own entries — sales, refills, stock and dues.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button className="btn-secondary">Export Report</button>
-          <button className="btn-primary">Refresh</button>
-        </div>
+        <button
+          type="button"
+          onClick={reload}
+          className="inline-flex h-10 w-fit items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Refresh
+        </button>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {kpiData.map((kpi) => (
-          <KPICard key={kpi.name} {...kpi} />
-        ))}
-      </div>
+      {state.status === "loading" && <Skeleton />}
+      {state.status === "unavailable" && <UnavailableState onRetry={reload} />}
+      {state.status === "ready" && (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              title="Today's sales (new cylinders)"
+              value={formatTaka(state.data.today.sales.totalPoisha)}
+              sub={`${formatCount(state.data.today.sales.count)} sales · ${formatTaka(state.data.today.sales.paidPoisha)} collected · ${formatTaka(state.data.today.sales.duePoisha)} due`}
+              icon={CircleDollarSign}
+              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
+            />
+            <KpiCard
+              title="Today's refills received"
+              value={formatCount(state.data.today.refill.cylindersReceived)}
+              sub={`${formatCount(state.data.today.refill.receiptCount)} plant receipts · charge ${formatTaka(state.data.today.refill.chargePoisha)} · ${formatCount(state.data.today.refill.dispatchedQty)} empties dispatched`}
+              icon={Repeat}
+              accent="bg-[#e9a13b]/15 text-[#9a6a14] dark:text-amber-300"
+            />
+            <KpiCard
+              title="Customer due outstanding"
+              value={formatTaka(state.data.customerDue.outstandingDuePoisha)}
+              sub={`${formatCount(state.data.customerDue.customersWithDue)} customers with due across ${formatCount(state.data.customerDue.salesWithDue)} sales`}
+              icon={Users}
+              accent="bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-400"
+            />
+            <KpiCard
+              title="This month's net"
+              value={formatTaka(state.data.month.netPoisha)}
+              sub={`${formatTaka(state.data.month.incomePoisha)} in · ${formatTaka(state.data.month.outflowPoisha)} out`}
+              icon={Banknote}
+              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
+            />
+          </div>
 
-      {/* Main content grid */}
-      <div className="grid gap-4 lg:grid-cols-7">
-        {/* Recent Transactions - 4 cols */}
-        <div className="lg:col-span-4">
-          <RecentTransactionsTable />
-        </div>
-
-        {/* Stock Alerts - 3 cols */}
-        <div className="lg:col-span-3">
-          <StockAlertsTable />
-        </div>
-      </div>
+          <div className="grid gap-4 lg:grid-cols-7">
+            <div className="lg:col-span-4">
+              <StockPanel data={state.data} />
+            </div>
+            <div className="lg:col-span-3">
+              <MoneyPanel data={state.data} />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
-}
-
-// Button variants for demo - move to ui/button.tsx later if needed
-function Button({ children, className, variant = "primary", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" }) {
-  const base = "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
-  const variants = {
-    primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-    secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border",
-  }
-  return <button className={cn(base, variants[variant], className)} {...props}>{children}</button>
 }

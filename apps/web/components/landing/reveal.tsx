@@ -8,7 +8,16 @@ import * as React from "react"
  * animation is pure CSS (transform + opacity only) in landing.css.
  * With prefers-reduced-motion, the CSS makes content fully visible instantly.
  */
-export function Reveal({ children }: { children: React.ReactNode }) {
+export function Reveal({
+  children,
+  delay = 0,
+  className,
+}: {
+  children: React.ReactNode
+  /** Stagger delay in ms, applied as CSS transition-delay. */
+  delay?: number
+  className?: string
+}) {
   const ref = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -37,7 +46,11 @@ export function Reveal({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <div ref={ref} className="gh-reveal">
+    <div
+      ref={ref}
+      className={className ? `gh-reveal ${className}` : "gh-reveal"}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
+    >
       {children}
     </div>
   )

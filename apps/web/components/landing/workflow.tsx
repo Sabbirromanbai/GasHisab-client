@@ -17,7 +17,7 @@ export function HowItWorks() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="text-sm font-bold tracking-wide text-[#e9a13b]">{t.how.label}</p>
-            <h2 id="how-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            <h2 id="how-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.how.heading}
             </h2>
           </div>
@@ -50,7 +50,7 @@ export function RefillWorkflow() {
             <CylinderMark className="h-7 w-5" />
             {t.refill.label}
           </p>
-          <h2 id="refill-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="refill-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.refill.heading}
           </h2>
           <p className="mt-3 text-muted-foreground">{t.refill.sub}</p>

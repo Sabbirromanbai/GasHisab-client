@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight, Factory, Languages, Repeat, Smartphone } from "lucide-react"
+import { ArrowRight, Factory, Languages, Play, Repeat, Smartphone } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { DashboardPreview } from "@/components/landing/dashboard-preview"
@@ -34,11 +34,11 @@ export function Hero() {
               </span>
             </p>
 
-            <h1 className="gh-hero-in-delay mt-6 text-5xl font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
+            <h1 className="gh-hero-in-delay mt-6 text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
               {h.titleA}{" "}
               <span className="text-[#b3271e] dark:text-red-400">{h.titleB}</span>{" "}
               {h.titleC}{" "}
-              <span className="text-[#175c3a] dark:text-green-400">{h.titleD}</span>
+              <span className="text-[#175c3a] italic dark:text-green-400">{h.titleD}</span>
             </h1>
 
             <p className="gh-hero-in-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg lg:mx-0">
@@ -48,20 +48,22 @@ export function Hero() {
             <div className="gh-hero-in-delay-2 mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
               <Button
                 size="lg"
-                className="h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 transition-transform hover:-translate-y-0.5 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+                className="group h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 transition-transform hover:-translate-y-0.5 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
                 render={<Link href="/login" />}
               >
                 {h.ctaPrimary}
-                <ArrowRight aria-hidden="true" />
+                <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
               </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="h-12 px-7 text-base font-semibold transition-transform hover:-translate-y-0.5"
-                render={<a href="#refill-workflow" />}
+              {/* Watch demo — scrolls to the live dashboard preview below. */}
+              <a
+                href="#demo"
+                className="group inline-flex h-12 items-center gap-3 rounded-full border border-border bg-card py-1.5 pr-7 pl-1.5 text-base font-semibold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                {h.ctaSecondary}
-              </Button>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#b3271e] text-white shadow-md shadow-[#b3271e]/30 transition-transform duration-300 group-hover:scale-110 dark:bg-red-600">
+                  <Play className="ml-0.5 size-4 fill-current" aria-hidden="true" />
+                </span>
+                {h.demo}
+              </a>
             </div>
 
             <ul className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 lg:justify-start">
@@ -74,8 +76,9 @@ export function Hero() {
             </ul>
           </div>
 
-          {/* Dashboard mock with hand-placed accent chips */}
-          <div className="relative lg:col-span-6">
+          {/* Dashboard mock with hand-placed accent chips — the "demo" target
+              the hero's Watch demo button scrolls to. */}
+          <div id="demo" className="relative scroll-mt-24 lg:col-span-6">
             <div
               aria-hidden="true"
               className="gh-animate-chip pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"

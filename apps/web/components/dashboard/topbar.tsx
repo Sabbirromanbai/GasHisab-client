@@ -9,7 +9,7 @@ import { useTheme } from "@/components/theme-provider"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
-import { Bell, Moon, Sun, User, LogOut, Building2, Menu } from "lucide-react"
+import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
 
 interface TopbarProps {
   sidebarCollapsed: boolean
@@ -69,9 +69,6 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
           aria-label="Notifications"
         >
           <Bell className="h-5 w-5" aria-hidden="true" />
-          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-medium text-destructive-foreground">
-            3
-          </span>
         </button>
 
         {/* Theme toggle */}
@@ -106,15 +103,9 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              <Link href="/dashboard/settings" className="flex w-full items-center gap-2">
+              <Link href="/" className="flex w-full items-center gap-2">
                 <User className="h-4 w-4" aria-hidden="true" />
-                Profile
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <Link href="/dashboard/settings" className="flex w-full items-center gap-2">
-                <Building2 className="h-4 w-4" aria-hidden="true" />
-                Business Settings
+                Back to website
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -135,14 +126,10 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
 function getPageTitle(pathname: string): string {
   const titles: Record<string, string> = {
     "/dashboard": "Overview",
-    "/dashboard/sales": "Sales",
-    "/dashboard/purchases": "Purchases",
-    "/dashboard/inventory": "Inventory",
-    "/dashboard/refills": "Refills",
     "/dashboard/customers": "Customers",
-    "/dashboard/expenses": "Expenses",
+    "/dashboard/sales": "Sales",
+    "/dashboard/stock": "Stock",
     "/dashboard/reports": "Reports",
-    "/dashboard/settings": "Settings",
   }
 
   // Find exact match or parent route

@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { formatNumber } from "@/components/landing/i18n"
 import { useLanguage } from "@/components/landing/language"
+import { Reveal } from "@/components/landing/reveal"
 
 /* ------------------------------------------------------------------ */
 /*  PRICING CONFIG — numbers only. Copy lives in i18n.ts.              */
@@ -88,23 +89,27 @@ export function Pricing() {
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{copy.label}</p>
-          <h2 id="pricing-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h2 id="pricing-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {copy.heading}
           </h2>
           <p className="mt-3 text-muted-foreground">{copy.sub}</p>
         </div>
 
-        {/* Billing period selector — 1 Month / 6 Months (−10%) / 1 Year (−20%) */}
+        {/* Billing period selector — 1 Month / 6 Months (−10%) / 1 Year (−20%).
+            Two-line buttons (label, then discount chip) so nothing wraps or
+            clips at 360px in either language; the sliding pill is sized from
+            the same padding/gap math: width = (100% − 2×6px pad − 2×4px gap)/3,
+            each step shifts by one button width + one 4px gap. */}
         <div className="mt-9 flex justify-center">
           <div
             role="group"
             aria-label={copy.periodGroup}
-            className="relative grid w-full max-w-md grid-cols-3 rounded-full border border-border bg-card p-1 shadow-sm"
+            className="relative grid w-full max-w-md grid-cols-3 gap-1 rounded-3xl border border-border bg-card p-1.5 shadow-sm"
           >
             <span
               aria-hidden="true"
-              className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-[#175c3a] transition-transform duration-300 ease-out dark:bg-green-700"
-              style={{ transform: `translateX(${periodIndex * 100}%)` }}
+              className="gh-period-pill absolute inset-y-1.5 left-1.5 w-[calc((100%-1.25rem)/3)] rounded-[1.15rem] bg-[#175c3a] shadow-md shadow-[#175c3a]/30 transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.35,0.64,1)] dark:bg-green-700"
+              style={{ transform: `translateX(calc(${periodIndex} * (100% + 0.25rem)))` }}
             />
             {PRICING_CONFIG.periods.map((p, index) => {
               const active = p.id === periodId
@@ -115,23 +120,27 @@ export function Pricing() {
                   aria-pressed={active}
                   onClick={() => setPeriodId(p.id)}
                   className={cn(
-                    "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-1 py-2 text-[13px] font-semibold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-3 sm:text-sm",
+                    "relative z-10 flex flex-col items-center justify-center gap-1 rounded-[1.15rem] px-1 py-2 transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     active ? "text-white" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  {copy.periods[index]}
-                  {p.badge ? (
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-0.5 text-[11px] font-bold transition-colors duration-300",
-                        active
-                          ? "bg-white/20 text-white"
-                          : "bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-300"
-                      )}
-                    >
-                      {p.badge}
-                    </span>
-                  ) : null}
+                  <span className="text-[13px] leading-tight font-semibold whitespace-nowrap sm:text-sm">
+                    {copy.periods[index]}
+                  </span>
+                  <span className="flex h-[18px] items-center">
+                    {p.badge ? (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-px text-[10px] leading-tight font-bold whitespace-nowrap transition-colors duration-300",
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-300"
+                        )}
+                      >
+                        {p.badge}
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               )
             })}
@@ -145,30 +154,40 @@ export function Pricing() {
             if (!planCopy) return null
             const { total, perMonth, saving } = priceFor(plan.monthlyPrice, period)
             return (
+              <Reveal key={plan.id} delay={planIndex * 130} className="h-full">
               <article
-                key={plan.id}
                 aria-label={`${planCopy.name} plan`}
                 className={cn(
-                  "relative flex flex-col rounded-3xl border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl sm:p-7",
+                  "relative flex h-full flex-col rounded-3xl border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl sm:p-7",
                   plan.popular
                     ? "border-[#175c3a] shadow-xl shadow-[#175c3a]/10 lg:scale-[1.045] dark:border-green-500 dark:shadow-green-500/10"
-                    : "border-border"
+                    : "border-border hover:border-[#175c3a]/50 dark:hover:border-green-400/40"
                 )}
               >
                 {plan.popular ? (
-                  <span className="gh-animate-pulse-soft absolute -top-3.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#175c3a] px-3 py-1 text-xs font-bold whitespace-nowrap text-white shadow-md dark:bg-green-700">
-                    <Sparkles className="size-3.5" aria-hidden="true" />
-                    {copy.popular}
-                  </span>
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-1.5 overflow-hidden rounded-t-3xl bg-[linear-gradient(to_right,#b3271e,#e9a13b,#175c3a)]"
+                    >
+                      <span className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/50 blur-[2px]" />
+                    </span>
+                    <span className="gh-animate-pulse-soft absolute -top-3.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#175c3a] px-3 py-1 text-xs font-bold whitespace-nowrap text-white shadow-md dark:bg-green-700">
+                      <Sparkles className="size-3.5" aria-hidden="true" />
+                      {copy.popular}
+                    </span>
+                  </>
                 ) : null}
 
                 <h3 className="text-lg font-bold text-card-foreground">{planCopy.name}</h3>
                 <p className="mt-1 min-h-10 text-sm text-muted-foreground">{planCopy.tagline}</p>
 
                 <p className="mt-5 flex items-baseline gap-1.5">
-                  <span className="text-lg font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>
-                  <span className="text-5xl font-black tracking-tight text-foreground">
-                    <AnimatedPrice value={total} />
+                  <span key={period.id} className="gh-price-roll items-baseline gap-1.5">
+                    <span className="text-lg font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>{" "}
+                    <span className="text-5xl font-black tracking-tight text-foreground">
+                      <AnimatedPrice value={total} />
+                    </span>
                   </span>
                 </p>
                 <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -178,28 +197,19 @@ export function Pricing() {
                 </p>
 
                 <p className="mt-3 text-sm text-foreground">
-                  {lang === "bn" ? (
-                    <>
-                      {copy.thatIs}{" "}
-                      <span className="font-bold">
-                        {PRICING_CONFIG.currency}
-                        <AnimatedPrice value={perMonth} />
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      {copy.thatIs}{" "}
-                      <span className="font-bold">
-                        {PRICING_CONFIG.currency}
-                        <AnimatedPrice value={perMonth} />
-                        {copy.perMonth}
-                      </span>
-                    </>
-                  )}
+                  {copy.thatIs}{" "}
+                  <span key={period.id} className="gh-price-roll font-bold">
+                    {PRICING_CONFIG.currency}
+                    <AnimatedPrice value={perMonth} />
+                    {copy.perMonth}
+                  </span>
                 </p>
                 <p className="mt-1.5 h-6 text-xs">
                   {saving > 0 ? (
-                    <span className="inline-flex rounded-full bg-[#175c3a]/10 px-2 py-0.5 font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300">
+                    <span
+                      key={saving}
+                      className="gh-pop rounded-full bg-[#175c3a]/10 px-2 py-0.5 font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300"
+                    >
                       {copy.save} {PRICING_CONFIG.currency}
                       {formatNumber(saving, lang)}
                     </span>
@@ -240,6 +250,7 @@ export function Pricing() {
                   <ArrowRight aria-hidden="true" />
                 </Button>
               </article>
+              </Reveal>
             )
           })}
         </div>

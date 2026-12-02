@@ -1,12 +1,12 @@
 "use client"
 
 import { useRef, useState } from "react"
+import Link from "next/link"
 import { signIn } from "@/lib/auth-client"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
-import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react"
+import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from "lucide-react"
 
 /** Basic email format check. */
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -21,6 +21,9 @@ const isValidPassword = (value: string) => value.length >= 12
  * the in-flight lock. Previously a single `submitted` flag was used for both;
  * clicking Sign in blurred the focused input first, set that flag, and the
  * submit handler bailed out before ever calling the API.
+ *
+ * Presentation: rendered inside AuthShell (brand panel + paper form side);
+ * the form itself is a plain, warm card — no behaviour changed by the restyle.
  */
 export function LoginForm() {
   const [email, setEmail] = useState("")
@@ -97,107 +100,117 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="text-center">
-        <CardTitle className="text-2xl">Welcome back</CardTitle>
-        <CardDescription>Sign in to your GasHisab account</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {/* Server-side / unexpected errors are shown once, above the fields. */}
-          {error && (
-            <div
-              id="login-error"
-              role="alert"
-              className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              <span>{error}</span>
-            </div>
-          )}
+    <div className="rounded-3xl border border-border bg-card p-6 shadow-xl shadow-[#0c3527]/5 sm:p-8 dark:shadow-none">
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {/* Server-side / unexpected errors are shown once, above the fields. */}
+        {error && (
+          <div
+            id="login-error"
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
 
-          {/* Email field */}
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
+        {/* Email field */}
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value)
+              if (error) setError(null)
+            }}
+            onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+            disabled={isSubmitting}
+            error={Boolean(emailError)}
+            placeholder="you@example.com"
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? "email-error" : undefined}
+            className="h-11"
+          />
+          {emailError && (
+            <p id="email-error" className="text-sm text-destructive" role="alert">
+              {emailError}
+            </p>
+          )}
+        </div>
+
+        {/* Password field */}
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <div className="relative">
             <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
               onChange={(event) => {
-                setEmail(event.target.value)
+                setPassword(event.target.value)
                 if (error) setError(null)
               }}
-              onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+              onBlur={() => setTouched((current) => ({ ...current, password: true }))}
               disabled={isSubmitting}
-              error={Boolean(emailError)}
-              placeholder="you@example.com"
-              aria-invalid={Boolean(emailError)}
-              aria-describedby={emailError ? "email-error" : undefined}
+              error={Boolean(passwordError)}
+              placeholder="••••••••••••"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={passwordError ? "password-error" : undefined}
+              className="h-11 pr-11"
             />
-            {emailError && (
-              <p id="email-error" className="text-sm text-destructive" role="alert">
-                {emailError}
-              </p>
-            )}
+            <button
+              type="button"
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              disabled={isSubmitting}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
           </div>
+          {passwordError && (
+            <p id="password-error" className="text-sm text-destructive" role="alert">
+              {passwordError}
+            </p>
+          )}
+        </div>
 
-          {/* Password field */}
-          <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value)
-                  if (error) setError(null)
-                }}
-                onBlur={() => setTouched((current) => ({ ...current, password: true }))}
-                disabled={isSubmitting}
-                error={Boolean(passwordError)}
-                placeholder="••••••••••••"
-                aria-invalid={Boolean(passwordError)}
-                aria-describedby={passwordError ? "password-error" : undefined}
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
-                onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
-                disabled={isSubmitting}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-            {passwordError && (
-              <p id="password-error" className="text-sm text-destructive" role="alert">
-                {passwordError}
-              </p>
-            )}
-          </div>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isSubmitting}
+          className="h-12 w-full bg-[#175c3a] text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              Signing in...
+            </>
+          ) : (
+            <>
+              Sign in
+              <ArrowRight aria-hidden="true" />
+            </>
+          )}
+        </Button>
+      </form>
 
-          <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Signing in...
-              </>
-            ) : (
-              "Sign in"
-            )}
-          </Button>
-        </form>
-
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Don&apos;t have access? Contact your administrator.
-        </p>
-      </CardContent>
-    </Card>
+      <div className="mt-7 border-t border-dashed border-border pt-5 text-center text-sm text-muted-foreground">
+        New to GasHisab?{" "}
+        <Link
+          href="/signup"
+          className="font-semibold text-[#175c3a] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
+        >
+          Create your account
+        </Link>
+      </div>
+    </div>
   )
 }

@@ -20,12 +20,14 @@ export function CylinderMark({ className }: { className?: string }) {
       <path d="M21 26c-2.8 1.8-4.5 4.6-4.5 8v34c0 5.4 3.4 10 8 12.2C22.7 76 21 66 21 52V26Z" fill="#ffffff" opacity="0.14" />
       {/* stamped band */}
       <rect x="14" y="34" width="36" height="5" fill="#8f1d15" />
-      {/* flame cut-out */}
-      <path
-        d="M32 45c4.8 6.4 8.2 9.9 8.2 15a8.2 8.2 0 1 1-16.4 0c0-5.1 3.4-8.6 8.2-15Z"
-        fill="#e9a13b"
-      />
-      <path d="M32 55.5c2 2.7 3.4 4.2 3.4 6.4a3.4 3.4 0 1 1-6.8 0c0-2.2 1.4-3.7 3.4-6.4Z" fill="#faf3e3" />
+      {/* flame cut-out — flickers gently where landing.css is loaded */}
+      <g className="gh-flame">
+        <path
+          d="M32 45c4.8 6.4 8.2 9.9 8.2 15a8.2 8.2 0 1 1-16.4 0c0-5.1 3.4-8.6 8.2-15Z"
+          fill="#e9a13b"
+        />
+        <path d="M32 55.5c2 2.7 3.4 4.2 3.4 6.4a3.4 3.4 0 1 1-6.8 0c0-2.2 1.4-3.7 3.4-6.4Z" fill="#faf3e3" />
+      </g>
       {/* base ring */}
       <path d="M16 82h32l2 7H14l2-7Z" fill="#0e3b2e" />
     </svg>

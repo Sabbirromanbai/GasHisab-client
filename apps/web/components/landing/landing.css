@@ -1,5 +1,13 @@
 /* GasHisab landing — CSS-only motion. No JS animation libraries. */
 
+/* Smooth in-page anchor scrolling (e.g. the hero's Watch demo button),
+   disabled for users who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 /* ---- Typography: Fraunces/Archivo (EN) · Noto Serif Bengali/Hind Siliguri (BN) ---- */
 .gh-landing {
   font-family: var(--font-body), var(--font-sans), system-ui, sans-serif;
@@ -31,11 +39,24 @@
 /* Warm paper band for light sections; deepens to a warm card tone in dark. */
 .gh-paper {
   background-color: #faf6ee;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%230e3b2e' stroke-opacity='0.055'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%230e3b2e' stroke-opacity='0.055'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(23 92 58 / 0.05) 27px 28px);
 }
 .dark .gh-paper {
   background-color: oklch(0.185 0.008 60);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23f3efe6' stroke-opacity='0.05'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23f3efe6' stroke-opacity='0.05'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(243 239 230 / 0.04) 27px 28px);
+}
+
+/* Oversized outlined background word — editorial, hand-set feel. */
+.gh-outline-word {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(23 92 58 / 0.16);
+}
+.dark .gh-outline-word {
+  -webkit-text-stroke-color: rgb(134 239 172 / 0.14);
 }
 
 /* Full-bleed deep bottle-green band. */
@@ -105,7 +126,33 @@
 }
 
 .gh-marquee-track {
-  animation: gh-marquee 32s linear infinite;
+  animation: gh-marquee 22s linear infinite;
+}
+
+.gh-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Gentle flame flicker for the cylinder mark — transform/opacity only. */
+@keyframes gh-flicker {
+  from {
+    transform: scaleY(1) skewX(0deg);
+    opacity: 0.92;
+  }
+  55% {
+    transform: scaleY(1.07) skewX(1.6deg);
+    opacity: 1;
+  }
+  to {
+    transform: scaleY(0.97) skewX(-1.2deg);
+    opacity: 0.96;
+  }
+}
+
+.gh-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: gh-flicker 1.7s ease-in-out infinite alternate;
 }
 
 .gh-hero-grid {
@@ -170,12 +217,76 @@
   animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
 }
 
+/* ---- Pricing motion: roll, pop, shine (transform/opacity only) ---- */
+/* Price numbers roll up + fade as they change on a period switch. */
+@keyframes gh-price-roll {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-price-roll {
+  display: inline-block;
+  animation: gh-price-roll 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* "You save" pill pops in with a small overshoot when it appears/changes. */
+@keyframes gh-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gh-pop {
+  display: inline-flex;
+  animation: gh-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Slow sheen sweeping across the popular plan's top strip. */
+@keyframes gh-shine {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+.gh-shine-bar {
+  animation: gh-shine 3.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .gh-price-roll,
+  .gh-pop,
+  .gh-shine-bar {
+    animation: none;
+  }
+
+  .gh-period-pill {
+    transition: none;
+  }
+
   .gh-animate-float,
   .gh-animate-pulse-soft,
   .gh-animate-chip,
   .gh-marquee-track,
   .gh-bar,
+  .gh-flame,
   .gh-hero-in,
   .gh-hero-in-delay,
   .gh-hero-in-delay-2 {
