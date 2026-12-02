@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Repeat, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronUp, Repeat, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -9,6 +9,9 @@ import {
   dispatchRefillBatch,
   fetchProducts,
   fetchRefillAccount,
+  fetchRefillBatch,
+  fetchRefillBatches,
+  fetchRefillRates,
   fetchSuppliers,
   formatCount,
   formatTaka,
@@ -16,9 +19,16 @@ import {
   PAYMENT_METHODS,
   recordRefillPayment,
   recordRefillReceipt,
+  recordReplacementReceipt,
+  resolveRefillIssue,
   takaToPoisha,
   type PaymentMethod,
   type Product,
+  type RefillBatchDetail,
+  type RefillBatchListItem,
+  type RefillIssueAction,
+  type RefillIssueCondition,
+  type RefillIssueResolution,
   type RefillRate,
   type Supplier,
 } from "@/lib/api"
@@ -43,73 +53,31 @@ import {
 
 /**
  * Refill — the core LPG workflow. Rates are append-only versions
- * (POST /api/refill-rates); dispatch decrements empty stock
- * (POST /api/refill-batches); receipts charge ONLY the full cylinders
- * that come back (POST /api/refill-batches/:id/receipts); plant money
- * stays in its own stream (POST /api/refills/payments, account at
- * GET /api/refills/suppliers/:id/account).
- *
- * HONEST LIMITATION: the backend exposes no batch list/get endpoint,
- * so batches dispatched from THIS device are kept in localStorage to
- * make receipt recording possible; a batch dispatched elsewhere can
- * not be pulled up here until the backend grows that read.
+ * (POST /api/refill-rates, listed by GET /api/refill-rates); dispatch
+ * decrements empty stock (POST /api/refill-batches); receipts charge
+ * ONLY the full cylinders that come back
+ * (POST /api/refill-batches/:id/receipts); rejected/damaged cylinders
+ * are settled per receipt item (POST /api/refills/receipts/:id/issues:
+ * replace | return | hold, holds superseded later) and replacements
+ * recorded against a replace settlement
+ * (POST /api/refills/issues/:id/replacement-receipts). The batch list
+ * and batch detail (receipts, settlements, replacements, payments)
+ * come straight from the server — nothing is kept on the device.
+ * Plant money stays in its own stream (POST /api/refills/payments,
+ * account at GET /api/refills/suppliers/:id/account).
  */
 
-const BATCH_STORE_KEY = "gh-refill-batches-v1"
-
-interface LocalBatchItem {
-  batchItemId: string
-  productId: string
-  label: string
-  dispatchedQty: number
-  receivedQty: number
-  unitRatePoisha: number
-}
-
-interface LocalBatch {
-  id: string
-  dispatchNumber: string
-  supplierId: string
-  supplierName: string
-  brand: string
-  dispatchedAt: string
-  status: "dispatched" | "partially_received" | "received"
-  items: LocalBatchItem[]
-}
-
-function loadLocalBatches(): LocalBatch[] {
-  try {
-    const raw = window.localStorage.getItem(BATCH_STORE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as LocalBatch[]
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
-function saveLocalBatches(batches: LocalBatch[]) {
-  try {
-    window.localStorage.setItem(BATCH_STORE_KEY, JSON.stringify(batches))
-  } catch {
-    // Storage unavailable — batches live in memory for this session.
-  }
+/** "beximco" + 12 → "Beximco · 12 kg" from a batch/rate snapshot. */
+function snapshotLabel(brand: string, cylinderSizeKg: number): string {
+  const name = brand ? brand.charAt(0).toUpperCase() + brand.slice(1) : brand
+  return `${name} · ${cylinderSizeKg} kg`
 }
 
 export function RefillPage() {
   const { t } = useDashboardLanguage()
-  const [batches, setBatches] = React.useState<LocalBatch[]>([])
-  const [receiptFor, setReceiptFor] = React.useState<LocalBatch | null>(null)
-  const [sessionRates, setSessionRates] = React.useState<RefillRate[]>([])
-
-  React.useEffect(() => {
-    setBatches(loadLocalBatches())
-  }, [])
-
-  const updateBatches = React.useCallback((next: LocalBatch[]) => {
-    setBatches(next)
-    saveLocalBatches(next)
-  }, [])
+  const [receiptFor, setReceiptFor] = React.useState<RefillBatchListItem | null>(null)
+  const [expandedId, setExpandedId] = React.useState<string | null>(null)
+  const [version, setVersion] = React.useState(0)
 
   const { data, error, loading } = useApiData(
     async (signal) => {
@@ -122,6 +90,16 @@ export function RefillPage() {
     []
   )
 
+  const batchesState = useApiData(
+    async (signal) => (await fetchRefillBatches({ signal })).batches,
+    []
+  )
+
+  const refreshAll = React.useCallback(() => {
+    batchesState.reload()
+    setVersion((v) => v + 1)
+  }, [batchesState])
+
   return (
     <div className="space-y-8">
       <PageHeader title={t.pages.refill.heading} sub={t.pages.refill.sub} />
@@ -130,19 +108,24 @@ export function RefillPage() {
       {error && <ErrorState onRetry={() => window.location.reload()} />}
       {data && (
         <>
-          <AccountSection suppliers={data.suppliers} batches={batches} />
-          <RatesSection
-            suppliers={data.suppliers}
-            products={data.products}
-            sessionRates={sessionRates}
-            onRateSaved={(rate) => setSessionRates((current) => [rate, ...current])}
-          />
+          <AccountSection suppliers={data.suppliers} batches={batchesState.data ?? []} />
+          <RatesSection suppliers={data.suppliers} products={data.products} />
           <DispatchSection
             suppliers={data.suppliers}
             products={data.products}
-            onDispatched={(batch) => updateBatches([batch, ...batches])}
+            onDispatched={refreshAll}
           />
-          <BatchesSection batches={batches} onRecordReceipt={setReceiptFor} />
+          <BatchesSection
+            batches={batchesState.data}
+            loading={batchesState.loading}
+            error={batchesState.error}
+            onRetry={batchesState.reload}
+            expandedId={expandedId}
+            onToggleDetail={(id) => setExpandedId((cur) => (cur === id ? null : id))}
+            onRecordReceipt={setReceiptFor}
+            onChanged={refreshAll}
+            version={version}
+          />
         </>
       )}
 
@@ -154,9 +137,9 @@ export function RefillPage() {
         {receiptFor && (
           <ReceiptForm
             batch={receiptFor}
-            onDone={(updated) => {
-              updateBatches(batches.map((b) => (b.id === updated.id ? updated : b)))
+            onDone={() => {
               setReceiptFor(null)
+              refreshAll()
             }}
           />
         )}
@@ -169,7 +152,13 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="ghd-rise text-lg font-bold tracking-tight">{children}</h2>
 }
 
-function AccountSection({ suppliers, batches }: { suppliers: Supplier[]; batches: LocalBatch[] }) {
+function AccountSection({
+  suppliers,
+  batches,
+}: {
+  suppliers: Supplier[]
+  batches: RefillBatchListItem[]
+}) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [supplierId, setSupplierId] = React.useState("")
@@ -284,7 +273,7 @@ function AccountSection({ suppliers, batches }: { suppliers: Supplier[]; batches
                     <select className={SELECT_CLASS} value={batchId} onChange={(event) => setBatchId(event.target.value)}>
                       <option value="">—</option>
                       {supplierBatches.map((batch) => (
-                        <option key={batch.id} value={batch.id}>
+                        <option key={batch._id} value={batch._id}>
                           {batch.dispatchNumber}
                         </option>
                       ))}
@@ -303,17 +292,7 @@ function AccountSection({ suppliers, batches }: { suppliers: Supplier[]; batches
   )
 }
 
-function RatesSection({
-  suppliers,
-  products,
-  sessionRates,
-  onRateSaved,
-}: {
-  suppliers: Supplier[]
-  products: Product[]
-  sessionRates: RefillRate[]
-  onRateSaved: (rate: RefillRate) => void
-}) {
+function RatesSection({ suppliers, products }: { suppliers: Supplier[]; products: Product[] }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [supplierId, setSupplierId] = React.useState("")
@@ -321,6 +300,11 @@ function RatesSection({
   const [rateTaka, setRateTaka] = React.useState("")
   const [effective, setEffective] = React.useState(todayInputValue())
   const [busy, setBusy] = React.useState(false)
+
+  const ratesState = useApiData(
+    async (signal) => (await fetchRefillRates({ signal })).rates,
+    []
+  )
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -331,7 +315,7 @@ function RatesSection({
     }
     setBusy(true)
     try {
-      const rate = await createRefillRate({
+      await createRefillRate({
         supplierId,
         productId,
         unitRatePoisha: poisha,
@@ -339,7 +323,7 @@ function RatesSection({
       })
       toast.success(t.pages.refill.rateSaved)
       setRateTaka("")
-      onRateSaved(rate)
+      ratesState.reload()
     } catch {
       toast.error(t.common.somethingWrong)
     } finally {
@@ -348,10 +332,19 @@ function RatesSection({
   }
 
   const supplierName = (id: string) => suppliers.find((s) => s._id === id)?.name ?? "—"
-  const productName = (id: string) => {
-    const product = products.find((p) => p._id === id)
-    return product ? productLabel(product) : "—"
-  }
+
+  // The list is newest-version-first: the first rate of each
+  // supplier + product group is the current one, the rest are history.
+  const currentRates = React.useMemo(() => {
+    const groups = new Map<string, { rate: RefillRate; versions: number }>()
+    for (const rate of ratesState.data ?? []) {
+      const key = `${rate.supplierId}|${rate.productId}`
+      const group = groups.get(key)
+      if (group) group.versions += 1
+      else groups.set(key, { rate, versions: 1 })
+    }
+    return [...groups.values()]
+  }, [ratesState.data])
 
   return (
     <section className="space-y-4">
@@ -393,19 +386,39 @@ function RatesSection({
           </div>
         </form>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t.pages.refill.rateHint}</p>
-        {sessionRates.length > 0 && (
-          <ul className="mt-4 divide-y divide-border/70" role="list">
-            {sessionRates.map((rate) => (
-              <li key={rate._id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                <span>
-                  {supplierName(rate.supplierId)} · {productName(rate.productId)}
-                  <span className="ml-2 text-muted-foreground">{formatDate(rate.effectiveFrom, lang)}</span>
-                </span>
-                <strong className="tabular-nums">{formatTaka(rate.unitRatePoisha, lang)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
+
+        <div className="mt-5 border-t border-dashed border-border pt-4">
+          <p className="mb-2 text-[13px] font-semibold text-foreground/85">
+            {t.pages.refill.currentRatesTitle}
+          </p>
+          {ratesState.loading && (
+            <p className="text-sm text-muted-foreground">{t.common.loading}</p>
+          )}
+          {ratesState.error && (
+            <p className="text-sm text-muted-foreground">{t.common.loadFailed}</p>
+          )}
+          {ratesState.data && currentRates.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t.pages.refill.noRates}</p>
+          )}
+          {currentRates.length > 0 && (
+            <ul className="divide-y divide-border/70" role="list">
+              {currentRates.map(({ rate, versions }) => (
+                <li key={rate._id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                  <span>
+                    {supplierName(rate.supplierId)} · {snapshotLabel(rate.brand, rate.cylinderSizeKg)}
+                    <span className="ml-2 text-muted-foreground">{formatDate(rate.effectiveFrom, lang)}</span>
+                    {versions > 1 && (
+                      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+                        {t.pages.refill.rateVersions(formatCount(versions, lang))}
+                      </span>
+                    )}
+                  </span>
+                  <strong className="tabular-nums">{formatTaka(rate.unitRatePoisha, lang)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </section>
   )
@@ -423,7 +436,7 @@ function DispatchSection({
 }: {
   suppliers: Supplier[]
   products: Product[]
-  onDispatched: (batch: LocalBatch) => void
+  onDispatched: () => void
 }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
@@ -455,36 +468,15 @@ function DispatchSection({
     }
     setBusy(true)
     try {
-      const batch = await dispatchRefillBatch({
+      await dispatchRefillBatch({
         supplierId,
         dispatchNumber: dispatchNumber.trim(),
         items,
         dispatchedAt: date || undefined,
       })
-      const supplier = suppliers.find((s) => s._id === supplierId)
-      const local: LocalBatch = {
-        id: batch._id,
-        dispatchNumber: batch.dispatchNumber,
-        supplierId: batch.supplierId,
-        supplierName: supplier?.name ?? "—",
-        brand: batch.brand,
-        dispatchedAt: batch.dispatchedAt,
-        status: batch.status,
-        items: batch.items.map((item) => {
-          const product = activeProducts.find((p) => p._id === item.productId)
-          return {
-            batchItemId: item._id,
-            productId: item.productId,
-            label: product ? productLabel(product) : `${item.brand} ${item.cylinderSizeKg}kg`,
-            dispatchedQty: item.dispatchedQty,
-            receivedQty: item.receivedQty,
-            unitRatePoisha: item.unitRatePoisha,
-          }
-        }),
-      }
       toast.success(t.pages.refill.dispatchSaved)
       setLines([{ productId: "", qty: "" }])
-      onDispatched(local)
+      onDispatched()
     } catch {
       toast.error(t.common.somethingWrong)
     } finally {
@@ -587,28 +579,44 @@ function DispatchSection({
 
 function BatchesSection({
   batches,
+  loading,
+  error,
+  onRetry,
+  expandedId,
+  onToggleDetail,
   onRecordReceipt,
+  onChanged,
+  version,
 }: {
-  batches: LocalBatch[]
-  onRecordReceipt: (batch: LocalBatch) => void
+  batches: RefillBatchListItem[] | null
+  loading: boolean
+  error: boolean
+  onRetry: () => void
+  expandedId: string | null
+  onToggleDetail: (id: string) => void
+  onRecordReceipt: (batch: RefillBatchListItem) => void
+  onChanged: () => void
+  version: number
 }) {
   const { lang, t } = useDashboardLanguage()
   return (
     <section className="space-y-4">
       <SectionTitle>{t.pages.refill.batchesTitle}</SectionTitle>
       <p className="text-sm text-muted-foreground">{t.pages.refill.batchesNote}</p>
-      {batches.length === 0 ? (
+      {loading && <SkeletonRows rows={2} />}
+      {error && <ErrorState onRetry={onRetry} />}
+      {batches && batches.length === 0 && (
         <p className="rounded-2xl border border-dashed border-border bg-card/60 px-5 py-8 text-center text-sm text-muted-foreground">
           {t.pages.refill.noBatches}
         </p>
-      ) : (
+      )}
+      {batches && batches.length > 0 && (
         <ul className="space-y-3" role="list">
           {batches.map((batch, i) => {
-            const dispatched = batch.items.reduce((sum, item) => sum + item.dispatchedQty, 0)
-            const received = batch.items.reduce((sum, item) => sum + item.receivedQty, 0)
+            const expanded = expandedId === batch._id
             return (
               <li
-                key={batch.id}
+                key={batch._id}
                 className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-4 sm:p-5", CARD_SHADOW)}
                 style={{ animationDelay: `${Math.min(i, 6) * 60}ms` }}
               >
@@ -616,15 +624,15 @@ function BatchesSection({
                   <p className="text-[15px] font-bold">
                     {batch.dispatchNumber}
                     <span className="ml-2 text-sm font-medium text-muted-foreground">
-                      {batch.supplierName} · {formatDate(batch.dispatchedAt, lang)}
+                      {batch.supplierName ?? "—"} · {formatDate(batch.dispatchedAt, lang)}
                     </span>
                   </p>
                   <StatusBadge status={batch.status} />
                 </div>
                 <ul className="mt-2.5 space-y-1 text-sm text-muted-foreground">
                   {batch.items.map((item) => (
-                    <li key={item.batchItemId} className="flex flex-wrap justify-between gap-2">
-                      <span>{item.label}</span>
+                    <li key={item._id} className="flex flex-wrap justify-between gap-2">
+                      <span>{snapshotLabel(item.brand, item.cylinderSizeKg)}</span>
                       <span className="tabular-nums">
                         {t.pages.refill.dispatchedWord} {formatCount(item.dispatchedQty, lang)} ·{" "}
                         {t.pages.refill.receivedWord} {formatCount(item.receivedQty, lang)}
@@ -634,20 +642,38 @@ function BatchesSection({
                     </li>
                   ))}
                 </ul>
-                <div className="mt-3 flex items-center justify-between gap-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm tabular-nums">
-                    {formatCount(received, lang)} / {formatCount(dispatched, lang)}
+                    {formatCount(batch.totals.receivedQty, lang)} / {formatCount(batch.totals.dispatchedQty, lang)}
                   </span>
-                  {batch.status !== "received" && (
+                  <span className="flex items-center gap-4">
+                    {batch.status !== "received" && (
+                      <button
+                        type="button"
+                        onClick={() => onRecordReceipt(batch)}
+                        className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                      >
+                        {t.pages.refill.recordReceipt}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onRecordReceipt(batch)}
-                      className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                      onClick={() => onToggleDetail(batch._id)}
+                      aria-expanded={expanded}
+                      className="inline-flex items-center gap-1 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
                     >
-                      {t.pages.refill.recordReceipt}
+                      {expanded ? t.pages.refill.hideDetails : t.pages.refill.detailsButton}
+                      {expanded ? (
+                        <ChevronUp className="size-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="size-4" aria-hidden="true" />
+                      )}
                     </button>
-                  )}
+                  </span>
                 </div>
+                {expanded && (
+                  <BatchDetail batchId={batch._id} version={version} onChanged={onChanged} />
+                )}
               </li>
             )
           })}
@@ -657,12 +683,539 @@ function BatchesSection({
   )
 }
 
-function ReceiptForm({ batch, onDone }: { batch: LocalBatch; onDone: (batch: LocalBatch) => void }) {
+/** Quantity of a resolution not yet re-decided by a superseding one. */
+function resolutionRemaining(
+  resolution: RefillIssueResolution,
+  issues: RefillIssueResolution[]
+): number {
+  const childQty = issues
+    .filter((ix) => ix.supersedesResolutionId === resolution._id)
+    .reduce((sum, ix) => sum + ix.quantity, 0)
+  return resolution.quantity - childQty
+}
+
+interface DefectLine {
+  key: string
+  receiptId: string
+  receiptItemId: string
+  label: string
+  condition: RefillIssueCondition
+  defectQty: number
+  openQty: number
+}
+
+/**
+ * Rejected/damaged quantities per receipt item that no live settlement
+ * covers yet — mirrors the backend's allocation math (a superseding
+ * resolution takes over its parent's quantity).
+ */
+function defectLines(detail: RefillBatchDetail): DefectLine[] {
+  const lines: DefectLine[] = []
+  for (const receipt of detail.receipts) {
+    for (const item of receipt.items) {
+      if (!item._id) continue
+      for (const condition of ["rejected", "damaged"] as const) {
+        const defectQty = condition === "rejected" ? item.rejectedQty : item.damagedQty
+        if (defectQty <= 0) continue
+        const related = detail.issues.filter(
+          (ix) => ix.receiptId === receipt._id && ix.receiptItemId === item._id && ix.condition === condition
+        )
+        const allocated = related.reduce((sum, ix) => sum + resolutionRemaining(ix, detail.issues), 0)
+        lines.push({
+          key: `${receipt._id}:${item._id}:${condition}`,
+          receiptId: receipt._id,
+          receiptItemId: item._id,
+          label: snapshotLabel(item.brand, item.cylinderSizeKg),
+          condition,
+          defectQty,
+          openQty: defectQty - allocated,
+        })
+      }
+    }
+  }
+  return lines
+}
+
+interface ResolveTarget {
+  receiptId: string
+  receiptItemId: string
+  condition: RefillIssueCondition
+  maxQty: number
+  label: string
+  supersedesResolutionId?: string
+  supersede: boolean
+}
+
+function BatchDetail({
+  batchId,
+  version,
+  onChanged,
+}: {
+  batchId: string
+  version: number
+  onChanged: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const [resolveTarget, setResolveTarget] = React.useState<ResolveTarget | null>(null)
+  const [replacementTarget, setReplacementTarget] = React.useState<{
+    resolution: RefillIssueResolution
+    remaining: number
+    label: string
+  } | null>(null)
+
+  const { data: detail, error, loading, reload } = useApiData(
+    (signal) => fetchRefillBatch(batchId, signal),
+    [batchId, version]
+  )
+
+  const refresh = React.useCallback(() => {
+    reload()
+    onChanged()
+  }, [reload, onChanged])
+
+  if (loading) return <p className="mt-4 text-sm text-muted-foreground">{t.common.loading}</p>
+  if (error || !detail) {
+    return (
+      <p className="mt-4 text-sm text-muted-foreground">
+        {t.common.loadFailed}{" "}
+        <button type="button" onClick={reload} className="font-bold text-[#175c3a] hover:underline dark:text-green-300">
+          {t.common.retry}
+        </button>
+      </p>
+    )
+  }
+
+  const lines = defectLines(detail)
+  const openLines = lines.filter((line) => line.openQty > 0)
+  const labelForProduct = (productId: string) => {
+    const item = detail.items.find((ix) => ix.productId === productId)
+    return item ? snapshotLabel(item.brand, item.cylinderSizeKg) : "—"
+  }
+  const replacementReceived = (resolutionId: string) =>
+    detail.replacementReceipts
+      .filter((rr) => rr.resolutionId === resolutionId)
+      .reduce((sum, rr) => sum + rr.quantity, 0)
+
+  return (
+    <div className="mt-4 space-y-6 border-t border-dashed border-border pt-4">
+      {/* Receipts */}
+      <div>
+        <h3 className="text-[13px] font-bold tracking-wide text-foreground/85 uppercase">
+          {t.pages.refill.receiptsListTitle}
+        </h3>
+        {detail.receipts.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">{t.pages.refill.noReceipts}</p>
+        ) : (
+          <ul className="mt-2 space-y-3" role="list">
+            {detail.receipts.map((receipt) => {
+              const charge = receipt.items.reduce((sum, item) => sum + item.chargePoisha, 0)
+              return (
+                <li key={receipt._id} className="rounded-xl bg-muted/40 px-3.5 py-3 dark:bg-white/[0.03]">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                    <span className="font-semibold">{formatDate(receipt.receivedAt, lang)}</span>
+                    <span className="tabular-nums">
+                      {t.pages.refill.receiptCharge}: <strong>{formatTaka(charge, lang)}</strong>
+                    </span>
+                  </div>
+                  <ul className="mt-1.5 space-y-1 text-sm text-muted-foreground">
+                    {receipt.items.map((item) => (
+                      <li key={item._id ?? item.batchItemId} className="flex flex-wrap justify-between gap-2">
+                        <span>{snapshotLabel(item.brand, item.cylinderSizeKg)}</span>
+                        <span className="tabular-nums">
+                          {t.pages.refill.fullLabel} {formatCount(item.fullQty, lang)} ·{" "}
+                          {t.pages.refill.rejectedLabel} {formatCount(item.rejectedQty, lang)} ·{" "}
+                          {t.pages.refill.damagedLabel} {formatCount(item.damagedQty, lang)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {receipt.note && <p className="mt-1.5 text-xs text-muted-foreground">{receipt.note}</p>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Issue settlements */}
+      <div>
+        <h3 className="text-[13px] font-bold tracking-wide text-foreground/85 uppercase">
+          {t.pages.refill.issuesTitle}
+        </h3>
+        {lines.length === 0 && detail.issues.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">{t.pages.refill.noIssues}</p>
+        ) : (
+          <>
+            {openLines.length > 0 && (
+              <ul className="mt-2 space-y-2" role="list">
+                {openLines.map((line) => (
+                  <li
+                    key={line.key}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b3271e]/25 bg-[#b3271e]/[0.05] px-3.5 py-2.5 text-sm dark:border-red-400/20 dark:bg-red-400/[0.06]"
+                  >
+                    <span>
+                      {line.label} · {t.pages.refill.conditions[line.condition]} ·{" "}
+                      {t.pages.refill.toSettle(formatCount(line.openQty, lang))}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setResolveTarget({
+                          receiptId: line.receiptId,
+                          receiptItemId: line.receiptItemId,
+                          condition: line.condition,
+                          maxQty: line.openQty,
+                          label: line.label,
+                          supersede: false,
+                        })
+                      }
+                      className="font-bold text-[#b3271e] hover:underline dark:text-red-300"
+                    >
+                      {t.pages.refill.resolveButton}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {detail.issues.length > 0 && (
+              <ul className="mt-2 space-y-2" role="list">
+                {detail.issues.map((issue) => {
+                  const remaining = resolutionRemaining(issue, detail.issues)
+                  const received = issue.action === "replace" ? replacementReceived(issue._id) : 0
+                  const toCome = issue.action === "replace" ? issue.quantity - received : 0
+                  return (
+                    <li key={issue._id} className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-sm dark:bg-white/[0.03]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {labelForProduct(issue.productId)} · {t.pages.refill.conditions[issue.condition]} ·{" "}
+                          {t.pages.refill.actions[issue.action]} · {formatCount(issue.quantity, lang)}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{formatDate(issue.createdAt, lang)}</span>
+                      </div>
+                      {issue.action === "hold" && remaining > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-muted-foreground">
+                            {t.pages.refill.heldNote} {t.pages.refill.toSettle(formatCount(remaining, lang))}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setResolveTarget({
+                                receiptId: issue.receiptId,
+                                receiptItemId: issue.receiptItemId,
+                                condition: issue.condition,
+                                maxQty: remaining,
+                                label: labelForProduct(issue.productId),
+                                supersedesResolutionId: issue._id,
+                                supersede: true,
+                              })
+                            }
+                            className="font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                          >
+                            {t.pages.refill.decideNow}
+                          </button>
+                        </div>
+                      )}
+                      {issue.action === "replace" && (
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-muted-foreground">
+                            {t.pages.refill.receivedWord} {formatCount(received, lang)} / {formatCount(issue.quantity, lang)}
+                            {toCome > 0 && ` · ${t.pages.refill.toCome(formatCount(toCome, lang))}`}
+                          </span>
+                          {toCome > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplacementTarget({
+                                  resolution: issue,
+                                  remaining: toCome,
+                                  label: labelForProduct(issue.productId),
+                                })
+                              }
+                              className="font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                            >
+                              {t.pages.refill.recordReplacement}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {detail.replacementReceipts.length > 0 && (
+              <div className="mt-3">
+                <p className="text-[13px] font-semibold text-foreground/85">
+                  {t.pages.refill.replacementsTitle}
+                </p>
+                <ul className="mt-1.5 space-y-1 text-sm text-muted-foreground" role="list">
+                  {detail.replacementReceipts.map((rr) => (
+                    <li key={rr._id} className="flex flex-wrap justify-between gap-2">
+                      <span>
+                        {labelForProduct(rr.productId)} · {t.pages.refill.conditions[rr.condition]} ·{" "}
+                        {formatDate(rr.receivedAt, lang)}
+                      </span>
+                      <span className="tabular-nums">
+                        {formatCount(rr.quantity, lang)}
+                        {rr.chargePoisha > 0 && ` · ${formatTaka(rr.chargePoisha, lang)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Payments */}
+      <div>
+        <h3 className="text-[13px] font-bold tracking-wide text-foreground/85 uppercase">
+          {t.pages.refill.paymentsListTitle}
+        </h3>
+        {detail.payments.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">{t.pages.refill.noPayments}</p>
+        ) : (
+          <ul className="mt-2 space-y-1 text-sm text-muted-foreground" role="list">
+            {detail.payments.map((payment) => (
+              <li key={payment._id} className="flex flex-wrap justify-between gap-2">
+                <span>
+                  {t.common.methods[payment.method]}
+                  {payment.timing && ` · ${t.pages.refill.timings[payment.timing]}`} ·{" "}
+                  {formatDate(payment.paidAt ?? payment.createdAt, lang)}
+                </span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {formatTaka(payment.amountPoisha, lang)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <Sheet
+        open={resolveTarget !== null}
+        title={resolveTarget?.supersede ? t.pages.refill.supersedeTitle : t.pages.refill.resolveTitle}
+        onClose={() => setResolveTarget(null)}
+      >
+        {resolveTarget && (
+          <ResolveForm
+            target={resolveTarget}
+            onDone={() => {
+              setResolveTarget(null)
+              refresh()
+            }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={replacementTarget !== null}
+        title={t.pages.refill.replacementTitle}
+        onClose={() => setReplacementTarget(null)}
+      >
+        {replacementTarget && (
+          <ReplacementForm
+            resolution={replacementTarget.resolution}
+            remaining={replacementTarget.remaining}
+            label={replacementTarget.label}
+            onDone={() => {
+              setReplacementTarget(null)
+              refresh()
+            }}
+          />
+        )}
+      </Sheet>
+    </div>
+  )
+}
+
+function ResolveForm({ target, onDone }: { target: ResolveTarget; onDone: () => void }) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [qty, setQty] = React.useState(String(target.maxQty))
+  const [action, setAction] = React.useState<RefillIssueAction>("replace")
+  const [chargeTaka, setChargeTaka] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const keyRef = React.useRef(newIdempotencyKey("issue"))
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const quantity = Number(qty)
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > target.maxQty) {
+      toast.error(t.common.somethingWrong)
+      return
+    }
+    let replacementChargePoisha: number | undefined
+    if (action === "replace" && chargeTaka.trim()) {
+      const parsed = takaToPoisha(chargeTaka)
+      if (parsed === null) {
+        toast.error(t.common.somethingWrong)
+        return
+      }
+      replacementChargePoisha = parsed
+    }
+    setBusy(true)
+    try {
+      await resolveRefillIssue(target.receiptId, {
+        receiptItemId: target.receiptItemId,
+        condition: target.condition,
+        quantity,
+        action,
+        supersedesResolutionId: target.supersedesResolutionId,
+        replacementChargePoisha,
+        idempotencyKey: keyRef.current,
+      })
+      toast.success(t.pages.refill.resolveSaved)
+      onDone()
+    } catch {
+      toast.error(t.common.somethingWrong)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {target.label} · {t.pages.refill.conditions[target.condition]} ·{" "}
+        {t.pages.refill.toSettle(formatCount(target.maxQty, lang))}
+      </p>
+      <Field label={t.common.quantity}>
+        <input
+          className={INPUT_CLASS}
+          inputMode="numeric"
+          value={qty}
+          onChange={(event) => setQty(event.target.value)}
+        />
+      </Field>
+      <Field label={t.pages.refill.actionLabel}>
+        <select
+          className={SELECT_CLASS}
+          value={action}
+          onChange={(event) => setAction(event.target.value as RefillIssueAction)}
+        >
+          {(["replace", "return", "hold"] as const).map((a) => (
+            <option key={a} value={a}>
+              {t.pages.refill.actions[a]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {action === "replace" && (
+        <Field label={t.pages.refill.replacementChargeLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={chargeTaka}
+            onChange={(event) => setChargeTaka(event.target.value)}
+          />
+        </Field>
+      )}
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}
+
+function ReplacementForm({
+  resolution,
+  remaining,
+  label,
+  onDone,
+}: {
+  resolution: RefillIssueResolution
+  remaining: number
+  label: string
+  onDone: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [qty, setQty] = React.useState(String(remaining))
+  const [chargeTaka, setChargeTaka] = React.useState("")
+  const [date, setDate] = React.useState(todayInputValue())
+  const [note, setNote] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const keyRef = React.useRef(newIdempotencyKey("replreceipt"))
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const quantity = Number(qty)
+    const chargePoisha = chargeTaka.trim() ? takaToPoisha(chargeTaka) : 0
+    if (
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      quantity > remaining ||
+      chargePoisha === null
+    ) {
+      toast.error(t.common.somethingWrong)
+      return
+    }
+    setBusy(true)
+    try {
+      await recordReplacementReceipt(resolution._id, {
+        idempotencyKey: keyRef.current,
+        quantity,
+        chargePoisha,
+        receivedAt: date || undefined,
+        note: note.trim() || undefined,
+      })
+      toast.success(t.pages.refill.replacementSaved)
+      onDone()
+    } catch {
+      toast.error(t.common.somethingWrong)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {label} · {t.pages.refill.conditions[resolution.condition]} ·{" "}
+        {t.pages.refill.toCome(formatCount(remaining, lang))}
+      </p>
+      <Field label={t.common.quantity}>
+        <input
+          className={INPUT_CLASS}
+          inputMode="numeric"
+          value={qty}
+          onChange={(event) => setQty(event.target.value)}
+        />
+      </Field>
+      <Field label={t.pages.refill.chargeLabel}>
+        <input
+          className={INPUT_CLASS}
+          inputMode="decimal"
+          value={chargeTaka}
+          onChange={(event) => setChargeTaka(event.target.value)}
+        />
+      </Field>
+      <Field label={t.common.date}>
+        <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
+      </Field>
+      <Field label={t.common.note}>
+        <input className={INPUT_CLASS} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}
+
+function ReceiptForm({
+  batch,
+  onDone,
+}: {
+  batch: RefillBatchListItem
+  onDone: () => void
+}) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [rows, setRows] = React.useState(() =>
     batch.items.map((item) => ({
-      batchItemId: item.batchItemId,
+      batchItemId: item._id,
       full: String(item.dispatchedQty - item.receivedQty),
       rejected: "0",
       damaged: "0",
@@ -714,33 +1267,18 @@ function ReceiptForm({ batch, onDone }: { batch: LocalBatch; onDone: (batch: Loc
     }
     setBusy(true)
     try {
-      const receipt = await recordRefillReceipt(batch.id, {
+      const receipt = await recordRefillReceipt(batch._id, {
         idempotencyKey: receiptKeyRef.current,
         items,
         receivedAt: date || undefined,
         note: note.trim() || undefined,
       })
 
-      // Mirror the receipt into the local batch so progress stays true.
-      const byItem = new Map(items.map((item) => [item.batchItemId, item]))
-      const nextItems = batch.items.map((item) => {
-        const got = byItem.get(item.batchItemId)
-        if (!got) return item
-        return { ...item, receivedQty: item.receivedQty + got.fullQty + got.rejectedQty + got.damagedQty }
-      })
-      const allIn = nextItems.every((item) => item.receivedQty >= item.dispatchedQty)
-      const anyIn = nextItems.some((item) => item.receivedQty > 0)
-      const updated: LocalBatch = {
-        ...batch,
-        items: nextItems,
-        status: allIn ? "received" : anyIn ? "partially_received" : "dispatched",
-      }
-
       if (payNow && payPoisha && payPoisha > 0) {
         try {
           await recordRefillPayment({
             supplierId: batch.supplierId,
-            batchId: batch.id,
+            batchId: batch._id,
             receiptId: receipt._id,
             amountPoisha: payPoisha,
             method: payMethod,
@@ -753,7 +1291,7 @@ function ReceiptForm({ batch, onDone }: { batch: LocalBatch; onDone: (batch: Loc
         }
       }
       toast.success(t.pages.refill.receiptSaved)
-      onDone(updated)
+      onDone()
     } catch {
       toast.error(t.common.somethingWrong)
       setBusy(false)
@@ -763,13 +1301,13 @@ function ReceiptForm({ batch, onDone }: { batch: LocalBatch; onDone: (batch: Loc
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        {batch.dispatchNumber} · {batch.supplierName} · {formatDate(batch.dispatchedAt, lang)}
+        {batch.dispatchNumber} · {batch.supplierName ?? "—"} · {formatDate(batch.dispatchedAt, lang)}
       </p>
       <div className="space-y-3">
         {batch.items.map((item, i) => (
-          <div key={item.batchItemId} className="rounded-2xl border border-border/70 p-3.5">
+          <div key={item._id} className="rounded-2xl border border-border/70 p-3.5">
             <p className="text-sm font-bold">
-              {item.label}
+              {snapshotLabel(item.brand, item.cylinderSizeKg)}
               <span className="ml-2 font-medium text-muted-foreground">
                 {t.pages.refill.remaining(formatCount(item.dispatchedQty - item.receivedQty, lang))}
               </span>

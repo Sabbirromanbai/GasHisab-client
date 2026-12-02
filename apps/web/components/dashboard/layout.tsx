@@ -4,6 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
+import { SubscriptionBanner } from "./subscription-banner"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { ToastProvider } from "@/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
@@ -88,6 +89,9 @@ function DashboardShell({ children }: DashboardLayoutProps) {
           tabIndex={-1}
           role="main"
         >
+          {/* Subscription expiry nudge — every dashboard page, above the
+              content; renders nothing outside the warning window. */}
+          <SubscriptionBanner />
           <div key={pathname} className="ghd-page-in">
             {children}
           </div>

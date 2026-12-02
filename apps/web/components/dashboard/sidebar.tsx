@@ -15,6 +15,7 @@ import {
   Truck,
   Repeat,
   ReceiptText,
+  CreditCard,
   Settings,
 } from "lucide-react"
 import { CylinderMark } from "@/components/landing/cylinder-art"
@@ -32,6 +33,7 @@ const navigation = [
   { key: "stock", href: "/dashboard/stock", icon: Package },
   { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
   { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
+  { key: "billing", href: "/dashboard/billing", icon: CreditCard },
   { key: "settings", href: "/dashboard/settings", icon: Settings },
 ] as const
 

@@ -407,6 +407,55 @@
   stroke: #e05a4e;
 }
 
+/* ---------- Billing: subscription ring sweep + badge shine ---------- */
+/* The ring arc sweeps from empty to its value on mount; --ring-circ and
+   --ring-offset are set inline from the subscription's own dates. */
+@keyframes ghd-ring-sweep {
+  from {
+    stroke-dashoffset: var(--ring-circ, 327);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset, 0);
+  }
+}
+
+.ghd-ring-arc {
+  animation: ghd-ring-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+}
+
+/* A light sweep across the trial badge — the landing offer ribbon's
+   shine, sized for a pill. */
+@keyframes ghd-shine-sweep {
+  0%,
+  55% {
+    transform: translateX(-130%) skewX(-12deg);
+  }
+  90%,
+  100% {
+    transform: translateX(130%) skewX(-12deg);
+  }
+}
+
+.ghd-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.ghd-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.5) 50%,
+    transparent 65%
+  );
+  transform: translateX(-130%) skewX(-12deg);
+  animation: ghd-shine-sweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
 /* ---------- Reduced motion: everything settles ---------- */
 @media (prefers-reduced-motion: reduce) {
   .gh-dash *,

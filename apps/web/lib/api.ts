@@ -656,9 +656,12 @@ export interface Purchase {
 export interface SupplierPayment {
   _id: string
   supplierId?: string
+  batchId?: string
+  receiptId?: string
   amountPoisha: number
   method: PaymentMethod
   sourceType?: string
+  timing?: RefillPaymentTiming
   paidAt?: string
   reference?: string
   note?: string
@@ -846,6 +849,133 @@ export interface RefillAccountSummary {
   balancePoisha: number
 }
 
+/** A batch as the list endpoint returns it: snapshots + supplier name + totals. */
+export interface RefillBatchListItem extends RefillBatch {
+  supplierName: string | null
+  totals: { dispatchedQty: number; receivedQty: number; remainingQty: number }
+}
+
+export type RefillIssueCondition = "rejected" | "damaged"
+export type RefillIssueAction = "replace" | "return" | "hold"
+
+export interface RefillIssueResolution {
+  _id: string
+  supplierId: string
+  batchId: string
+  receiptId: string
+  receiptItemId: string
+  supersedesResolutionId?: string
+  productId: string
+  condition: RefillIssueCondition
+  quantity: number
+  action: RefillIssueAction
+  replacementChargePoisha?: number
+  createdAt: string
+}
+
+export interface RefillReplacementReceipt {
+  _id: string
+  supplierId: string
+  batchId: string
+  resolutionId: string
+  productId: string
+  condition: RefillIssueCondition
+  quantity: number
+  chargePoisha: number
+  receivedAt: string
+  note?: string
+  createdAt: string
+}
+
+/** Batch detail: the batch plus its full audit trail. */
+export interface RefillBatchDetail extends RefillBatchListItem {
+  receipts: RefillReceipt[]
+  issues: RefillIssueResolution[]
+  replacementReceipts: RefillReplacementReceipt[]
+  payments: SupplierPayment[]
+}
+
+export async function fetchRefillRates(params?: {
+  supplierId?: string
+  productId?: string
+  page?: number
+  limit?: number
+  signal?: AbortSignal
+}): Promise<Paged<RefillRate> & { rates: RefillRate[] }> {
+  const query = new URLSearchParams()
+  if (params?.supplierId) query.set("supplierId", params.supplierId)
+  if (params?.productId) query.set("productId", params.productId)
+  query.set("page", String(params?.page ?? 1))
+  query.set("limit", String(params?.limit ?? 100))
+  return tenantRequest("GET", `/api/refill-rates?${query}`, undefined, params?.signal)
+}
+
+export async function fetchRefillBatches(params?: {
+  supplierId?: string
+  status?: string
+  page?: number
+  limit?: number
+  signal?: AbortSignal
+}): Promise<Paged<RefillBatchListItem> & { batches: RefillBatchListItem[] }> {
+  const query = new URLSearchParams()
+  if (params?.supplierId) query.set("supplierId", params.supplierId)
+  if (params?.status) query.set("status", params.status)
+  query.set("page", String(params?.page ?? 1))
+  query.set("limit", String(params?.limit ?? 50))
+  return tenantRequest("GET", `/api/refill-batches?${query}`, undefined, params?.signal)
+}
+
+export async function fetchRefillBatch(
+  batchId: string,
+  signal?: AbortSignal
+): Promise<RefillBatchDetail> {
+  const data = await tenantRequest<{ batch: RefillBatchDetail }>(
+    "GET",
+    `/api/refill-batches/${batchId}`,
+    undefined,
+    signal
+  )
+  return data.batch
+}
+
+export async function resolveRefillIssue(
+  receiptId: string,
+  input: {
+    receiptItemId: string
+    condition: RefillIssueCondition
+    quantity: number
+    action: RefillIssueAction
+    supersedesResolutionId?: string
+    replacementChargePoisha?: number
+    idempotencyKey: string
+  }
+): Promise<RefillIssueResolution> {
+  const data = await tenantRequest<{ resolution: RefillIssueResolution }>(
+    "POST",
+    `/api/refills/receipts/${receiptId}/issues`,
+    input
+  )
+  return data.resolution
+}
+
+export async function recordReplacementReceipt(
+  resolutionId: string,
+  input: {
+    idempotencyKey: string
+    quantity: number
+    chargePoisha?: number
+    receivedAt?: string
+    note?: string
+  }
+): Promise<RefillReplacementReceipt> {
+  const data = await tenantRequest<{ replacementReceipt: RefillReplacementReceipt }>(
+    "POST",
+    `/api/refills/issues/${resolutionId}/replacement-receipts`,
+    input
+  )
+  return data.replacementReceipt
+}
+
 export async function createRefillRate(input: {
   supplierId: string
   productId: string
@@ -984,9 +1114,108 @@ export async function createExpenseCategory(name: string): Promise<ExpenseCatego
   return data.category
 }
 
-// ---------- business profile (read-only: the API has no business PATCH) ----------
+// ---------- business profile ----------
 
 /** The caller's first business, full profile fields included. */
 export async function fetchBusinessProfile(signal?: AbortSignal): Promise<BusinessSummary> {
   return tenantBusiness()
+}
+
+export interface BusinessProfileInput {
+  name?: string
+  contact?: { email?: string; phone?: string }
+  address?: {
+    addressLine1?: string
+    addressLine2?: string
+    city?: string
+    region?: string
+    postalCode?: string
+    country?: string
+  }
+}
+
+/**
+ * Owner-only profile update (PATCH /api/businesses/:id). The tenant
+ * header tenantRequest sends is the same business id as the path, as
+ * the backend requires. The slug is never editable. An empty string
+ * for a contact/address field clears it server-side. Non-owners get
+ * the backend's 403 as an ApiError. The per-page-load tenant cache is
+ * updated in place so other components keep showing truthful values.
+ */
+export async function updateBusinessProfile(
+  input: BusinessProfileInput
+): Promise<BusinessSummary> {
+  const business = await tenantBusiness()
+  const data = await tenantRequest<{ business: BusinessSummary }>(
+    "PATCH",
+    `/api/businesses/${business._id}`,
+    input
+  )
+  Object.assign(business, data.business)
+  return data.business
+}
+
+// ---------- subscription & billing ----------
+
+export type SubscriptionStatus = "trial" | "active" | "expired"
+
+/**
+ * The tenant's plan state (GET /api/subscription). New accounts start
+ * on a free first month (status "trial", isTrial true); renewals move
+ * currentPeriodEnd forward. daysLeft is the backend's own count of
+ * whole days remaining in the current period.
+ */
+export interface Subscription {
+  status: SubscriptionStatus
+  isTrial: boolean
+  currentPeriodEnd: string
+  daysLeft: number
+  startedAt: string
+}
+
+export async function fetchSubscription(signal?: AbortSignal): Promise<Subscription> {
+  const data = await tenantRequest<{ subscription: Subscription }>(
+    "GET",
+    "/api/subscription",
+    undefined,
+    signal
+  )
+  return data.subscription
+}
+
+export interface CheckoutSession {
+  paymentUrl: string
+  transactionId: string
+  amountPoisha: number
+}
+
+/**
+ * Start a renewal checkout (POST /api/subscription/checkout). On
+ * success the caller navigates the browser to paymentUrl. When the
+ * server has no payment gateway configured yet, this throws an
+ * ApiError with status 503 and code "PAYMENT_NOT_CONFIGURED" — the
+ * billing page turns that into its manual-payment panel.
+ */
+export async function createCheckout(months: 1 | 6 | 12): Promise<CheckoutSession> {
+  return tenantRequest<CheckoutSession>("POST", "/api/subscription/checkout", { months })
+}
+
+export interface SubscriptionPayment {
+  amountPoisha: number
+  months: number
+  status: string
+  createdAt: string
+  method: string
+}
+
+export async function fetchSubscriptionPayments(
+  signal?: AbortSignal
+): Promise<SubscriptionPayment[]> {
+  const data = await tenantRequest<{ payments: SubscriptionPayment[] }>(
+    "GET",
+    "/api/subscription/payments",
+    undefined,
+    signal
+  )
+  return Array.isArray(data.payments) ? data.payments : []
 }
