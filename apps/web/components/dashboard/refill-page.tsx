@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { AlertTriangle, ChevronDown, ChevronUp, Repeat, Trash2, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, ChevronUp, Plus, Repeat, Trash2, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
   ApiError,
   createRefillRate,
   dispatchRefillBatch,
+  fetchBrands,
   fetchProducts,
   fetchRefillAccount,
   fetchRefillBatch,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { SupplierForm } from "./supplier-form"
 import {
   BTN_PRIMARY,
   CARD_SHADOW,
@@ -158,22 +160,26 @@ export function RefillPage() {
   const [receiptFor, setReceiptFor] = React.useState<RefillBatchListItem | null>(null)
   const [expandedId, setExpandedId] = React.useState<string | null>(null)
   const [version, setVersion] = React.useState(0)
+  const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
       // Suppliers are primary (every section keys off them): their
       // failure is the page error state. Products only feed the rate /
-      // dispatch pickers, so their failure degrades to a partial
-      // notice — one broken fetch must not kill the whole page.
-      const [suppliersResult, productsResult] = await Promise.allSettled([
+      // dispatch pickers, and brands only feed the add-supplier form,
+      // so their failure degrades to a partial notice — one broken
+      // fetch must not kill the whole page.
+      const [suppliersResult, productsResult, brandsResult] = await Promise.allSettled([
         fetchSuppliers({ signal }),
         fetchProducts(signal),
+        fetchBrands(signal),
       ])
       if (suppliersResult.status === "rejected") throw suppliersResult.reason
       return {
         suppliers: suppliersResult.value.suppliers,
         products: productsResult.status === "fulfilled" ? productsResult.value : [],
-        partial: productsResult.status === "rejected",
+        brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
+        partial: productsResult.status === "rejected" || brandsResult.status === "rejected",
       }
     },
     []
@@ -191,7 +197,16 @@ export function RefillPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t.pages.refill.heading} sub={t.pages.refill.sub} />
+      <PageHeader
+        title={t.pages.refill.heading}
+        sub={t.pages.refill.sub}
+        action={
+          <button type="button" onClick={() => setSupplierSheetOpen(true)} className={BTN_PRIMARY}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t.pages.purchases.addSupplier}
+          </button>
+        }
+      />
 
       {loading && <SkeletonRows />}
       {error && <ErrorState onRetry={reload} />}
@@ -231,6 +246,22 @@ export function RefillPage() {
             onDone={() => {
               setReceiptFor(null)
               refreshAll()
+            }}
+          />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={supplierSheetOpen}
+        title={t.pages.purchases.supplierFormTitle}
+        onClose={() => setSupplierSheetOpen(false)}
+      >
+        {data && (
+          <SupplierForm
+            brands={data.brands}
+            onDone={() => {
+              setSupplierSheetOpen(false)
+              reload()
             }}
           />
         )}

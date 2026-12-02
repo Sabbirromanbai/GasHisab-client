@@ -223,33 +223,57 @@ export function EmptyState({
 }
 
 /**
+ * Stack of currently-open sheets, in mount order. Escape closes only
+ * the topmost sheet, so a sheet opened over another form (e.g. adding
+ * a supplier from inside the purchase form) dismisses alone and the
+ * form underneath keeps its half-typed state.
+ */
+const sheetStack: Array<object> = []
+
+/**
  * Slide-over form sheet — right side on desktop, full-width on a phone.
- * One pattern for every create/edit form in the modules.
+ * One pattern for every create/edit form in the modules. `elevated`
+ * lifts the sheet one layer up (z-[100]) so it can open OVER another
+ * sheet without closing it.
  */
 export function Sheet({
   open,
   title,
   onClose,
+  elevated = false,
   children,
 }: {
   open: boolean
   title: string
   onClose: () => void
+  elevated?: boolean
   children: React.ReactNode
 }) {
   const { t } = useDashboardLanguage()
+  const stackTokenRef = React.useRef<object>({})
   React.useEffect(() => {
     if (!open) return
+    const token = stackTokenRef.current
+    sheetStack.push(token)
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
+      if (event.key === "Escape" && sheetStack[sheetStack.length - 1] === token) onClose()
     }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      const index = sheetStack.indexOf(token)
+      if (index >= 0) sheetStack.splice(index, 1)
+    }
   }, [open, onClose])
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className={cn("fixed inset-0", elevated ? "z-[100]" : "z-[90]")}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
       <div className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-background shadow-2xl">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
