@@ -158,7 +158,7 @@ export function Pricing() {
               <article
                 aria-label={`${planCopy.name} plan`}
                 className={cn(
-                  "relative flex h-full flex-col rounded-3xl border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl sm:p-7",
+                  "relative flex h-full flex-col rounded-3xl border bg-card p-6 text-center shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl sm:p-7 lg:text-left",
                   plan.popular
                     ? "border-[#175c3a] shadow-xl shadow-[#175c3a]/10 lg:scale-[1.045] dark:border-green-500 dark:shadow-green-500/10"
                     : "border-border hover:border-[#175c3a]/50 dark:hover:border-green-400/40"
@@ -182,7 +182,7 @@ export function Pricing() {
                 <h3 className="text-lg font-bold text-card-foreground">{planCopy.name}</h3>
                 <p className="mt-1 min-h-10 text-sm text-muted-foreground">{planCopy.tagline}</p>
 
-                <p className="mt-5 flex items-baseline gap-1.5">
+                <p className="mt-5 flex items-baseline justify-center gap-1.5 lg:justify-start">
                   <span key={period.id} className="gh-price-roll items-baseline gap-1.5">
                     <span className="text-lg font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>{" "}
                     <span className="text-5xl font-black tracking-tight text-foreground">
@@ -220,7 +220,7 @@ export function Pricing() {
 
                 <ul className="mt-6 flex-1 space-y-3">
                   {planCopy.features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2.5 text-sm leading-snug text-foreground">
+                    <li key={feature} className="flex items-start justify-center gap-2.5 text-sm leading-snug text-foreground lg:justify-start">
                       <span
                         className={cn(
                           "mt-0.5 inline-flex shrink-0 rounded-full p-0.5",

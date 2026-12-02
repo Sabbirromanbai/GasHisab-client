@@ -84,10 +84,10 @@ export function AuthShell({
         {/* Form side */}
         <main className="flex items-center justify-center px-4 py-10 sm:px-8 lg:py-14">
           <div className="w-full max-w-md">
-            <h1 className="text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display)]">
+            <h1 className="text-center text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display)] lg:text-left">
               {heading}
             </h1>
-            <p className="mt-2 text-[15px] text-muted-foreground">{subheading}</p>
+            <p className="mt-2 text-center text-[15px] text-muted-foreground lg:text-left">{subheading}</p>
             <div className="mt-8">{children}</div>
           </div>
         </main>

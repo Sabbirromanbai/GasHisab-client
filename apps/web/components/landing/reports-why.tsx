@@ -20,7 +20,7 @@ export function Reports() {
       </span>
       <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
-          <div>
+          <div className="text-center lg:text-left">
             <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.reports.label}</p>
             <h2 id="reports-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.reports.heading}
@@ -28,7 +28,7 @@ export function Reports() {
             <p className="mt-4 leading-relaxed text-muted-foreground">{t.reports.body}</p>
             <ul className="mt-6 space-y-2.5 text-sm text-foreground">
               {t.reports.bullets.map((item) => (
-                <li key={item} className="flex items-center gap-2.5">
+                <li key={item} className="flex items-center justify-center gap-2.5 lg:justify-start">
                   <span className="size-1.5 shrink-0 rounded-full bg-[#175c3a] dark:bg-green-400" aria-hidden="true" />
                   {item}
                 </li>
@@ -39,7 +39,7 @@ export function Reports() {
             {t.reports.cards.map((point, index) => {
               const Icon = REPORT_ICONS[index] ?? BarChart3
               return (
-                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40">
+                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40">
                   <div className="flex justify-center sm:justify-start">
                     <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
                   </div>
@@ -72,7 +72,7 @@ export function WhyGasHisab() {
           {t.why.items.map((point, index) => {
             const Icon = WHY_ICONS[index] ?? Coins
             return (
-              <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
+              <article key={point.title} className="rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left">
                 <div className="flex justify-center sm:justify-start">
                   <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
                 </div>

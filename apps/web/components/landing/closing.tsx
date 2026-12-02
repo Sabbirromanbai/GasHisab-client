@@ -49,7 +49,7 @@ export function Faq() {
   return (
     <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div>
+        <div className="text-center sm:text-left">
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.faq.label}</p>
           <h2 id="faq-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.faq.heading}
@@ -58,11 +58,11 @@ export function Faq() {
         <div className="mt-10 space-y-3">
           {t.faq.items.map((faq) => (
             <details key={faq.q} className="group rounded-2xl border border-border bg-card px-5 shadow-sm">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold text-card-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-center gap-4 py-4 text-center font-semibold text-card-foreground sm:justify-between sm:text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 {faq.q}
                 <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <p className="pb-5 text-sm leading-relaxed text-muted-foreground">{faq.a}</p>
+              <p className="pb-5 text-center text-sm leading-relaxed text-muted-foreground sm:text-left">{faq.a}</p>
             </details>
           ))}
         </div>

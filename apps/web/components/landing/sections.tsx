@@ -29,7 +29,7 @@ export function PainSolution() {
   return (
     <section aria-labelledby="pain-heading" className="gh-paper border-b border-border">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:text-left">
           <div className="max-w-2xl">
             <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.pain.label}</p>
             <h2 id="pain-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
@@ -44,7 +44,7 @@ export function PainSolution() {
             return (
               <article
                 key={item.pain}
-                className={`rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
+                className={`rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
               >
                 <div className="flex items-start justify-center sm:justify-between">
                   <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
@@ -69,7 +69,7 @@ export function Features() {
   return (
     <section id="features" aria-labelledby="features-heading" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div className="max-w-2xl">
+        <div className="mx-auto max-w-2xl text-center sm:mx-0 sm:text-left">
           <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.features.label}</p>
           <h2 id="features-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.features.heading}
@@ -82,7 +82,7 @@ export function Features() {
             return (
               <article
                 key={feature.title}
-                className={`group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5 ${index === 0 ? "sm:col-span-2" : ""}`}
+                className={`group rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#175c3a]/60 sm:text-left hover:shadow-xl hover:shadow-[#0c3527]/10 dark:hover:border-green-400/50 dark:hover:shadow-green-500/5 ${index === 0 ? "sm:col-span-2" : ""}`}
               >
                 <div className="flex items-start justify-center sm:justify-between">
                   <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 dark:bg-green-400/10">
