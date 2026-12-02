@@ -1,0 +1,78 @@
+"use client"
+
+import { BarChart3, Coins, FileText, Languages, Scale, ShieldCheck, Smartphone } from "lucide-react"
+
+import { useLanguage } from "@/components/landing/language"
+
+const REPORT_ICONS = [BarChart3, Scale, FileText] as const
+const WHY_ICONS = [Coins, Languages, Smartphone, ShieldCheck] as const
+
+export function Reports() {
+  const { t } = useLanguage()
+
+  return (
+    <section id="reports" aria-labelledby="reports-heading" className="scroll-mt-20 border-b border-border bg-muted/40">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
+          <div>
+            <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.reports.label}</p>
+            <h2 id="reports-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+              {t.reports.heading}
+            </h2>
+            <p className="mt-4 leading-relaxed text-muted-foreground">{t.reports.body}</p>
+            <ul className="mt-6 space-y-2.5 text-sm text-foreground">
+              {t.reports.bullets.map((item) => (
+                <li key={item} className="flex items-center gap-2.5">
+                  <span className="size-1.5 shrink-0 rounded-full bg-[#175c3a] dark:bg-green-400" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            {t.reports.cards.map((point, index) => {
+              const Icon = REPORT_ICONS[index] ?? BarChart3
+              return (
+                <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+                  <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function WhyGasHisab() {
+  const { t } = useLanguage()
+
+  return (
+    <section aria-labelledby="why-heading" className="gh-paper border-b border-border">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.why.label}</p>
+          <h2 id="why-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            {t.why.heading}
+          </h2>
+          <p className="mt-3 text-muted-foreground">{t.why.sub}</p>
+        </div>
+        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {t.why.items.map((point, index) => {
+            const Icon = WHY_ICONS[index] ?? Coins
+            return (
+              <article key={point.title} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
+                <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+              </article>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}

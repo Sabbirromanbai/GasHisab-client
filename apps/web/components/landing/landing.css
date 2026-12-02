@@ -1,0 +1,190 @@
+/* GasHisab landing — CSS-only motion. No JS animation libraries. */
+
+/* ---- Typography: Fraunces/Archivo (EN) · Noto Serif Bengali/Hind Siliguri (BN) ---- */
+.gh-landing {
+  font-family: var(--font-body), var(--font-sans), system-ui, sans-serif;
+}
+
+.gh-landing h1,
+.gh-landing h2 {
+  font-family: var(--font-display), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+.gh-landing[data-lang="bn"] {
+  font-family: var(--font-bn-body), var(--font-body), system-ui, sans-serif;
+}
+
+.gh-landing[data-lang="bn"] h1,
+.gh-landing[data-lang="bn"] h2 {
+  font-family: var(--font-bn-display), serif;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+/* Bangla script needs more vertical room. */
+.gh-landing[data-lang="bn"] :where(p, li, summary) {
+  line-height: 1.9;
+}
+
+/* ---- Art-directed brand surfaces (not default Tailwind emerald/red) ---- */
+/* Warm paper band for light sections; deepens to a warm card tone in dark. */
+.gh-paper {
+  background-color: #faf6ee;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%230e3b2e' stroke-opacity='0.055'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
+}
+.dark .gh-paper {
+  background-color: oklch(0.185 0.008 60);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23f3efe6' stroke-opacity='0.05'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Full-bleed deep bottle-green band. */
+.gh-deepband {
+  background-color: #0c3527;
+  color: #f3efe6;
+}
+.gh-deepband .gh-deepband-muted {
+  color: #b9cdc2;
+}
+
+/* Stamp-like badge, slightly rotated — a hand-placed detail. */
+.gh-stamp {
+  transform: rotate(-4deg);
+  border: 1.5px dashed currentColor;
+}
+
+@keyframes gh-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes gh-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes gh-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes gh-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-animate-float {
+  animation: gh-float 7s ease-in-out infinite alternate;
+}
+
+.gh-animate-pulse-soft {
+  animation: gh-pulse-soft 2.4s ease-in-out infinite;
+}
+
+.gh-animate-chip {
+  animation: gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-marquee-track {
+  animation: gh-marquee 32s linear infinite;
+}
+
+.gh-hero-grid {
+  background-image:
+    linear-gradient(to right, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.5 0 0 / 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 90% 62% at 50% 0%, black 35%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 62% at 50% 0%, black 35%, transparent 78%);
+}
+
+@keyframes gh-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.gh-bar {
+  transform-origin: left;
+  animation: gh-bar-grow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+/* Scroll reveal — transform + opacity only, GPU-friendly. */
+.gh-reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.gh-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Hero entrance */
+@keyframes gh-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-hero-in {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-hero-in-delay {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.gh-hero-in-delay-2 {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-animate-float,
+  .gh-animate-pulse-soft,
+  .gh-animate-chip,
+  .gh-marquee-track,
+  .gh-bar,
+  .gh-hero-in,
+  .gh-hero-in-delay,
+  .gh-hero-in-delay-2 {
+    animation: none;
+  }
+
+  .gh-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

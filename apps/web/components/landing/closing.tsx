@@ -1,0 +1,126 @@
+"use client"
+
+import Image from "next/image"
+import Link from "next/link"
+import { ArrowRight, ChevronDown } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/button"
+import { CylinderMark } from "@/components/landing/cylinder-art"
+import { useLanguage } from "@/components/landing/language"
+
+export function EarlyAccessCta() {
+  const { t } = useLanguage()
+  const c = t.cta
+
+  return (
+    <section aria-labelledby="cta-heading" className="border-b border-border bg-muted/40">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm sm:px-12">
+          <CylinderMark className="pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.07]" />
+          <CylinderMark className="pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.07]" />
+          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{c.label}</p>
+          <h2 id="cta-heading" className="mt-3 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            {c.heading}
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl leading-relaxed text-muted-foreground">{c.body}</p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Button
+              size="lg"
+              className="h-11 bg-[#175c3a] px-6 text-base text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
+              render={<Link href="/login" />}
+            >
+              {c.primary}
+              <ArrowRight aria-hidden="true" />
+            </Button>
+            <Button size="lg" variant="outline" className="h-11 px-6 text-base" render={<a href="#faq" />}>
+              {c.secondary}
+            </Button>
+          </div>
+          <p className="mt-4 text-xs text-muted-foreground">{c.note}</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function Faq() {
+  const { t } = useLanguage()
+
+  return (
+    <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-b border-border">
+      <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div>
+          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.faq.label}</p>
+          <h2 id="faq-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            {t.faq.heading}
+          </h2>
+        </div>
+        <div className="mt-10 space-y-3">
+          {t.faq.items.map((faq) => (
+            <details key={faq.q} className="group rounded-2xl border border-border bg-card px-5 shadow-sm">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold text-card-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                {faq.q}
+                <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <p className="pb-5 text-sm leading-relaxed text-muted-foreground">{faq.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function SiteFooter() {
+  const { t, lang } = useLanguage()
+  const year = new Date().getFullYear()
+  const yearText = lang === "bn" ? year.toLocaleString("bn-BD").replace(/,/g, "") : String(year)
+
+  const productHrefs = ["#features", "#how-it-works", "#refill-workflow", "#reports"]
+
+  return (
+    <footer className="bg-background">
+      <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
+          <div className="max-w-sm">
+            <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
+              <Image src="/gashisab-logo.jpg" alt="GasHisab logo" width={36} height={36} sizes="36px" className="size-9 rounded-lg object-cover" />
+              <span className="text-lg font-bold tracking-tight">
+                <span className="text-[#175c3a] dark:text-green-400">Gas</span>
+                <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
+              </span>
+            </Link>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.footer.tagline}</p>
+          </div>
+
+          <nav aria-label={t.footer.productTitle} className="text-sm">
+            <p className="font-semibold text-foreground">{t.footer.productTitle}</p>
+            <ul className="mt-3 space-y-2 text-muted-foreground">
+              {t.footer.productLinks.map((label, index) => (
+                <li key={label}>
+                  <a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href={productHrefs[index]}>
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <nav aria-label={t.footer.startTitle} className="text-sm">
+            <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
+            <ul className="mt-3 space-y-2 text-muted-foreground">
+              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
+              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[1]}</Link></li>
+              <li><a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="#faq">{t.footer.startLinks[2]}</a></li>
+            </ul>
+          </nav>
+        </div>
+
+        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>© {yearText} GasHisab. {t.footer.rights}</p>
+          <p>{t.footer.madeFor}</p>
+        </div>
+      </div>
+    </footer>
+  )
+}

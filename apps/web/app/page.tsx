@@ -1,19 +1,51 @@
-import { Button } from "@workspace/ui/components/button"
+import "@/components/landing/landing.css"
+import { SiteHeader } from "@/components/landing/site-header"
+import { Hero } from "@/components/landing/hero"
+import { Features, PainSolution } from "@/components/landing/sections"
+import { HowItWorks, RefillWorkflow } from "@/components/landing/workflow"
+import { Reports, WhyGasHisab } from "@/components/landing/reports-why"
+import { Pricing } from "@/components/landing/pricing"
+import { EarlyAccessCta, Faq, SiteFooter } from "@/components/landing/closing"
+import { LanguageProvider } from "@/components/landing/language"
+import { Reveal } from "@/components/landing/reveal"
 
 export default function Page() {
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="text-muted-foreground font-mono text-xs">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
+    <LanguageProvider>
+      <div className="min-h-svh bg-background text-foreground">
+        <SiteHeader />
+        <main>
+          <Hero />
+          <Reveal>
+            <PainSolution />
+          </Reveal>
+          <Reveal>
+            <Features />
+          </Reveal>
+          <Reveal>
+            <HowItWorks />
+          </Reveal>
+          <Reveal>
+            <RefillWorkflow />
+          </Reveal>
+          <Reveal>
+            <Reports />
+          </Reveal>
+          <Reveal>
+            <Pricing />
+          </Reveal>
+          <Reveal>
+            <WhyGasHisab />
+          </Reveal>
+          <Reveal>
+            <EarlyAccessCta />
+          </Reveal>
+          <Reveal>
+            <Faq />
+          </Reveal>
+        </main>
+        <SiteFooter />
       </div>
-    </div>
+    </LanguageProvider>
   )
 }

@@ -1,0 +1,104 @@
+"use client"
+
+import {
+  AlertTriangle,
+  Banknote,
+  BarChart3,
+  BookOpen,
+  Boxes,
+  ClipboardList,
+  Receipt,
+  RefreshCw,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react"
+
+import { useLanguage } from "@/components/landing/language"
+
+const PAIN_ICONS = [BookOpen, AlertTriangle, RefreshCw, Wallet] as const
+const FEATURE_ICONS = [Users, RefreshCw, Banknote, ClipboardList, Boxes, Receipt, BarChart3, TrendingUp] as const
+const NUMERALS = {
+  en: ["01", "02", "03", "04", "05", "06", "07", "08"],
+  bn: ["০১", "০২", "০৩", "০৪", "০৫", "০৬", "০৭", "০৮"],
+} as const
+
+export function PainSolution() {
+  const { t, lang } = useLanguage()
+
+  return (
+    <section aria-labelledby="pain-heading" className="gh-paper border-b border-border">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.pain.label}</p>
+            <h2 id="pain-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+              {t.pain.heading}
+            </h2>
+          </div>
+          <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{t.pain.side}</p>
+        </div>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {t.pain.items.map((item, index) => {
+            const Icon = PAIN_ICONS[index] ?? BookOpen
+            return (
+              <article
+                key={item.pain}
+                className={`rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
+              >
+                <div className="flex items-start justify-between">
+                  <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                  <span className="font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+                    {NUMERALS[lang][index]}
+                  </span>
+                </div>
+                <h3 className="mt-3 font-semibold text-card-foreground">{item.pain}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.solution}</p>
+              </article>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function Features() {
+  const { t, lang } = useLanguage()
+
+  return (
+    <section id="features" aria-labelledby="features-heading" className="scroll-mt-20 border-b border-border">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="max-w-2xl">
+          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.features.label}</p>
+          <h2 id="features-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            {t.features.heading}
+          </h2>
+          <p className="mt-3 text-muted-foreground">{t.features.sub}</p>
+        </div>
+        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {t.features.items.map((feature, index) => {
+            const Icon = FEATURE_ICONS[index] ?? Boxes
+            return (
+              <article
+                key={feature.title}
+                className={`group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${index === 0 ? "sm:col-span-2" : ""}`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="inline-flex rounded-xl bg-[#175c3a]/10 p-2.5 dark:bg-green-400/10">
+                    <Icon className="size-5.5 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  </div>
+                  <span className="font-mono text-xs font-bold text-muted-foreground" aria-hidden="true">
+                    {NUMERALS[lang][index]}
+                  </span>
+                </div>
+                <h3 className="mt-4 font-semibold text-card-foreground">{feature.title}</h3>
+                <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
+              </article>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}

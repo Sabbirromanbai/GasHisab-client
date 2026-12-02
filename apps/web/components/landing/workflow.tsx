@@ -1,0 +1,93 @@
+"use client"
+
+import { ArrowRight, ClipboardList, Factory, PackageCheck, Repeat, UserRound } from "lucide-react"
+
+import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
+import { formatNumber } from "@/components/landing/i18n"
+import { useLanguage } from "@/components/landing/language"
+
+const REFILL_ICONS = [UserRound, Repeat, Factory, PackageCheck] as const
+
+export function HowItWorks() {
+  const { t, lang } = useLanguage()
+
+  return (
+    <section id="how-it-works" aria-labelledby="how-heading" className="gh-deepband scroll-mt-20">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-sm font-bold tracking-wide text-[#e9a13b]">{t.how.label}</p>
+            <h2 id="how-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+              {t.how.heading}
+            </h2>
+          </div>
+          <CylinderMark className="hidden h-20 w-14 opacity-90 md:block" />
+        </div>
+        <ol className="mt-12 grid gap-5 md:grid-cols-3">
+          {t.how.steps.map((step, index) => (
+            <li key={step.title} className="rounded-2xl border border-white/15 bg-white/[0.06] p-6">
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#b3271e] text-sm font-bold text-white" aria-hidden="true">
+                {formatNumber(index + 1, lang)}
+              </span>
+              <h3 className="mt-4 font-semibold">{step.title}</h3>
+              <p className="gh-deepband-muted mt-2 text-sm leading-relaxed">{step.description}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+export function RefillWorkflow() {
+  const { t } = useLanguage()
+
+  return (
+    <section id="refill-workflow" aria-labelledby="refill-heading" className="scroll-mt-20 border-b border-border">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="flex items-center justify-center gap-2 text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">
+            <CylinderMark className="h-7 w-5" />
+            {t.refill.label}
+          </p>
+          <h2 id="refill-heading" className="mt-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+            {t.refill.heading}
+          </h2>
+          <p className="mt-3 text-muted-foreground">{t.refill.sub}</p>
+        </div>
+
+        <RefillRouteLine className="mx-auto mt-10 hidden h-6 w-full max-w-5xl text-[#b3271e] dark:text-red-400 sm:block" />
+
+        <ol className="mt-10 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] lg:gap-3">
+          {t.refill.steps.map((step, index) => {
+            const Icon = REFILL_ICONS[index] ?? Repeat
+            return (
+              <li key={step.title} className="contents">
+                <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+                  <div className="inline-flex rounded-xl bg-[#b3271e]/10 p-2.5 dark:bg-red-400/10">
+                    <Icon className="size-5.5 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                  </div>
+                  <p className="mt-3 text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                    {t.refill.stepWord} {index + 1}
+                  </p>
+                  <h3 className="mt-1 font-semibold text-card-foreground">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
+                </article>
+                {index < t.refill.steps.length - 1 ? (
+                  <span className="hidden items-center justify-center lg:flex" aria-hidden="true">
+                    <ArrowRight className="size-5 text-muted-foreground" />
+                  </span>
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+
+        <p className="mx-auto mt-10 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground">
+          <ClipboardList className="mt-0.5 size-5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+          {t.refill.note}
+        </p>
+      </div>
+    </section>
+  )
+}

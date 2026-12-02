@@ -1,0 +1,94 @@
+"use client"
+
+import Image from "next/image"
+import Link from "next/link"
+import { ArrowRight, Menu } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/button"
+import { ThemeToggle } from "@/components/landing/theme-toggle"
+import { LanguageToggle, useLanguage } from "@/components/landing/language"
+
+export function SiteHeader() {
+  const { t } = useLanguage()
+
+  const navLinks = [
+    { href: "#features", label: t.nav.features },
+    { href: "#how-it-works", label: t.nav.how },
+    { href: "#refill-workflow", label: t.nav.refill },
+    { href: "#reports", label: t.nav.reports },
+    { href: "#pricing", label: t.nav.pricing },
+    { href: "#faq", label: t.nav.faq },
+  ]
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-border/70 bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 sm:gap-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={t.nav.home}>
+          <Image
+            src="/gashisab-logo.jpg"
+            alt="GasHisab logo"
+            width={36}
+            height={36}
+            sizes="36px"
+            className="size-9 rounded-lg object-cover"
+            priority
+          />
+          <span className="text-lg font-bold tracking-tight">
+            <span className="text-[#175c3a] dark:text-green-400">Gas</span>
+            <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
+          </span>
+        </Link>
+
+        <nav aria-label={t.nav.primary} className="ml-6 hidden items-center gap-1 lg:flex">
+          {navLinks.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageToggle />
+          <ThemeToggle />
+          <Button variant="ghost" size="lg" className="hidden sm:inline-flex" render={<Link href="/login" />}>
+            {t.nav.login}
+          </Button>
+          <Button size="lg" className="hidden bg-[#175c3a] text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600 xl:inline-flex" render={<Link href="/login" />}>
+            {t.nav.cta}
+            <ArrowRight aria-hidden="true" />
+          </Button>
+
+          <details className="relative lg:hidden">
+            <summary
+              aria-label={t.nav.menu}
+              className="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+            >
+              <Menu className="size-4.5" aria-hidden="true" />
+            </summary>
+            <nav aria-label={t.nav.mobile} className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-popover p-2 shadow-lg">
+              {navLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-popover-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {link.label}
+                </a>
+              ))}
+              <a
+                href="/login"
+                className="mt-1 block rounded-lg bg-[#175c3a] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#12492e] focus-visible:outline-2 focus-visible:outline-ring dark:bg-green-700 dark:hover:bg-green-600"
+              >
+                {t.nav.cta}
+              </a>
+            </nav>
+          </details>
+        </div>
+      </div>
+    </header>
+  )
+}
