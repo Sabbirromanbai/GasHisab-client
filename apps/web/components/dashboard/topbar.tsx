@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "@/lib/auth-client"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useTheme } from "@/components/theme-provider"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@workspace/ui/components/button"
@@ -35,6 +35,20 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
   const pageTitle = getPageTitle(pathname)
+
+  // Sign out through the same-origin auth proxy, then hard-navigate to
+  // /login (mirrors the login form's explicit redirect). Better Auth's
+  // client signOut has no callbackURL option — navigation is our job.
+  // Navigate even if the request fails: the protected layout re-checks the
+  // session server-side and bounces back here if it somehow survived.
+  const handleSignOut = async () => {
+    try {
+      await signOut()
+    } catch {
+      // Fall through to navigation regardless.
+    }
+    window.location.assign("/login")
+  }
 
   return (
     <header
@@ -97,12 +111,17 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
-            <DropdownMenuLabel className="font-normal">
-              <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium truncate">{userName || "User"}</p>
-                <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
-              </div>
-            </DropdownMenuLabel>
+            {/* Base UI's Menu.GroupLabel throws outside a Menu.Group — the
+                label must live inside DropdownMenuGroup or opening this menu
+                crashes the page. */}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="font-normal">
+                <div className="flex flex-col space-y-1">
+                  <p className="text-sm font-medium truncate">{userName || "User"}</p>
+                  <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem>
               <Link href="/" className="flex w-full items-center gap-2">
@@ -112,7 +131,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => signOut({ callbackURL: "/login" })}
+              onClick={handleSignOut}
               className="text-destructive focus:text-destructive"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />

@@ -8,17 +8,27 @@
  * active one, then request its dashboard with that header. No business id is
  * ever invented client-side.
  *
- * Base URL: NEXT_PUBLIC_API_URL, falling back to the auth backend variable
- * the rest of this codebase already uses (NEXT_PUBLIC_AUTH_URL), then the
- * local default http://localhost:3001 (the port both lib/auth-client.ts and
+ * Base URL: in the BROWSER this is "" — calls go to this origin's /api/*
+ * and the server proxies them to the backend (app/api/[...path]/route.ts),
+ * the same pattern auth uses. That is required, not cosmetic: the Better
+ * Auth session cookie lives on this origin, and a browser will not send it
+ * on a cross-site request to the backend origin (which is why direct calls
+ * to NEXT_PUBLIC_API_URL used to fail with 401 "Authentication required").
+ * On the server (SSR) there is no origin to be relative to, so fall back to
+ * the absolute backend URL: NEXT_PUBLIC_API_URL, then NEXT_PUBLIC_AUTH_URL
+ * (the variable the rest of this codebase already uses), then the local
+ * default http://localhost:3001 (the port both lib/auth-client.ts and
  * lib/server-auth.ts default to; the backend itself takes PORT from env).
  */
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL ||
-  process.env.NEXT_PUBLIC_AUTH_URL ||
-  "http://localhost:3001"
-).replace(/\/+$/, "")
+const API_BASE =
+  typeof window !== "undefined"
+    ? ""
+    : (
+        process.env.NEXT_PUBLIC_API_URL ||
+        process.env.NEXT_PUBLIC_AUTH_URL ||
+        "http://localhost:3001"
+      ).replace(/\/+$/, "")
 
 export interface BusinessSummary {
   _id: string
