@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
+import { ToastProvider } from "@/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import "./dashboard.css"
@@ -16,7 +17,9 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <DashboardLanguageProvider>
-      <DashboardShell>{children}</DashboardShell>
+      <ToastProvider>
+        <DashboardShell>{children}</DashboardShell>
+      </ToastProvider>
     </DashboardLanguageProvider>
   )
 }

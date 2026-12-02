@@ -11,6 +11,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
 import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
+import { setPendingToast } from "@/components/toast"
 import type { DashboardDictionary } from "./i18n"
 
 interface TopbarProps {
@@ -50,6 +51,9 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
     } catch {
       // Fall through to navigation regardless.
     }
+    // The hard navigation unmounts this page's toasts, so the confirmation
+    // is queued for the login page's ToastProvider to show on arrival.
+    setPendingToast("success", t.toast.signedOut)
     window.location.assign("/login")
   }
 

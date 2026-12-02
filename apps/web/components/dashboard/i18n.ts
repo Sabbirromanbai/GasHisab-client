@@ -90,6 +90,27 @@ export const en = {
       retry: "Try connecting again",
     },
   },
+  charts: {
+    trendTitle: "Sales trend",
+    trendSub: "New-cylinder sales per day — last 14 days",
+    today: "Today",
+    noSalesYet:
+      "No sales recorded in the last 14 days yet — when you sell, each day's total will draw itself here.",
+    trendAria: (total: string) => `Bar chart of daily sales for the last 14 days. Total ${total}.`,
+    barAria: (date: string, amount: string, count: string) =>
+      `${date}: ${amount} from ${count} sales`,
+    splitTitle: "Collected vs due",
+    splitSub: "Money in this month, against what customers still owe",
+    collected: "Collected this month",
+    due: "Customer due outstanding",
+    collectedWord: "collected",
+    splitEmpty: "No money movement recorded yet — collections and dues will appear here.",
+  },
+  toast: {
+    refreshed: "Dashboard refreshed — figures are up to date.",
+    refreshFailed: "Couldn't refresh the dashboard. Check your connection and try again.",
+    signedOut: "Signed out. See you soon.",
+  },
   moduleShell: {
     heading: "This module is being built",
     body: (title: string) =>
@@ -205,6 +226,27 @@ export const bn: DashboardDictionary = {
       chips: ["আজকের বিক্রি", "গোডাউনের স্টক", "কাস্টমার ও সাপ্লায়ারের বাকি"],
       retry: "আবার সংযোগ চেষ্টা করুন",
     },
+  },
+  charts: {
+    trendTitle: "বিক্রির ধারা",
+    trendSub: "প্রতিদিনের নতুন সিলিন্ডার বিক্রি — গত ১৪ দিন",
+    today: "আজ",
+    noSalesYet:
+      "গত ১৪ দিনে এখনো কোনো বিক্রি লেখা হয়নি — বিক্রি হলেই প্রতিদিনের মোট এখানে নিজে নিজে আঁকা হবে।",
+    trendAria: (total: string) => `গত ১৪ দিনের প্রতিদিনের বিক্রির বার চার্ট। মোট ${total}।`,
+    barAria: (date: string, amount: string, count: string) =>
+      `${date}: ${count}টি বিক্রিতে ${amount}`,
+    splitTitle: "আদায় বনাম বাকি",
+    splitSub: "এই মাসে আসা টাকা, বনাম কাস্টমারদের এখনো বাকি",
+    collected: "এই মাসে আদায়",
+    due: "কাস্টমারের বাকি পাওনা",
+    collectedWord: "আদায়",
+    splitEmpty: "এখনো কোনো টাকার লেনদেন লেখা হয়নি — আদায় আর বাকি এখানে দেখা যাবে।",
+  },
+  toast: {
+    refreshed: "ড্যাশবোর্ড রিফ্রেশ হয়েছে — হিসাব হালনাগাদ।",
+    refreshFailed: "ড্যাশবোর্ড রিফ্রেশ করা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    signedOut: "সাইন আউট হয়েছে। আবার দেখা হবে।",
   },
   moduleShell: {
     heading: "এই মডিউলটি তৈরি হচ্ছে",

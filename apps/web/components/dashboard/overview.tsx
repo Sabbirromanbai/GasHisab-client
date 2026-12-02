@@ -17,8 +17,18 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@workspace/ui/lib/utils"
-import { fetchDashboard, formatCount, formatTaka, type DashboardData } from "@/lib/api"
+import {
+  emptySalesTrend,
+  fetchDashboard,
+  fetchSalesTrend,
+  formatCount,
+  formatTaka,
+  type DashboardData,
+  type SalesTrendPoint,
+} from "@/lib/api"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
+import { useToast } from "@/components/toast"
+import { MoneySplitCard, SalesTrendCard } from "./charts"
 import { useDashboardLanguage, type Lang } from "./language"
 
 /**
@@ -37,9 +47,8 @@ type LoadState =
   | { status: "ready"; data: DashboardData }
   | { status: "unavailable" }
 
-function useDashboard() {
+function useDashboard(reloadTick: number) {
   const [state, setState] = React.useState<LoadState>({ status: "loading" })
-  const [reloadTick, setReloadTick] = React.useState(0)
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -54,7 +63,32 @@ function useDashboard() {
     return () => controller.abort()
   }, [reloadTick])
 
-  return { state, reload: () => setReloadTick((n) => n + 1) }
+  return state
+}
+
+/**
+ * Sales trend for the chart. Kept independent of the dashboard load: while
+ * pending the chart shows its own shimmer, and on ANY failure it degrades
+ * silently to the honest zero series (flat baseline + note) instead of
+ * taking the whole page down. Previous points stay on screen during a
+ * refresh so the chart never flashes empty.
+ */
+function useSalesTrend(reloadTick: number) {
+  const [points, setPoints] = React.useState<SalesTrendPoint[] | null>(null)
+
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchSalesTrend(14, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setPoints(data)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPoints(emptySalesTrend(14))
+      })
+    return () => controller.abort()
+  }, [reloadTick])
+
+  return points
 }
 
 function todayLabel(lang: Lang) {
@@ -450,8 +484,31 @@ function MoneyPanel({ data }: { data: DashboardData }) {
 }
 
 export function DashboardOverview() {
-  const { state, reload } = useDashboard()
+  const [reloadTick, setReloadTick] = React.useState(0)
+  const state = useDashboard(reloadTick)
+  const trendPoints = useSalesTrend(reloadTick)
   const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+
+  // Refresh feedback: only a USER-triggered reload earns a toast — the
+  // initial page load stays quiet. The flag is consumed when the load
+  // settles, whichever way it lands.
+  const manualRefreshRef = React.useRef(false)
+  const reload = React.useCallback(() => {
+    manualRefreshRef.current = true
+    setReloadTick((n) => n + 1)
+  }, [])
+
+  React.useEffect(() => {
+    if (!manualRefreshRef.current) return
+    if (state.status === "ready") {
+      manualRefreshRef.current = false
+      toast.success(t.toast.refreshed)
+    } else if (state.status === "unavailable") {
+      manualRefreshRef.current = false
+      toast.error(t.toast.refreshFailed)
+    }
+  }, [state.status, toast, t])
 
   return (
     <div className="space-y-6">
@@ -539,6 +596,18 @@ export function DashboardOverview() {
               barClass="bg-[#175c3a] dark:bg-green-500"
               delay={270}
             />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-7">
+            <div className="ghd-rise lg:col-span-4" style={{ animationDelay: "150ms" }}>
+              <SalesTrendCard points={trendPoints} />
+            </div>
+            <div className="ghd-rise lg:col-span-3" style={{ animationDelay: "250ms" }}>
+              <MoneySplitCard
+                collectedPoisha={state.data.month.incomePoisha}
+                duePoisha={state.data.customerDue.outstandingDuePoisha}
+              />
+            </div>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-7">

@@ -1,0 +1,40 @@
+/* GasHisab toasts — motion only. Colours and layout live in toast.tsx
+   (Tailwind classes); these keyframes are shared by the dashboard and the
+   auth screens, neither of which loads the other's stylesheet. */
+
+@keyframes gh-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gh-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+.gh-toast {
+  animation: gh-toast-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-toast-out {
+  animation: gh-toast-out 0.26s ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-toast,
+  .gh-toast-out {
+    animation: none;
+  }
+}

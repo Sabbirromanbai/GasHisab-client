@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { signIn } from "@/lib/auth-client"
+import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -32,6 +33,7 @@ export function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [touched, setTouched] = useState({ email: false, password: false })
+  const toast = useToast()
 
   // Ref guard blocks rapid double submissions even before React re-renders.
   const submittingRef = useRef(false)
@@ -47,6 +49,13 @@ export function LoginForm() {
   const allowRetry = () => {
     submittingRef.current = false
     setIsSubmitting(false)
+  }
+
+  /** Fail the attempt: persistent inline error + a transient error toast. */
+  const fail = (message: string) => {
+    setError(message)
+    toast.error(message)
+    allowRetry()
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -74,28 +83,28 @@ export function LoginForm() {
       })
 
       if (result.error) {
-        setError(result.error.message || "Invalid email or password. Please try again.")
-        allowRetry()
+        fail(result.error.message || "Invalid email or password. Please try again.")
         return
       }
 
       // A successful response must contain data. Treat an empty success as a
       // failure instead of silently leaving the user on the login page.
       if (!result.data) {
-        setError("Sign in did not complete. Please try again.")
-        allowRetry()
+        fail("Sign in did not complete. Please try again.")
         return
       }
 
       // Hard navigation forces a fresh server round-trip so the protected
-      // dashboard layout reads the session cookie we just received.
+      // dashboard layout reads the session cookie we just received. The
+      // welcome toast is queued for the dashboard to show on arrival —
+      // a toast fired here would be unmounted by the navigation.
+      setPendingToast("success", "Welcome back — you're signed in.")
       window.location.assign("/dashboard")
 
       // Safety net: if navigation is blocked, don't leave the spinner stuck.
       window.setTimeout(allowRetry, 10000)
     } catch {
-      setError("Unable to sign in right now. Please check your connection and try again.")
-      allowRetry()
+      fail("Unable to sign in right now. Please check your connection and try again.")
     }
   }
 

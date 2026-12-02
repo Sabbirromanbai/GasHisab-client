@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import { authClient } from "@/lib/auth-client"
 import { createBusiness } from "@/lib/api"
+import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -57,6 +58,7 @@ export function SignupForm() {
   const [error, setError] = useState<string | null>(null)
   const [touched, setTouched] = useState(EMPTY_TOUCHED)
   const submittingRef = useRef(false)
+  const toast = useToast()
 
   const errors: Partial<Record<FieldKey, string>> = {}
   if (touched.businessName && values.businessName.trim().length < 2)
@@ -82,6 +84,13 @@ export function SignupForm() {
   const allowRetry = () => {
     submittingRef.current = false
     setIsSubmitting(false)
+  }
+
+  /** Fail the attempt: persistent inline error + a transient error toast. */
+  const fail = (message: string) => {
+    setError(message)
+    toast.error(message)
+    allowRetry()
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -120,13 +129,11 @@ export function SignupForm() {
       })
 
       if (result.error) {
-        setError(result.error.message || "Sign up did not complete. Please try again.")
-        allowRetry()
+        fail(result.error.message || "Sign up did not complete. Please try again.")
         return
       }
       if (!result.data) {
-        setError("Sign up did not complete. Please try again.")
-        allowRetry()
+        fail("Sign up did not complete. Please try again.")
         return
       }
 
@@ -144,11 +151,13 @@ export function SignupForm() {
 
       // Hard navigation: the protected dashboard layout re-checks the session
       // server-side and bounces to /login if sign-up did not start a session.
+      // The welcome toast is queued for the dashboard to show on arrival —
+      // a toast fired here would be unmounted by the navigation.
+      setPendingToast("success", "Account created — welcome to GasHisab!")
       window.location.assign("/dashboard")
       window.setTimeout(allowRetry, 10000)
     } catch {
-      setError("Unable to sign up right now. Please check your connection and try again.")
-      allowRetry()
+      fail("Unable to sign up right now. Please check your connection and try again.")
     }
   }
 

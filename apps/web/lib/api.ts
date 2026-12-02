@@ -128,22 +128,122 @@ export async function createBusiness(input: {
   }
 }
 
+/** The caller's first active business — the tenant every report reads. */
+async function firstBusiness(signal?: AbortSignal): Promise<BusinessSummary> {
+  const businesses = await fetchBusinesses(signal)
+  const business = businesses[0]
+  if (!business?._id) {
+    throw new Error("No active business for this account yet.")
+  }
+  return business
+}
+
 /**
  * Dashboard for the caller's first active business.
  * Throws on any failure (no backend, no session, no business) — callers show
  * the honest empty state instead of invented numbers.
  */
 export async function fetchDashboard(signal?: AbortSignal): Promise<DashboardData> {
-  const businesses = await fetchBusinesses(signal)
-  const business = businesses[0]
-  if (!business?._id) {
-    throw new Error("No active business for this account yet.")
-  }
+  const business = await firstBusiness(signal)
   const data = await apiGet<{ dashboard: DashboardData }>("/api/reports/dashboard", {
     signal,
     headers: { "x-business-id": business._id },
   })
   return data.dashboard
+}
+
+// ---------- sales trend (GET /api/reports/sales, bucketed per Dhaka day) ----------
+
+/** One day of the sales trend, bucketed by Asia/Dhaka calendar day. */
+export interface SalesTrendPoint {
+  /** ISO instant of the Dhaka day's start. */
+  dayStart: string
+  totalPoisha: number
+  count: number
+}
+
+interface SalesReportItem {
+  saleDate: string
+  total: number
+}
+
+interface SalesReport {
+  totalPages: number
+  items: SalesReportItem[]
+}
+
+// Asia/Dhaka is UTC+06:00 year-round (no DST) — same fixed offset the
+// backend report service uses for its day boundaries.
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Start (ms since epoch) of the Asia/Dhaka calendar day containing `ms`. */
+function dhakaDayStartMs(ms: number): number {
+  const shifted = new Date(ms + DHAKA_OFFSET_MS)
+  return (
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) -
+    DHAKA_OFFSET_MS
+  )
+}
+
+/** Zero-filled day buckets for the last `days` Dhaka days, today last. */
+export function emptySalesTrend(days: number, nowMs: number = Date.now()): SalesTrendPoint[] {
+  const todayStart = dhakaDayStartMs(nowMs)
+  return Array.from({ length: days }, (_, i) => ({
+    dayStart: new Date(todayStart - (days - 1 - i) * DAY_MS).toISOString(),
+    totalPoisha: 0,
+    count: 0,
+  }))
+}
+
+/**
+ * Daily new-cylinder sales totals for the last `days` Dhaka days (today
+ * included), aggregated client-side from the sales report. The dashboard
+ * endpoint only carries aggregates, so the series comes from
+ * GET /api/reports/sales?from&to — same session-cookie proxy path and the
+ * same X-Business-Id tenant flow as fetchDashboard. Days with no sales are
+ * honest zeros. Throws on failure; the caller degrades to the zero series.
+ */
+export async function fetchSalesTrend(
+  days = 14,
+  signal?: AbortSignal
+): Promise<SalesTrendPoint[]> {
+  const business = await firstBusiness(signal)
+  const points = emptySalesTrend(days)
+  const byDay = new Map(points.map((point) => [point.dayStart, point]))
+  const fromIso = points[0]!.dayStart
+  const lastDayStartMs = new Date(points[points.length - 1]!.dayStart).getTime()
+  const toIso = new Date(lastDayStartMs + DAY_MS - 1).toISOString()
+
+  let page = 1
+  let totalPages = 1
+  // The report caps limit at 100/page; walk pages until the window is
+  // covered, with a hard stop so a huge ledger can't spin forever
+  // (10 pages = 1,000 sales in 14 days, far beyond a single godown).
+  while (page <= totalPages && page <= 10) {
+    const params = new URLSearchParams({
+      from: fromIso,
+      to: toIso,
+      page: String(page),
+      limit: "100",
+    })
+    const data = await apiGet<{ report: SalesReport }>(`/api/reports/sales?${params}`, {
+      signal,
+      headers: { "x-business-id": business._id },
+    })
+    totalPages = Math.max(1, data.report.totalPages ?? 1)
+    for (const item of data.report.items ?? []) {
+      const at = new Date(item.saleDate).getTime()
+      if (Number.isNaN(at)) continue
+      const bucket = byDay.get(new Date(dhakaDayStartMs(at)).toISOString())
+      if (bucket) {
+        bucket.totalPoisha += item.total ?? 0
+        bucket.count += 1
+      }
+    }
+    page += 1
+  }
+  return points
 }
 
 /**
