@@ -1,9 +1,12 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { cn } from "@workspace/ui/lib/utils"
+
+import "./dashboard.css"
 
 interface DashboardLayoutProps {
   children: React.ReactNode
@@ -12,6 +15,7 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
+  const pathname = usePathname()
 
   const toggleSidebar = () => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -29,7 +33,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const showSidebar = !isMobile || mobileSidebarOpen
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="gh-dash min-h-screen bg-background text-foreground antialiased">
       {/* Mobile sidebar overlay */}
       {isMobile && mobileSidebarOpen && (
         <div
@@ -60,29 +64,18 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           onToggleSidebar={toggleSidebar}
         />
 
-        {/* Page content */}
+        {/* Page content — keyed by route so each page settles in softly */}
         <main
           id="main-content"
-          className={cn(
-            "p-4 lg:p-6",
-            sidebarCollapsed ? "lg:ml-0" : "lg:ml-0"
-          )}
+          className="p-4 lg:p-6"
           tabIndex={-1}
           role="main"
         >
-          {children}
+          <div key={pathname} className="ghd-page-in">
+            {children}
+          </div>
         </main>
       </div>
-
-      {/* Keyboard shortcut hint for sidebar toggle */}
-      <style jsx>{`
-        @media (prefers-reduced-motion: reduce) {
-          * {
-            transition-duration: 0.01ms !important;
-            animation-duration: 0.01ms !important;
-          }
-        }
-      `}</style>
     </div>
   )
 }

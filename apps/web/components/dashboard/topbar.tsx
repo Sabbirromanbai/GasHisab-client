@@ -34,19 +34,17 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
 
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
+  const pageTitle = getPageTitle(pathname)
 
   return (
     <header
-      className={cn(
-        "sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 transition-all duration-300",
-        sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
-      )}
+      className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 shadow-[0_1px_0_0_rgb(255_255_255/0.35)_inset,0_10px_28px_-22px_rgb(12_53_39/0.45)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70 lg:px-6 dark:shadow-[0_10px_28px_-22px_rgb(0_0_0/0.9)]"
       role="banner"
     >
       {/* Mobile sidebar toggle */}
       <button
         onClick={onToggleSidebar}
-        className="lg:hidden flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
         aria-label={sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
         aria-expanded={!sidebarCollapsed}
         aria-controls="sidebar"
@@ -54,18 +52,20 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
         <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
-      {/* Page title */}
-      <div className="flex-1 min-w-0 hidden sm:block">
-        <h1 className="truncate text-lg font-semibold text-foreground">
-          {getPageTitle(pathname)}
+      {/* Page title — keyed by route so it settles in on navigation */}
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-lg font-bold tracking-tight text-foreground [font-family:var(--font-display)]">
+          <span key={pathname} className="ghd-title-in">
+            {pageTitle}
+          </span>
         </h1>
       </div>
 
       {/* Right side actions */}
-      <div className="flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         {/* Notification bell */}
         <button
-          className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Notifications"
         >
           <Bell className="h-5 w-5" aria-hidden="true" />
@@ -74,22 +74,24 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
         {/* Theme toggle */}
         <button
           onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
         >
           <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
           <Moon className="h-5 w-5 hidden dark:block" aria-hidden="true" />
         </button>
 
+        <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+
         {/* User menu */}
         <DropdownMenu>
           {/* Trigger itself renders a <button>; nesting another <button> causes a hydration error. */}
           <DropdownMenuTrigger
-            className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex items-center justify-center rounded-full transition-transform hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             aria-label="User menu"
           >
             <Avatar
-              className="h-8 w-8"
+              className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
               fallback={getInitials(userName)}
               alt={userName || "User avatar"}
             />

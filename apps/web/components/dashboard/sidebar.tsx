@@ -38,7 +38,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen border-r border-sidebar-border bg-sidebar transition-all duration-300 ease-in-out",
+        "ghd-sidebar-texture fixed left-0 top-0 z-40 h-screen border-r border-sidebar-border bg-sidebar shadow-[1px_0_0_0_rgb(0_0_0/0.12),12px_0_32px_-16px_rgb(6_32_21/0.45)] transition-all duration-300 ease-in-out",
         collapsed ? "w-16" : "w-64",
         className
       )}
@@ -50,23 +50,23 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
           {!collapsed && (
             <Link href="/dashboard" className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-sidebar-foreground">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover" aria-hidden="true" />
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25" aria-hidden="true" />
               <span>
-                <span className="text-[#175c3a] dark:text-green-400">Gas</span>
-                <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
+                <span className="text-[#8fd3ab]">Gas</span>
+                <span className="text-[#ff9d8f]">Hisab</span>
               </span>
             </Link>
           )}
           {collapsed && (
             <Link href="/dashboard" className="flex items-center justify-center" aria-label="GasHisab Home">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover" aria-hidden="true" />
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25" aria-hidden="true" />
             </Link>
           )}
           <button
             onClick={onToggle}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
               collapsed && "mx-auto"
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -77,27 +77,44 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto p-3" aria-label="Dashboard navigation">
+        <nav className="ghd-nav-scroll flex-1 overflow-y-auto p-3" aria-label="Dashboard navigation">
+          {!collapsed && (
+            <p className="px-3 pt-1 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">
+              Menu
+            </p>
+          )}
           <ul className="space-y-1" role="list">
             {navigation.map((item) => {
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               return (
-                <li key={item.name}>
+                <li key={item.name} className="relative">
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                      "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                       isActive
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-                        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                      collapsed && "justify-center px-2"
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_0_rgb(255_255_255/0.14),0_6px_16px_-8px_rgb(0_0_0/0.55)]"
+                        : "text-sidebar-foreground/70 hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      collapsed && "justify-center px-2 hover:translate-x-0"
                     )}
                     aria-current={isActive ? "page" : undefined}
                     title={collapsed ? item.name : undefined}
                     prefetch={false}
                   >
-                    <item.icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                    {isActive && (
+                      <span
+                        className="ghd-nav-ind absolute top-[calc(50%-10px)] left-0 h-5 w-[3px] rounded-full bg-[#e9a13b]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <item.icon
+                      className={cn(
+                        "h-5 w-5 flex-shrink-0 transition-colors duration-200",
+                        isActive ? "text-[#e9a13b]" : "text-sidebar-foreground/55 group-hover:text-sidebar-foreground"
+                      )}
+                      aria-hidden="true"
+                    />
                     {!collapsed && <span>{item.name}</span>}
                   </Link>
                 </li>
@@ -108,9 +125,9 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
 
         {/* Brand footer — the refill promise, in dealer words */}
         <div className={cn("border-t border-sidebar-border p-4", collapsed && "hidden")}>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 rounded-xl bg-white/[0.05] px-3 py-2.5 ring-1 ring-white/10">
             <CylinderMark className="h-9 w-6 shrink-0" />
-            <p className="text-xs leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-sidebar-foreground/60">
               Refill · Stock · Due
               <br />
               <span className="font-semibold text-sidebar-foreground">সব হিসাব, এক জায়গায়।</span>
