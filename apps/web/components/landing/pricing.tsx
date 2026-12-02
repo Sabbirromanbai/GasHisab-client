@@ -12,28 +12,30 @@ import { Reveal } from "@/components/landing/reveal"
 
 /* ------------------------------------------------------------------ */
 /*  PRICING CONFIG — numbers only. Copy lives in i18n.ts.              */
-/*  Totals are computed: total = round(monthly × months × (1 − off)).  */
-/*  Verified: Starter 499 → 6mo ৳2,695 (৳449/mo), 1yr ৳4,790 (৳399/mo) */
-/*  Growth 999 → ৳5,395 (৳899/mo), ৳9,590 (৳799/mo)                    */
-/*  Business 1,999 → ৳10,795 (৳1,799/mo), ৳19,190 (৳1,599/mo)          */
+/*  ONE single plan: ৳499/month. Three durations, no tiers, no extras. */
+/*  First month is 100% FREE (৳0) for new subscribers.                 */
+/*  Totals: 1mo = ৳0 (then ৳499/mo) · 6mo −10% → ৳2,695 (৳449/mo)     */
+/*          1yr −20% → ৳4,790 (৳399/mo). Savings: 499 / 299 / 1,198.   */
 /* ------------------------------------------------------------------ */
 export const PRICING_CONFIG = {
   currency: "৳",
+  monthlyPrice: 499,
+  firstMonthFree: true,
   periods: [
     { id: "monthly", months: 1, discount: 0, badge: null },
     { id: "six-months", months: 6, discount: 0.1, badge: "−10%" },
     { id: "yearly", months: 12, discount: 0.2, badge: "−20%" },
   ],
-  plans: [
-    { id: "starter", monthlyPrice: 499, popular: false },
-    { id: "growth", monthlyPrice: 999, popular: true },
-    { id: "business", monthlyPrice: 1999, popular: false },
-  ],
 } as const
 
 type Period = (typeof PRICING_CONFIG.periods)[number]
 
-function priceFor(monthlyPrice: number, period: Period) {
+function priceFor(period: Period) {
+  const { monthlyPrice } = PRICING_CONFIG
+  if (period.months === 1) {
+    // First month free: nothing to pay today, full price saved.
+    return { total: 0, perMonth: monthlyPrice, saving: monthlyPrice }
+  }
   const total = Math.round(monthlyPrice * period.months * (1 - period.discount))
   const perMonth = Math.round(total / period.months)
   const saving = monthlyPrice * period.months - total
@@ -83,6 +85,10 @@ export function Pricing() {
     PRICING_CONFIG.periods.findIndex((p) => p.id === periodId)
   )
   const period = (PRICING_CONFIG.periods[periodIndex] ?? PRICING_CONFIG.periods[0]) as Period
+  const { total, perMonth, saving } = priceFor(period)
+  const isMonthly = period.months === 1
+  const zeroPrice = `${PRICING_CONFIG.currency}${formatNumber(0, lang)}`
+  const monthlyPriceLabel = `${PRICING_CONFIG.currency}${formatNumber(PRICING_CONFIG.monthlyPrice, lang)}`
 
   return (
     <section id="pricing" aria-labelledby="pricing-heading" className="scroll-mt-20 border-b border-border">
@@ -147,112 +153,113 @@ export function Pricing() {
           </div>
         </div>
 
-        {/* Plan cards */}
-        <div className="mx-auto mt-12 grid max-w-5xl items-stretch gap-6 lg:grid-cols-3 lg:gap-5">
-          {PRICING_CONFIG.plans.map((plan, planIndex) => {
-            const planCopy = copy.plans[planIndex]
-            if (!planCopy) return null
-            const { total, perMonth, saving } = priceFor(plan.monthlyPrice, period)
-            return (
-              <Reveal key={plan.id} delay={planIndex * 130} className="h-full">
-              <article
-                aria-label={`${planCopy.name} plan`}
-                className={cn(
-                  "relative flex h-full flex-col rounded-3xl border bg-card p-6 text-center shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl sm:p-7 lg:text-left",
-                  plan.popular
-                    ? "border-[#175c3a] shadow-xl shadow-[#175c3a]/10 lg:scale-[1.045] dark:border-green-500 dark:shadow-green-500/10"
-                    : "border-border hover:border-[#175c3a]/50 dark:hover:border-green-400/40"
-                )}
+        {/* Single plan card — the FREE first-month ribbon sits on top of it
+            and is deliberately the loudest element in the section. */}
+        <div className="relative mx-auto mt-16 max-w-3xl">
+          <div className="absolute inset-x-0 -top-9 z-10 flex justify-center px-3">
+            <div className="relative max-w-full">
+              <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-[#e9a13b]" />
+              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-[#b3271e] px-5 py-2.5 text-center text-white shadow-xl shadow-[#b3271e]/30 ring-2 ring-[#e9a13b]">
+                <span aria-hidden="true" className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/40 blur-[2px]" />
+                <p className="relative flex items-center justify-center gap-2 text-base font-black tracking-tight whitespace-nowrap sm:text-lg">
+                  <Sparkles aria-hidden="true" className="gh-twinkle size-5 shrink-0 text-[#e9a13b]" />
+                  {copy.offerBadge}
+                  <Sparkles
+                    aria-hidden="true"
+                    className="gh-twinkle size-5 shrink-0 text-[#e9a13b]"
+                    style={{ animationDelay: "0.6s" }}
+                  />
+                </p>
+                <p className="relative mt-0.5 text-xs font-semibold text-white/85">
+                  {copy.offerSub.replace("{price}", zeroPrice)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <Reveal className="h-full">
+            <article
+              aria-label={copy.planName}
+              className="relative flex h-full flex-col overflow-hidden rounded-3xl border-2 border-[#175c3a] bg-card px-6 pt-16 pb-7 text-center shadow-xl shadow-[#175c3a]/10 sm:px-9 dark:border-green-500 dark:shadow-green-500/10"
+            >
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-1.5 overflow-hidden bg-[linear-gradient(to_right,#b3271e,#e9a13b,#175c3a)]"
               >
-                {plan.popular ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 top-0 h-1.5 overflow-hidden rounded-t-3xl bg-[linear-gradient(to_right,#b3271e,#e9a13b,#175c3a)]"
-                    >
-                      <span className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/50 blur-[2px]" />
-                    </span>
-                    <span className="gh-animate-pulse-soft absolute -top-3.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#175c3a] px-3 py-1 text-xs font-bold whitespace-nowrap text-white shadow-md dark:bg-green-700">
-                      <Sparkles className="size-3.5" aria-hidden="true" />
-                      {copy.popular}
-                    </span>
-                  </>
-                ) : null}
+                <span className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/50 blur-[2px]" />
+              </span>
 
-                <h3 className="text-lg font-bold text-card-foreground">{planCopy.name}</h3>
-                <p className="mt-1 min-h-10 text-sm text-muted-foreground">{planCopy.tagline}</p>
+              <h3 className="text-xl font-black tracking-tight text-card-foreground">{copy.planName}</h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">{copy.planTagline}</p>
 
-                <p className="mt-5 flex items-baseline justify-center gap-1.5 lg:justify-start">
-                  <span key={period.id} className="gh-price-roll items-baseline gap-1.5">
-                    <span className="text-lg font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>{" "}
-                    <span className="text-5xl font-black tracking-tight text-foreground">
-                      <AnimatedPrice value={total} />
-                    </span>
+              <p className="mt-6 flex items-baseline justify-center gap-1.5">
+                <span key={period.id} className="gh-price-roll items-baseline gap-1.5">
+                  <span className="text-xl font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>{" "}
+                  <span className="text-6xl font-black tracking-tight text-foreground">
+                    <AnimatedPrice value={total} />
                   </span>
-                </p>
-                <p className="mt-1 text-xs font-medium text-muted-foreground">
-                  {period.months === 1
-                    ? copy.totalForOne
-                    : copy.totalFor.replace("{n}", formatNumber(period.months, lang))}
-                </p>
+                </span>
+              </p>
+              <p className="mt-1.5 text-xs font-medium text-muted-foreground">
+                {isMonthly
+                  ? copy.firstMonthNote
+                  : copy.totalFor.replace("{n}", formatNumber(period.months, lang))}
+              </p>
 
-                <p className="mt-3 text-sm text-foreground">
-                  {copy.thatIs}{" "}
+              <p className="mt-3 text-sm text-foreground">
+                {copy.thatIs}{" "}
+                {isMonthly ? (
+                  <span key={period.id} className="gh-price-roll font-bold">
+                    {copy.thenMonthly.replace("{price}", monthlyPriceLabel)}
+                  </span>
+                ) : (
                   <span key={period.id} className="gh-price-roll font-bold">
                     {PRICING_CONFIG.currency}
                     <AnimatedPrice value={perMonth} />
                     {copy.perMonth}
                   </span>
-                </p>
-                <p className="mt-1.5 h-6 text-xs">
-                  {saving > 0 ? (
-                    <span
-                      key={saving}
-                      className="gh-pop rounded-full bg-[#175c3a]/10 px-2 py-0.5 font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300"
-                    >
-                      {copy.save} {PRICING_CONFIG.currency}
-                      {formatNumber(saving, lang)}
+                )}
+              </p>
+              <p className="mt-2.5 flex h-6 flex-wrap items-center justify-center gap-1.5 text-xs">
+                {saving > 0 ? (
+                  <span
+                    key={saving}
+                    className="gh-pop rounded-full bg-[#175c3a]/10 px-2 py-0.5 font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300"
+                  >
+                    {copy.save} {PRICING_CONFIG.currency}
+                    {formatNumber(saving, lang)}
+                  </span>
+                ) : null}
+                {period.months === 12 ? (
+                  <span className="gh-pop rounded-full bg-[#e9a13b]/15 px-2 py-0.5 font-bold text-[#92600f] dark:bg-amber-400/10 dark:text-amber-300">
+                    {copy.bestValue}
+                  </span>
+                ) : null}
+              </p>
+
+              <ul className="mt-7 grid flex-1 gap-x-8 gap-y-3 text-left sm:grid-cols-2">
+                {copy.features.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2.5 text-sm leading-snug text-foreground">
+                    <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-[#175c3a] p-0.5 text-white dark:bg-green-700">
+                      <Check className="size-3.5" aria-hidden="true" />
                     </span>
-                  ) : (
-                    <span className="text-muted-foreground">{copy.monthlyNote}</span>
-                  )}
-                </p>
+                    {feature}
+                  </li>
+                ))}
+              </ul>
 
-                <ul className="mt-6 flex-1 space-y-3">
-                  {planCopy.features.map((feature) => (
-                    <li key={feature} className="flex items-start justify-center gap-2.5 text-sm leading-snug text-foreground lg:justify-start">
-                      <span
-                        className={cn(
-                          "mt-0.5 inline-flex shrink-0 rounded-full p-0.5",
-                          plan.popular
-                            ? "bg-[#175c3a] text-white dark:bg-green-700"
-                            : "bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
-                        )}
-                      >
-                        <Check className="size-3.5" aria-hidden="true" />
-                      </span>
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-
+              <div className="mt-9 flex justify-center">
                 <Button
                   size="lg"
-                  variant={plan.popular ? "default" : "outline"}
-                  className={cn(
-                    "mt-8 h-11 w-full text-base font-semibold",
-                    plan.popular &&
-                      "bg-[#175c3a] text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                  )}
-                  render={<Link href="/login" />}
+                  className="h-12 w-full bg-[#175c3a] px-10 text-base font-bold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] sm:w-auto dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+                  render={<Link href="/signup" />}
                 >
-                  {planCopy.cta}
+                  {copy.cta}
                   <ArrowRight aria-hidden="true" />
                 </Button>
-              </article>
-              </Reveal>
-            )
-          })}
+              </div>
+            </article>
+          </Reveal>
         </div>
 
         <p className="mx-auto mt-10 max-w-xl text-center text-sm text-muted-foreground">{copy.footnote}</p>

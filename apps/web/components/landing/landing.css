@@ -356,6 +356,55 @@
   animation: gh-grid-drift 26s ease-in-out infinite alternate;
 }
 
+/* ---- Free-month offer ribbon: pulse, glow ring, twinkling sparks.
+   Transform/opacity only, like everything else in this file. ---- */
+/* The ribbon breathes — a slow, confident scale, not a bounce. */
+@keyframes gh-offer-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.025);
+  }
+}
+
+.gh-offer-pulse {
+  animation: gh-offer-pulse 1.6s ease-in-out infinite alternate;
+}
+
+/* An amber ring keeps expanding out of the ribbon and fading away. */
+@keyframes gh-offer-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.06, 1.4);
+    opacity: 0;
+  }
+}
+
+.gh-offer-ring {
+  animation: gh-offer-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Sparkle accents twinkle in and out (stagger via inline delay). */
+@keyframes gh-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(12deg);
+  }
+}
+
+.gh-twinkle {
+  animation: gh-twinkle 1.8s ease-in-out infinite;
+}
+
 /* Slow sheen sweeping across the popular plan's top strip. */
 @keyframes gh-shine {
   from {
@@ -397,7 +446,10 @@
   .gh-bar-live,
   .gh-ring-pulse,
   .gh-scroll-cue,
-  .gh-hero-grid {
+  .gh-hero-grid,
+  .gh-offer-pulse,
+  .gh-offer-ring,
+  .gh-twinkle {
     animation: none;
   }
 
