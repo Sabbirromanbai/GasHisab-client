@@ -259,6 +259,12 @@ function ClaimCard({
 
   const details: { label: string; value: React.ReactNode }[] = [
     {
+      // The payer's name leads — it is the first thing matched
+      // against the wallet, ahead of the TrxID itself.
+      label: t.admin.detail.payerNameLabel,
+      value: <span className="text-[15px] font-black">{claim.payerName || "—"}</span>,
+    },
+    {
       label: t.pages.billing.claimMethodLabel,
       value: methodArt ? (
         <span className="inline-flex items-center gap-2">
@@ -334,7 +340,7 @@ function ClaimCard({
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {details.map((detail) => (
           <div key={detail.label} className="rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]">
             <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">

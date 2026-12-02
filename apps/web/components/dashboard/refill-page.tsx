@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDown, ChevronUp, Repeat, Trash2 } from "lucide-react"
+import { AlertTriangle, ChevronDown, ChevronUp, Repeat, Trash2, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  ApiError,
   createRefillRate,
   dispatchRefillBatch,
   fetchProducts,
@@ -22,6 +23,7 @@ import {
   recordReplacementReceipt,
   resolveRefillIssue,
   takaToPoisha,
+  updateSupplier,
   type PaymentMethod,
   type Product,
   type RefillBatchDetail,
@@ -41,6 +43,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   SELECT_CLASS,
   Sheet,
   SkeletonRows,
@@ -73,19 +76,105 @@ function snapshotLabel(brand: string, cylinderSizeKg: number): string {
   return `${name} · ${cylinderSizeKg} kg`
 }
 
+/** True when the API refused because the plant lacks this brand's refill authorization. */
+function isBrandAuthError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "SUPPLIER_BRAND_NOT_AUTHORIZED"
+}
+
+/**
+ * Add one brand to a supplier's refill authorizations via PATCH —
+ * sending BOTH the legacy brand-code string and the catalog brandId,
+ * the two keys the refill service matches on. Existing entries are
+ * preserved as-is; an already-authorized brand is left untouched.
+ */
+async function authorizeSupplierBrand(supplier: Supplier, product: Product): Promise<void> {
+  const exists = supplier.brandAuthorizations.some(
+    (auth) => auth.brand === product.brand || (product.brandId && auth.brandId === product.brandId)
+  )
+  if (exists) return
+  await updateSupplier(supplier._id, {
+    brandAuthorizations: [
+      ...supplier.brandAuthorizations.map((auth) => ({
+        brand: auth.brand,
+        ...(auth.brandId ? { brandId: auth.brandId } : {}),
+        status: (auth.status === "inactive" ? "inactive" : "active") as "active" | "inactive",
+      })),
+      {
+        brand: product.brand,
+        ...(product.brandId ? { brandId: product.brandId } : {}),
+        status: "active" as const,
+      },
+    ],
+  })
+}
+
+/**
+ * Inline explanation + one-click fix shown when a rate/dispatch hits
+ * SUPPLIER_BRAND_NOT_AUTHORIZED: authorize the brand for the plant,
+ * then the caller's retry continues the interrupted work.
+ */
+function BrandAuthNotice({
+  supplierName,
+  product,
+  busy,
+  onAuthorize,
+  onDismiss,
+}: {
+  supplierName: string
+  product: Product
+  busy: boolean
+  onAuthorize: () => void
+  onDismiss: () => void
+}) {
+  const { t } = useDashboardLanguage()
+  return (
+    <div
+      className="ghd-rise flex flex-wrap items-center gap-3 rounded-2xl border border-[#e9a13b]/40 bg-[#e9a13b]/10 px-4 py-3"
+      role="alert"
+    >
+      <span className="inline-flex shrink-0 rounded-lg bg-[#e9a13b]/15 p-1.5 text-[#9a6a14] dark:text-amber-300">
+        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground/85">
+        {t.pages.refill.brandNotAuthorized(supplierName, productLabel(product))}
+      </p>
+      <button type="button" onClick={onAuthorize} disabled={busy} className={cn(BTN_PRIMARY, "shrink-0")}>
+        {busy ? t.common.saving : t.pages.refill.authorizeBrandButton}
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t.common.close}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
 export function RefillPage() {
   const { t } = useDashboardLanguage()
   const [receiptFor, setReceiptFor] = React.useState<RefillBatchListItem | null>(null)
   const [expandedId, setExpandedId] = React.useState<string | null>(null)
   const [version, setVersion] = React.useState(0)
 
-  const { data, error, loading } = useApiData(
+  const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [suppliers, products] = await Promise.all([
+      // Suppliers are primary (every section keys off them): their
+      // failure is the page error state. Products only feed the rate /
+      // dispatch pickers, so their failure degrades to a partial
+      // notice — one broken fetch must not kill the whole page.
+      const [suppliersResult, productsResult] = await Promise.allSettled([
         fetchSuppliers({ signal }),
         fetchProducts(signal),
       ])
-      return { suppliers: suppliers.suppliers, products }
+      if (suppliersResult.status === "rejected") throw suppliersResult.reason
+      return {
+        suppliers: suppliersResult.value.suppliers,
+        products: productsResult.status === "fulfilled" ? productsResult.value : [],
+        partial: productsResult.status === "rejected",
+      }
     },
     []
   )
@@ -105,15 +194,17 @@ export function RefillPage() {
       <PageHeader title={t.pages.refill.heading} sub={t.pages.refill.sub} />
 
       {loading && <SkeletonRows />}
-      {error && <ErrorState onRetry={() => window.location.reload()} />}
+      {error && <ErrorState onRetry={reload} />}
+      {data && data.partial && <PartialNotice onRetry={reload} />}
       {data && (
         <>
           <AccountSection suppliers={data.suppliers} batches={batchesState.data ?? []} />
-          <RatesSection suppliers={data.suppliers} products={data.products} />
+          <RatesSection suppliers={data.suppliers} products={data.products} onSuppliersChanged={reload} />
           <DispatchSection
             suppliers={data.suppliers}
             products={data.products}
             onDispatched={refreshAll}
+            onSuppliersChanged={reload}
           />
           <BatchesSection
             batches={batchesState.data}
@@ -292,7 +383,15 @@ function AccountSection({
   )
 }
 
-function RatesSection({ suppliers, products }: { suppliers: Supplier[]; products: Product[] }) {
+function RatesSection({
+  suppliers,
+  products,
+  onSuppliersChanged,
+}: {
+  suppliers: Supplier[]
+  products: Product[]
+  onSuppliersChanged: () => void
+}) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [supplierId, setSupplierId] = React.useState("")
@@ -300,11 +399,25 @@ function RatesSection({ suppliers, products }: { suppliers: Supplier[]; products
   const [rateTaka, setRateTaka] = React.useState("")
   const [effective, setEffective] = React.useState(todayInputValue())
   const [busy, setBusy] = React.useState(false)
+  const [authPrompt, setAuthPrompt] = React.useState<Product | null>(null)
+  const [authorizing, setAuthorizing] = React.useState(false)
 
   const ratesState = useApiData(
     async (signal) => (await fetchRefillRates({ signal })).rates,
     []
   )
+
+  const saveRate = async (poisha: number) => {
+    await createRefillRate({
+      supplierId,
+      productId,
+      unitRatePoisha: poisha,
+      effectiveFrom: effective || undefined,
+    })
+    toast.success(t.pages.refill.rateSaved)
+    setRateTaka("")
+    ratesState.reload()
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -315,19 +428,38 @@ function RatesSection({ suppliers, products }: { suppliers: Supplier[]; products
     }
     setBusy(true)
     try {
-      await createRefillRate({
-        supplierId,
-        productId,
-        unitRatePoisha: poisha,
-        effectiveFrom: effective || undefined,
-      })
-      toast.success(t.pages.refill.rateSaved)
-      setRateTaka("")
-      ratesState.reload()
-    } catch {
+      await saveRate(poisha)
+    } catch (error) {
+      if (isBrandAuthError(error)) {
+        const product = products.find((p) => p._id === productId)
+        if (product) {
+          setAuthPrompt(product)
+          return
+        }
+      }
       toast.error(t.common.somethingWrong)
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** Authorize the brand for the plant, then retry the rate save. */
+  const authorize = async () => {
+    if (!authPrompt) return
+    const supplier = suppliers.find((s) => s._id === supplierId)
+    const poisha = takaToPoisha(rateTaka)
+    if (!supplier || poisha === null) return
+    setAuthorizing(true)
+    try {
+      await authorizeSupplierBrand(supplier, authPrompt)
+      toast.success(t.pages.refill.brandAuthorized)
+      setAuthPrompt(null)
+      onSuppliersChanged()
+      await saveRate(poisha)
+    } catch {
+      toast.error(t.common.somethingWrong)
+    } finally {
+      setAuthorizing(false)
     }
   }
 
@@ -385,6 +517,17 @@ function RatesSection({ suppliers, products }: { suppliers: Supplier[]; products
             </button>
           </div>
         </form>
+        {authPrompt && (
+          <div className="mt-4">
+            <BrandAuthNotice
+              supplierName={suppliers.find((s) => s._id === supplierId)?.name ?? "—"}
+              product={authPrompt}
+              busy={authorizing}
+              onAuthorize={authorize}
+              onDismiss={() => setAuthPrompt(null)}
+            />
+          </div>
+        )}
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t.pages.refill.rateHint}</p>
 
         <div className="mt-5 border-t border-dashed border-border pt-4">
@@ -433,10 +576,12 @@ function DispatchSection({
   suppliers,
   products,
   onDispatched,
+  onSuppliersChanged,
 }: {
   suppliers: Supplier[]
   products: Product[]
   onDispatched: () => void
+  onSuppliersChanged: () => void
 }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
@@ -449,6 +594,8 @@ function DispatchSection({
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<DispatchLine[]>([{ productId: "", qty: "" }])
   const [busy, setBusy] = React.useState(false)
+  const [authPrompt, setAuthPrompt] = React.useState<Product | null>(null)
+  const [authorizing, setAuthorizing] = React.useState(false)
 
   // One brand per batch (plant rule): once a product is picked, other
   // lines can only pick products of the same brand.
@@ -457,30 +604,65 @@ function DispatchSection({
     return first ? activeProducts.find((p) => p._id === first.productId)?.brand : undefined
   }, [lines, activeProducts])
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const items = lines
+  const buildItems = () =>
+    lines
       .filter((line) => line.productId && Number(line.qty) >= 1)
       .map((line) => ({ productId: line.productId, quantity: Number(line.qty) }))
+
+  const sendDispatch = async (items: { productId: string; quantity: number }[]) => {
+    await dispatchRefillBatch({
+      supplierId,
+      dispatchNumber: dispatchNumber.trim(),
+      items,
+      dispatchedAt: date || undefined,
+    })
+    toast.success(t.pages.refill.dispatchSaved)
+    setLines([{ productId: "", qty: "" }])
+    onDispatched()
+  }
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const items = buildItems()
     if (!supplierId || !dispatchNumber.trim() || items.length === 0) {
       toast.error(t.common.somethingWrong)
       return
     }
     setBusy(true)
     try {
-      await dispatchRefillBatch({
-        supplierId,
-        dispatchNumber: dispatchNumber.trim(),
-        items,
-        dispatchedAt: date || undefined,
-      })
-      toast.success(t.pages.refill.dispatchSaved)
-      setLines([{ productId: "", qty: "" }])
-      onDispatched()
-    } catch {
+      await sendDispatch(items)
+    } catch (error) {
+      if (isBrandAuthError(error)) {
+        // One brand per batch — the first line's product names it.
+        const product = activeProducts.find((p) => p._id === items[0]?.productId)
+        if (product) {
+          setAuthPrompt(product)
+          return
+        }
+      }
       toast.error(t.common.somethingWrong)
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** Authorize the brand for the plant, then retry the dispatch. */
+  const authorize = async () => {
+    if (!authPrompt) return
+    const supplier = suppliers.find((s) => s._id === supplierId)
+    if (!supplier) return
+    setAuthorizing(true)
+    try {
+      await authorizeSupplierBrand(supplier, authPrompt)
+      toast.success(t.pages.refill.brandAuthorized)
+      setAuthPrompt(null)
+      onSuppliersChanged()
+      const items = buildItems()
+      if (items.length > 0) await sendDispatch(items)
+    } catch {
+      toast.error(t.common.somethingWrong)
+    } finally {
+      setAuthorizing(false)
     }
   }
 
@@ -568,6 +750,15 @@ function DispatchSection({
         </div>
 
         <p className="text-xs text-muted-foreground">{t.pages.refill.sameBrandNote}</p>
+        {authPrompt && (
+          <BrandAuthNotice
+            supplierName={suppliers.find((s) => s._id === supplierId)?.name ?? "—"}
+            product={authPrompt}
+            busy={authorizing}
+            onAuthorize={authorize}
+            onDismiss={() => setAuthPrompt(null)}
+          />
+        )}
         <button type="submit" disabled={busy} className={BTN_PRIMARY}>
           <Repeat className="size-4" aria-hidden="true" />
           {busy ? t.common.saving : t.pages.refill.dispatchButton}

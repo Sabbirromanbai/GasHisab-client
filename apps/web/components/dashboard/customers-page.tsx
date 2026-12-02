@@ -33,6 +33,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   PaymentForm,
   Sheet,
   SkeletonRows,
@@ -321,12 +322,40 @@ function CustomerDetail({
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [due, sales, payments] = await Promise.all([
+      // Partial-load resilience: due / sales / payments degrade
+      // independently — one failure shows the rest under a notice
+      // instead of replacing the whole detail with an error card.
+      const [dueResult, salesResult, paymentsResult] = await Promise.allSettled([
         fetchCustomerDue(customer._id, signal),
         fetchCustomerSales(customer._id, signal),
         fetchCustomerPayments(customer._id, signal),
       ])
-      return { due, sales: sales.sales, payments: payments.payments }
+      if (
+        dueResult.status === "rejected" &&
+        salesResult.status === "rejected" &&
+        paymentsResult.status === "rejected"
+      ) {
+        throw dueResult.reason
+      }
+      return {
+        due:
+          dueResult.status === "fulfilled"
+            ? dueResult.value
+            : {
+                customerId: customer._id,
+                salesCount: 0,
+                salesWithDue: 0,
+                totalSoldPoisha: 0,
+                totalPaidPoisha: 0,
+                outstandingDuePoisha: 0,
+              },
+        sales: salesResult.status === "fulfilled" ? salesResult.value.sales : [],
+        payments: paymentsResult.status === "fulfilled" ? paymentsResult.value.payments : [],
+        partial:
+          dueResult.status === "rejected" ||
+          salesResult.status === "rejected" ||
+          paymentsResult.status === "rejected",
+      }
     },
     [customer._id]
   )
@@ -382,6 +411,12 @@ function CustomerDetail({
       {error && (
         <div className="mt-5">
           <ErrorState onRetry={reload} />
+        </div>
+      )}
+
+      {data && data.partial && (
+        <div className="mt-5">
+          <PartialNotice onRetry={reload} />
         </div>
       )}
 

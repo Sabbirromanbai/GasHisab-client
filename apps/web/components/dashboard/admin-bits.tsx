@@ -110,6 +110,13 @@ export function SubscriptionChip({
       </span>
     )
   }
+  if (status === "cancelled") {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full bg-[#b3271e]/10 px-2.5 py-1 text-[11px] font-bold text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
+        {t.billing.statusCancelled}
+      </span>
+    )
+  }
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground ring-1 ring-inset ring-border">
       {status.replace(/_/g, " ")}

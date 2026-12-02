@@ -33,7 +33,7 @@ const DISMISS_KEY = "gh-sub-banner-dismissed"
 const TOAST_KEY = "gh-sub-warn-toast-shown"
 
 function levelFor(subscription: Subscription): Level | null {
-  if (subscription.status === "expired") return "expired"
+  if (subscription.status === "expired" || subscription.status === "cancelled") return "expired"
   if (subscription.daysLeft <= 1) return "urgent"
   if (subscription.daysLeft <= 4) return "warning"
   return null
@@ -71,7 +71,11 @@ export function SubscriptionBanner() {
 
   const message = React.useMemo(() => {
     if (!subscription || !level) return ""
-    if (level === "expired") return t.billing.bannerExpired
+    if (level === "expired") {
+      return subscription.status === "cancelled"
+        ? t.billing.bannerCancelled
+        : t.billing.bannerExpired
+    }
     if (level === "urgent") {
       return subscription.daysLeft <= 0
         ? t.billing.bannerExpiresToday

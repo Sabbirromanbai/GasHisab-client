@@ -333,6 +333,17 @@ async function tenantRequest<T>(
     | (Record<string, unknown> & { error?: string; message?: string; code?: string })
     | null
   if (!response.ok) {
+    // Subscription lock: the backend has frozen this business's module
+    // routes (expired / admin-cancelled). Wherever the dealer is, the
+    // only useful screen is Billing — send them there once.
+    if (
+      data?.code === "SUBSCRIPTION_INACTIVE" &&
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/dashboard") &&
+      window.location.pathname !== "/dashboard/billing"
+    ) {
+      window.location.assign("/dashboard/billing")
+    }
     throw new ApiError(
       response.status,
       data?.error || data?.message || `GasHisab API request failed (${response.status}) for ${path}`,
@@ -387,12 +398,109 @@ export interface Product {
   sku?: string
   nameEn?: string
   nameBn?: string
+  brandId?: string
+  cylinderSizeId?: string
 }
 
 /** All products of the business (catalog list is unpaginated). */
 export async function fetchProducts(signal?: AbortSignal): Promise<Product[]> {
   const data = await tenantRequest<{ products: Product[] }>("GET", "/api/catalog/products", undefined, signal)
   return Array.isArray(data.products) ? data.products : []
+}
+
+/**
+ * Catalog reference entries (brands / cylinder sizes) are hybrid: the
+ * tenant list returns platform-shared entries (`scope: "shared"`,
+ * businessId null) PLUS this business's own custom entries. Writes are
+ * tenant-only — the backend forces scope "business" on POST /brands and
+ * POST /cylinder-sizes; shared writes need a platform admin.
+ */
+export interface CatalogBrand {
+  _id: string
+  scope: "shared" | "business"
+  businessId?: string | null
+  code: string
+  nameEn: string
+  nameBn?: string
+  logoUrl?: string
+  status: string
+}
+
+export interface CylinderSize {
+  _id: string
+  scope: "shared" | "business"
+  businessId?: string | null
+  code: string
+  capacityGrams: number
+  tareWeightGrams?: number
+  segment?: string
+  labelEn: string
+  labelBn?: string
+  sortOrder?: number
+  status: string
+}
+
+/** Shared + own brands visible to this business. */
+export async function fetchBrands(signal?: AbortSignal): Promise<CatalogBrand[]> {
+  const data = await tenantRequest<{ brands: CatalogBrand[] }>("GET", "/api/catalog/brands", undefined, signal)
+  return Array.isArray(data.brands) ? data.brands : []
+}
+
+/** Shared + own cylinder sizes visible to this business. */
+export async function fetchCylinderSizes(signal?: AbortSignal): Promise<CylinderSize[]> {
+  const data = await tenantRequest<{ cylinderSizes: CylinderSize[] }>(
+    "GET",
+    "/api/catalog/cylinder-sizes",
+    undefined,
+    signal
+  )
+  return Array.isArray(data.cylinderSizes) ? data.cylinderSizes : []
+}
+
+/** Create a business-owned brand. `code` is the stable lowercase key. */
+export async function createBrand(input: {
+  code: string
+  nameEn: string
+  nameBn?: string
+}): Promise<CatalogBrand> {
+  const data = await tenantRequest<{ brand: CatalogBrand }>("POST", "/api/catalog/brands", input)
+  return data.brand
+}
+
+/** Create a business-owned cylinder size. Capacity is whole grams. */
+export async function createCylinderSize(input: {
+  code: string
+  capacityGrams: number
+  labelEn: string
+  labelBn?: string
+  segment?: string
+}): Promise<CylinderSize> {
+  const data = await tenantRequest<{ cylinderSize: CylinderSize }>(
+    "POST",
+    "/api/catalog/cylinder-sizes",
+    input
+  )
+  return data.cylinderSize
+}
+
+/**
+ * Create a product. The backend schema still requires the legacy pair
+ * (`brand` string + `cylinderSizeKg`) alongside the v2 references
+ * (`brandId` + `cylinderSizeId`), and prices are integer poisha.
+ */
+export async function createProduct(input: {
+  kind?: string
+  brandId: string
+  cylinderSizeId: string
+  brand: string
+  cylinderSizeKg: number
+  purchasePrice: number
+  sellingPrice: number
+  sku?: string
+  status?: string
+}): Promise<Product> {
+  const data = await tenantRequest<{ product: Product }>("POST", "/api/catalog/products", input)
+  return data.product
 }
 
 // ---------- customers ----------
@@ -484,6 +592,9 @@ export async function fetchCustomerPayments(
 
 // ---------- sales ----------
 
+/** Which stock bucket a sale line draws from: brand-new cylinders or refilled (exchange) stock. */
+export type SaleLineSource = "new" | "refill"
+
 export interface SaleItem {
   _id?: string
   productId: string
@@ -491,6 +602,7 @@ export interface SaleItem {
   brand: string
   cylinderSizeKg: number
   quantity: number
+  source?: SaleLineSource
   returnedEmptyQty?: number
   unitPrice: number
   lineTotal: number
@@ -551,6 +663,8 @@ export interface SaleItemInput {
   productId: string
   quantity: number
   unitSellingPricePoisha: number
+  /** Stock bucket for this line; the backend defaults to "new". */
+  source?: SaleLineSource
   returnedEmptyQty?: number
 }
 
@@ -576,6 +690,18 @@ export async function recordSalePayment(
 
 // ---------- suppliers & purchases ----------
 
+/**
+ * One refill brand authorization on a supplier. `brand` is the legacy
+ * brand-code string (lowercased by the backend); `brandId` optionally
+ * references a shared-or-own catalog Brand. The refill service accepts
+ * a line when EITHER matches the product, so the UI sends both.
+ */
+export interface SupplierBrandAuthorization {
+  brand: string
+  brandId?: string
+  status: string
+}
+
 export interface Supplier {
   _id: string
   name: string
@@ -583,7 +709,7 @@ export interface Supplier {
   contact?: { phone?: string; email?: string }
   address?: string
   notes?: string
-  brandAuthorizations: { brand: string; status: string }[]
+  brandAuthorizations: SupplierBrandAuthorization[]
   status: string
   createdAt: string
 }
@@ -605,15 +731,30 @@ export async function fetchSuppliers(params?: {
   return tenantRequest("GET", `/api/suppliers?${query}`, undefined, params?.signal)
 }
 
-export async function createSupplier(input: {
+export interface SupplierInput {
   name: string
   mobile?: string
   email?: string
   address?: string
   notes?: string
-  brandAuthorizations?: { brand: string }[]
-}): Promise<Supplier> {
+  brandAuthorizations?: { brand: string; brandId?: string; status?: "active" | "inactive" }[]
+}
+
+export async function createSupplier(input: SupplierInput): Promise<Supplier> {
   const data = await tenantRequest<{ supplier: Supplier }>("POST", "/api/suppliers", input)
+  return data.supplier
+}
+
+/** Partial supplier update (PATCH /api/suppliers/:id) — only the given fields change. */
+export async function updateSupplier(
+  supplierId: string,
+  input: Partial<SupplierInput> & { status?: string }
+): Promise<Supplier> {
+  const data = await tenantRequest<{ supplier: Supplier }>(
+    "PATCH",
+    `/api/suppliers/${supplierId}`,
+    input
+  )
   return data.supplier
 }
 
@@ -1157,13 +1298,21 @@ export async function updateBusinessProfile(
 
 // ---------- subscription & billing ----------
 
-export type SubscriptionStatus = "trial" | "active" | "expired"
+export type SubscriptionStatus = "trial" | "active" | "expired" | "cancelled"
+
+export interface CancelRequest {
+  status: "none" | "pending" | "approved" | string
+  reason: string | null
+  requestedAt: string | null
+}
 
 /**
  * The tenant's plan state (GET /api/subscription). New accounts start
  * on a free first month (status "trial", isTrial true); renewals move
  * currentPeriodEnd forward. daysLeft is the backend's own count of
- * whole days remaining in the current period.
+ * whole days remaining in the current period. "expired" and
+ * "cancelled" are the LOCKED states: module routes answer 403 and
+ * only this billing path stays usable.
  */
 export interface Subscription {
   status: SubscriptionStatus
@@ -1171,6 +1320,8 @@ export interface Subscription {
   currentPeriodEnd: string
   daysLeft: number
   startedAt: string
+  cancelledAt: string | null
+  cancelRequest: CancelRequest
 }
 
 export async function fetchSubscription(signal?: AbortSignal): Promise<Subscription> {
@@ -1201,10 +1352,12 @@ export async function createCheckout(months: 1 | 6 | 12): Promise<CheckoutSessio
 }
 
 export interface SubscriptionPayment {
+  transactionId?: string
   amountPoisha: number
   months: number
   status: string
   createdAt: string
+  completedAt?: string | null
   method: string
   /**
    * Manual-payment claim fields — present when this payment began as a
@@ -1213,6 +1366,7 @@ export interface SubscriptionPayment {
    * "approved" (payment completes, plan extends) or "rejected".
    */
   claimStatus?: "pending" | "approved" | "rejected" | string
+  payerName?: string | null
   trxId?: string
   senderNumber?: string
 }
@@ -1241,6 +1395,7 @@ export type ClaimMethod = "bkash" | "nagad" | "rocket"
 export async function submitPaymentClaim(input: {
   months: 1 | 6 | 12
   method: ClaimMethod
+  payerName: string
   trxId: string
   senderNumber: string
 }): Promise<SubscriptionPayment> {
@@ -1250,6 +1405,31 @@ export async function submitPaymentClaim(input: {
     input
   )
   return data.payment
+}
+
+/**
+ * Ask the platform admin to cancel this subscription (POST
+ * /api/subscription/cancel-request). A dealer can never cancel
+ * directly — this only records a pending request with an optional
+ * reason; the plan keeps running until an admin approves it.
+ */
+export async function requestSubscriptionCancellation(reason?: string): Promise<Subscription> {
+  const data = await tenantRequest<{ subscription: Subscription }>(
+    "POST",
+    "/api/subscription/cancel-request",
+    reason ? { reason } : {}
+  )
+  return data.subscription
+}
+
+/** Withdraw a pending cancellation request (POST .../cancel-request/withdraw). */
+export async function withdrawSubscriptionCancellation(): Promise<Subscription> {
+  const data = await tenantRequest<{ subscription: Subscription }>(
+    "POST",
+    "/api/subscription/cancel-request/withdraw",
+    {}
+  )
+  return data.subscription
 }
 
 // =====================================================================
@@ -1262,7 +1442,7 @@ export async function submitPaymentClaim(input: {
 // =====================================================================
 
 async function adminRequest<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal
@@ -1348,11 +1528,15 @@ export interface AdminSubscriptionInfo {
   currentPeriodEnd: string
   daysLeft: number
   startedAt?: string
+  cancelledAt?: string | null
+  cancelRequest?: CancelRequest
 }
 
 export interface AdminBusinessListItem {
   businessId: string
   name: string
+  businessStatus?: string
+  deletedAt?: string | null
   ownerName: string
   ownerEmail: string
   ownerPhone?: string
@@ -1360,15 +1544,18 @@ export interface AdminBusinessListItem {
   subscription: AdminSubscriptionInfo
 }
 
-/** Every business on the platform, searchable + filterable by plan state. */
+/** Every business on the platform, searchable + filterable by plan state.
+ * Soft-deleted dealers are hidden unless `deleted: true` lists only them. */
 export async function fetchAdminBusinesses(params?: {
   q?: string
   status?: string
+  deleted?: boolean
   signal?: AbortSignal
 }): Promise<AdminBusinessListItem[]> {
   const query = new URLSearchParams()
   if (params?.q) query.set("q", params.q)
   if (params?.status) query.set("status", params.status)
+  if (params?.deleted) query.set("deleted", "only")
   const suffix = query.toString() ? `?${query}` : ""
   const data = await adminRequest<{ businesses: AdminBusinessListItem[] }>(
     "GET",
@@ -1388,6 +1575,7 @@ export interface AdminPaymentRecord {
   method: string
   createdAt: string
   /** Claim fields — present when the payment began as a TrxID claim. */
+  payerName?: string | null
   trxId?: string
   senderNumber?: string
   claimStatus?: string
@@ -1401,6 +1589,7 @@ export interface AdminBusinessDetail {
     name: string
     slug?: string
     status?: string
+    deletedAt?: string | null
     createdAt?: string
     contact?: { email?: string; phone?: string }
     address?: {
@@ -1440,6 +1629,7 @@ export interface AdminClaim {
   amountPoisha: number
   months: number
   method: string
+  payerName: string | null
   trxId: string
   senderNumber: string
   createdAt: string
@@ -1485,4 +1675,68 @@ export async function adminExtendSubscription(
     months,
     ...(note ? { note } : {}),
   })
+}
+
+/**
+ * Cancel a dealer's subscription immediately (POST
+ * /api/admin/dealers/:id/subscription/cancel). History is kept; a
+ * manual extend revives the dealer afterwards.
+ */
+export async function adminCancelSubscription(businessId: string): Promise<void> {
+  await adminRequest("POST", `/api/admin/dealers/${businessId}/subscription/cancel`, {})
+}
+
+/** Approve a dealer's pending cancellation request — cancels now. */
+export async function adminApproveCancelRequest(businessId: string): Promise<void> {
+  await adminRequest(
+    "POST",
+    `/api/admin/dealers/${businessId}/subscription/cancel-request/approve`,
+    {}
+  )
+}
+
+/** Dismiss a dealer's pending cancellation request — cancels nothing. */
+export async function adminDismissCancelRequest(businessId: string): Promise<void> {
+  await adminRequest(
+    "POST",
+    `/api/admin/dealers/${businessId}/subscription/cancel-request/dismiss`,
+    {}
+  )
+}
+
+export interface AdminDealerState {
+  businessId: string
+  name: string
+  status: string
+  deletedAt: string | null
+}
+
+/** Soft-delete a dealer: access dies at once, data is kept, restorable. */
+export async function adminDeleteDealer(businessId: string): Promise<AdminDealerState> {
+  const data = await adminRequest<{ business: AdminDealerState }>(
+    "POST",
+    `/api/admin/dealers/${businessId}/delete`,
+    {}
+  )
+  return data.business
+}
+
+/** Restore a soft-deleted dealer — access works again. */
+export async function adminRestoreDealer(businessId: string): Promise<AdminDealerState> {
+  const data = await adminRequest<{ business: AdminDealerState }>(
+    "POST",
+    `/api/admin/dealers/${businessId}/restore`,
+    {}
+  )
+  return data.business
+}
+
+/**
+ * Permanently erase a dealer (DELETE /api/admin/dealers/:id/permanent)
+ * — only an already soft-deleted one; removes every trace.
+ */
+export async function adminPermanentDeleteDealer(
+  businessId: string
+): Promise<{ deleted: boolean; removedDocuments: number; removedUsers: number }> {
+  return adminRequest("DELETE", `/api/admin/dealers/${businessId}/permanent`)
 }

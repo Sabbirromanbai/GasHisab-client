@@ -11,6 +11,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
 import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
+import { PlanChip, PremiumCrown } from "./premium-badge"
 import { setPendingToast } from "@/components/toast"
 import type { DashboardDictionary } from "./i18n"
 
@@ -19,9 +20,11 @@ interface TopbarProps {
   /** Mobile drawer state — drives the hamburger's aria-expanded. */
   mobileSidebarOpen?: boolean
   onToggleSidebar: () => void
+  /** Subscription status for the Premium crown / plan chip (layout-fetched). */
+  planStatus?: string | null
 }
 
-export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar }: TopbarProps) {
+export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, planStatus }: TopbarProps) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
@@ -112,6 +115,9 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar }:
 
         <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
 
+        {/* Plan chip — Premium (gold) for a paid plan, Free Trial on trial */}
+        <PlanChip status={planStatus} className="hidden md:inline-flex" />
+
         {/* User menu */}
         <DropdownMenu>
           {/* Trigger itself renders a <button>; nesting another <button> causes a hydration error. */}
@@ -119,11 +125,17 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar }:
             className="flex items-center justify-center rounded-full transition-transform hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             aria-label={t.topbar.userMenu}
           >
-            <Avatar
-              className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
-              fallback={getInitials(userName)}
-              alt={userName || t.topbar.avatarAlt}
-            />
+            <span className="relative inline-flex">
+              <Avatar
+                className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
+                fallback={getInitials(userName)}
+                alt={userName || t.topbar.avatarAlt}
+              />
+              {/* The Premium crown sits on the avatar, slightly tilted. */}
+              {planStatus === "active" && (
+                <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
+              )}
+            </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
             {/* Base UI's Menu.GroupLabel throws outside a Menu.Group — the
@@ -132,7 +144,10 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar }:
             <DropdownMenuGroup>
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium truncate">{userName || t.topbar.userFallback}</p>
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    <span className="truncate">{userName || t.topbar.userFallback}</span>
+                    <PlanChip status={planStatus} />
+                  </p>
                   <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
                 </div>
               </DropdownMenuLabel>
@@ -167,6 +182,7 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard/purchases": t.nav.purchases,
     "/dashboard/refill": t.nav.refill,
     "/dashboard/stock": t.nav.stock,
+    "/dashboard/products": t.nav.products,
     "/dashboard/expenses": t.nav.expenses,
     "/dashboard/reports": t.nav.reports,
     "/dashboard/billing": t.nav.billing,

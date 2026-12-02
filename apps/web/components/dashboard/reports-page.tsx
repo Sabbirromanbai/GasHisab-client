@@ -26,6 +26,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   SkeletonRows,
   formatDate,
   productLabel,
@@ -56,6 +57,20 @@ const REPORT_TYPES = [
 type ReportType = (typeof REPORT_TYPES)[number]
 
 const DATED: ReportType[] = ["purchases", "sales", "refills", "expenses", "stock-movements"]
+
+/** Asia/Dhaka is a fixed UTC+6 (no DST). The report API treats from/to as
+ * inclusive ISO instants, so a yyyy-mm-dd Dhaka calendar date maps to
+ * [date 00:00 +06, date 23:59:59.999 +06] in UTC instants. */
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function dhakaDayStartIso(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) - DHAKA_OFFSET_MS).toISOString()
+}
+
+function dhakaDayEndIso(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) - DHAKA_OFFSET_MS + DAY_MS - 1).toISOString()
+}
 
 interface RefillReceiptRow {
   _id: string
@@ -89,17 +104,36 @@ export function ReportsPage() {
 
   const isDated = DATED.includes(type)
 
+  // Names are labels only — they must never kill the report. Each
+  // lookup settles independently; a failure leaves that map empty
+  // (cells fall back to "—") and raises the partial notice instead.
   const names = useApiData(
     async (signal) => {
-      const [customers, suppliers, products] = await Promise.all([
+      const [customersResult, suppliersResult, productsResult] = await Promise.allSettled([
         fetchCustomers({ limit: 100, signal }),
         fetchSuppliers({ signal }),
         fetchProducts(signal),
       ])
       return {
-        customer: new Map(customers.customers.map((c) => [c._id, c.name])),
-        supplier: new Map(suppliers.suppliers.map((s) => [s._id, s.name])),
-        product: new Map(products.map((p) => [p._id, productLabel(p)])),
+        customer: new Map(
+          customersResult.status === "fulfilled"
+            ? customersResult.value.customers.map((c) => [c._id, c.name] as const)
+            : []
+        ),
+        supplier: new Map(
+          suppliersResult.status === "fulfilled"
+            ? suppliersResult.value.suppliers.map((s) => [s._id, s.name] as const)
+            : []
+        ),
+        product: new Map(
+          productsResult.status === "fulfilled"
+            ? productsResult.value.map((p) => [p._id, productLabel(p)] as const)
+            : []
+        ),
+        partial:
+          customersResult.status === "rejected" ||
+          suppliersResult.status === "rejected" ||
+          productsResult.status === "rejected",
       }
     },
     []
@@ -109,8 +143,13 @@ export function ReportsPage() {
     (signal) =>
       fetchReport<AnyRow, Record<string, number>>({
         type,
-        from: isDated ? from : undefined,
-        to: isDated ? to : undefined,
+        // The backend treats from/to as inclusive ISO instants, so the
+        // yyyy-mm-dd input values (Asia/Dhaka calendar dates) must be
+        // converted to that day's Dhaka start/end instants — sending the
+        // raw date strings would query [00:00 UTC, 00:00 UTC + 1ms) and
+        // silently drop the whole "to" day plus 6 hours of the "from" day.
+        from: isDated ? dhakaDayStartIso(from) : undefined,
+        to: isDated ? dhakaDayEndIso(to) : undefined,
         page,
         limit: 50,
         signal,
@@ -207,6 +246,7 @@ export function ReportsPage() {
         <p className="ghd-rise text-sm text-muted-foreground">{t.pages.reports.snapshotNote}</p>
       )}
 
+      {names.data?.partial && <PartialNotice onRetry={names.reload} />}
       {report.loading && <SkeletonRows />}
       {report.error && <ErrorState onRetry={report.reload} />}
       {report.data && report.data.items.length === 0 && (

@@ -3,12 +3,15 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+  Ban,
   CalendarClock,
   Check,
+  Clock,
   Copy,
   CreditCard,
   HandCoins,
   ReceiptText,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react"
 
@@ -20,12 +23,15 @@ import {
   fetchSubscriptionPayments,
   formatCount,
   formatTaka,
+  requestSubscriptionCancellation,
   submitPaymentClaim,
+  withdrawSubscriptionCancellation,
   type ClaimMethod,
   type Subscription,
   type SubscriptionPayment,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
+import { SubscriptionCelebration } from "./celebration"
 import { useDashboardLanguage, type Lang } from "./language"
 import { BKASH_LOGO_URI, NAGAD_LOGO_URI, ROCKET_LOGO_URI } from "./payment-logos"
 import {
@@ -158,6 +164,9 @@ export function BillingPage() {
 
   return (
     <div className="space-y-6">
+      {/* One-time congratulations when a payment activates/extends the
+          plan (self-checking; renders nothing otherwise). */}
+      <SubscriptionCelebration />
       <PageHeader title={t.pages.billing.heading} sub={t.pages.billing.sub} />
 
       {loading && <SkeletonRows rows={3} />}
@@ -165,7 +174,12 @@ export function BillingPage() {
 
       {!loading && !error && data && (
         <>
-          <StatusCard subscription={data.subscription} />
+          {(data.subscription.status === "expired" ||
+            data.subscription.status === "cancelled") && (
+            <LockedNotice subscription={data.subscription} />
+          )}
+
+          <StatusCard subscription={data.subscription} onChanged={reload} />
 
           <section
             className={cn("ghd-rise rounded-3xl border border-border/70 bg-card p-6 sm:p-7", CARD_SHADOW)}
@@ -195,7 +209,13 @@ export function BillingPage() {
                 type="button"
                 onClick={pay}
                 disabled={paying}
-                className={cn(BTN_PRIMARY, "shrink-0")}
+                className={cn(
+                  BTN_PRIMARY,
+                  "shrink-0",
+                  (data?.subscription.status === "expired" ||
+                    data?.subscription.status === "cancelled") &&
+                    "ghd-cta-pulse"
+                )}
               >
                 <CreditCard className="size-4" aria-hidden="true" />
                 {paying
@@ -416,6 +436,7 @@ function ClaimForm({
   const { t } = useDashboardLanguage()
   const toast = useToast()
   const [method, setMethod] = React.useState<ClaimMethod>("bkash")
+  const [payerName, setPayerName] = React.useState("")
   const [trxId, setTrxId] = React.useState("")
   const [senderNumber, setSenderNumber] = React.useState("")
   const [invalid, setInvalid] = React.useState(false)
@@ -429,17 +450,19 @@ function ClaimForm({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
+    const name = payerName.trim()
     const trx = trxId.trim()
     const sender = senderNumber.replace(/[\s-]/g, "")
-    if (trx.length < 6 || !/^01\d{9}$/.test(sender)) {
+    if (!name || trx.length < 6 || !/^01\d{9}$/.test(sender)) {
       setInvalid(true)
       return
     }
     setInvalid(false)
     setBusy(true)
     try {
-      await submitPaymentClaim({ months, method, trxId: trx, senderNumber: sender })
+      await submitPaymentClaim({ months, method, payerName: name, trxId: trx, senderNumber: sender })
       toast.success(t.pages.billing.claimSubmittedToast)
+      setPayerName("")
       setTrxId("")
       setSenderNumber("")
       onSubmitted()
@@ -468,6 +491,22 @@ function ClaimForm({
       <p className="mx-auto mt-1.5 text-center text-sm leading-relaxed text-foreground/80 sm:mx-0 sm:text-left">
         {t.pages.billing.claimBody}
       </p>
+
+      {/* The payer's NAME comes first — it is the first thing the
+          owner matches against the wallet, before the TrxID. */}
+      <div className="mt-5 text-left">
+        <Field label={t.pages.billing.payerNameLabel}>
+          <input
+            className={cn(INPUT_CLASS, "bg-card")}
+            value={payerName}
+            onChange={(event) => setPayerName(event.target.value)}
+            placeholder={t.pages.billing.payerNamePlaceholder}
+            autoComplete="name"
+            maxLength={80}
+            aria-invalid={invalid}
+          />
+        </Field>
+      </div>
 
       <p className="mt-5 text-[13px] font-semibold text-foreground/85">
         {t.pages.billing.claimMethodLabel}
@@ -536,9 +575,86 @@ function ClaimForm({
   )
 }
 
-function StatusCard({ subscription }: { subscription: Subscription }) {
+/**
+ * The locked-state notice — shown ONLY when the plan has expired or
+ * was admin-cancelled (the state where every other screen is frozen).
+ * A designed card, not a system banner: a brand-toned shimmer rides
+ * the top edge, the clock/ban icon breathes in a pulse ring, and the
+ * copy settles in line by line — the honest message being "paused,
+ * not lost": the date it ended, the reassurance that every record is
+ * safe, and the way back (renew below, or call/WhatsApp the owner).
+ * The date always comes from the subscription DTO, never hard-coded.
+ */
+function LockedNotice({ subscription }: { subscription: Subscription }) {
   const { lang, t } = useDashboardLanguage()
+  const cancelled = subscription.status === "cancelled"
+  const endDate = formatDate(subscription.currentPeriodEnd, lang)
+  const Icon = cancelled ? Ban : Clock
+
+  return (
+    <section
+      className="ghd-rise relative overflow-hidden rounded-3xl border border-[#e9a13b]/55 bg-[#e9a13b]/[0.08] shadow-[0_1px_2px_rgb(12_53_39/0.05),0_24px_48px_-24px_rgb(154_106_20/0.55)] dark:border-amber-300/30 dark:bg-amber-300/[0.06] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_24px_48px_-24px_rgb(0_0_0/0.8)]"
+      role="alert"
+    >
+      <div className="ghd-lock-shimmer h-1.5 w-full" aria-hidden="true" />
+      <div className="p-6 sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <span className="ghd-lock-pulse inline-flex shrink-0 self-start rounded-full bg-[#b3271e]/10 p-3 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/25">
+            <Icon className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2
+              className="ghd-lock-line text-lg font-black tracking-tight sm:text-xl"
+              style={{ animationDelay: "80ms" }}
+            >
+              {cancelled ? t.pages.billing.lockedCancelledTitle : t.pages.billing.lockedExpiredTitle}
+            </h2>
+            <p
+              className="ghd-lock-line mt-2 text-sm leading-relaxed text-foreground/85"
+              style={{ animationDelay: "180ms" }}
+            >
+              {cancelled
+                ? t.pages.billing.lockedCancelledBody(endDate)
+                : t.pages.billing.lockedExpiredBody(endDate)}
+            </p>
+            <p
+              className="ghd-lock-line mt-3 flex items-start gap-2 text-sm leading-relaxed font-semibold text-[#175c3a] dark:text-green-300"
+              style={{ animationDelay: "280ms" }}
+            >
+              <ShieldCheck className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              {t.pages.billing.lockedDataSafe}
+            </p>
+            <p
+              className="ghd-lock-line mt-2 text-sm leading-relaxed text-foreground/85"
+              style={{ animationDelay: "360ms" }}
+            >
+              {cancelled ? t.pages.billing.lockedCancelledRenewLine : t.pages.billing.lockedRenewLine}
+            </p>
+            <p
+              className="ghd-lock-line mt-3 text-sm font-bold tabular-nums"
+              style={{ animationDelay: "440ms" }}
+            >
+              {t.pages.billing.lockedHelp(displayPaymentNumber(lang))}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function StatusCard({
+  subscription,
+  onChanged,
+}: {
+  subscription: Subscription
+  onChanged: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
   const expired = subscription.status === "expired"
+  const cancelled = subscription.status === "cancelled"
+  const locked = expired || cancelled
   const trial = subscription.isTrial || subscription.status === "trial"
 
   // Progress through the current period, from the backend's own dates.
@@ -548,7 +664,7 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
     Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
       ? Math.max(1, Math.round((endMs - startMs) / 86_400_000))
       : Math.max(1, subscription.daysLeft)
-  const fraction = expired
+  const fraction = locked
     ? 0
     : Math.min(1, Math.max(0, subscription.daysLeft / totalDays))
 
@@ -556,11 +672,45 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
   // (dashboard.css .ghd-ring-arc, driven by the two custom properties).
   const RING_R = 52
   const RING_C = 2 * Math.PI * RING_R
-  const ringStroke = expired || subscription.daysLeft <= 1
+  const ringStroke = locked || subscription.daysLeft <= 1
     ? "stroke-[#b3271e] dark:stroke-red-400"
     : subscription.daysLeft <= 4
       ? "stroke-[#e9a13b]"
       : "stroke-[#175c3a] dark:stroke-green-400"
+
+  // Cancellation-request state (dealer asks; the platform owner decides).
+  const [confirmingCancel, setConfirmingCancel] = React.useState(false)
+  const [cancelReason, setCancelReason] = React.useState("")
+  const [requesting, setRequesting] = React.useState(false)
+  const [withdrawing, setWithdrawing] = React.useState(false)
+
+  const sendCancelRequest = async () => {
+    setRequesting(true)
+    try {
+      await requestSubscriptionCancellation(cancelReason.trim() || undefined)
+      toast.success(t.pages.billing.requestCancelSentToast)
+      setConfirmingCancel(false)
+      setCancelReason("")
+      onChanged()
+    } catch {
+      toast.error(t.pages.billing.requestCancelFailedToast)
+    } finally {
+      setRequesting(false)
+    }
+  }
+
+  const withdraw = async () => {
+    setWithdrawing(true)
+    try {
+      await withdrawSubscriptionCancellation()
+      toast.success(t.pages.billing.withdrawnToast)
+      onChanged()
+    } catch {
+      toast.error(t.pages.billing.withdrawFailedToast)
+    } finally {
+      setWithdrawing(false)
+    }
+  }
 
   return (
     <section
@@ -579,6 +729,10 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
           <span className="ghd-shine inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#e9a13b]/15 px-3 py-1.5 text-[11px] font-black tracking-wide text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/30 dark:text-amber-300 dark:ring-amber-300/25">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {t.pages.billing.trialBadge}
+          </span>
+        ) : cancelled ? (
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[#b3271e]/10 px-3 py-1.5 text-[11px] font-black tracking-wide text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
+            {t.billing.statusCancelled}
           </span>
         ) : expired ? (
           <span className="inline-flex shrink-0 items-center rounded-full bg-[#b3271e]/10 px-3 py-1.5 text-[11px] font-black tracking-wide text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
@@ -628,9 +782,9 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            {expired ? (
+            {locked ? (
               <span className="px-3 text-sm leading-tight font-black text-[#b3271e] dark:text-red-300">
-                {t.billing.statusExpired}
+                {cancelled ? t.billing.statusCancelled : t.billing.statusExpired}
               </span>
             ) : (
               <>
@@ -651,15 +805,23 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
 
         <div className="min-w-0 flex-1">
           <p className="text-[24px] leading-snug font-black tracking-tight sm:text-[28px]">
-            {expired
-              ? t.billing.statusExpired
-              : t.pages.billing.daysRemaining(
-                  formatCount(Math.max(0, subscription.daysLeft), lang),
-                  subscription.daysLeft === 1
-                )}
+            {cancelled
+              ? t.billing.statusCancelled
+              : expired
+                ? t.billing.statusExpired
+                : t.pages.billing.daysRemaining(
+                    formatCount(Math.max(0, subscription.daysLeft), lang),
+                    subscription.daysLeft === 1
+                  )}
           </p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground sm:mx-0">
-            {expired ? t.pages.billing.expiredNote : trial ? t.pages.billing.trialNote : t.pages.billing.activeNote}
+            {cancelled
+              ? t.pages.billing.statusCancelledNote
+              : expired
+                ? t.pages.billing.expiredNote
+                : trial
+                  ? t.pages.billing.trialNote
+                  : t.pages.billing.activeNote}
           </p>
           <dl className="mx-auto mt-5 grid max-w-md grid-cols-2 gap-3 sm:mx-0">
             <div className="rounded-2xl bg-muted/60 px-4 py-3 ring-1 ring-inset ring-border/50">
@@ -681,6 +843,76 @@ function StatusCard({ subscription }: { subscription: Subscription }) {
           </dl>
         </div>
       </div>
+
+      {/* Cancellation is the platform owner's decision, never the
+          dealer's: a running plan offers a REQUEST (with an optional
+          reason); a pending request shows its state with a way back. */}
+      {!locked &&
+        (subscription.cancelRequest?.status === "pending" ? (
+          <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#e9a13b]/45 bg-[#e9a13b]/10 px-5 py-4 sm:flex-row sm:items-center dark:border-amber-300/25 dark:bg-amber-300/[0.07]">
+            <div className="min-w-0 flex-1">
+              <span className="inline-flex items-center rounded-full bg-[#e9a13b]/20 px-2.5 py-1 text-[11px] font-black tracking-wide text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/35 dark:text-amber-300 dark:ring-amber-300/25">
+                {t.pages.billing.cancelPendingChip}
+              </span>
+              <p className="mt-2 text-sm leading-relaxed text-foreground/85">
+                {t.pages.billing.cancelPendingNote}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={withdrawing}
+              onClick={withdraw}
+              className="inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-border bg-card px-4 text-sm font-semibold shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:opacity-60"
+            >
+              {t.pages.billing.withdrawCancel}
+            </button>
+          </div>
+        ) : confirmingCancel ? (
+          <div className="ghd-rise mt-6 rounded-2xl border border-[#b3271e]/25 bg-[#b3271e]/[0.05] px-5 py-4 dark:border-red-400/25 dark:bg-red-400/[0.06]">
+            <h3 className="text-sm font-black tracking-tight">{t.pages.billing.requestCancelTitle}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
+              {t.pages.billing.requestCancelBody}
+            </p>
+            <div className="mt-4 text-left">
+              <Field label={t.pages.billing.requestCancelReasonLabel}>
+                <input
+                  className={cn(INPUT_CLASS, "bg-card")}
+                  value={cancelReason}
+                  onChange={(event) => setCancelReason(event.target.value)}
+                  placeholder={t.pages.billing.requestCancelReasonPlaceholder}
+                  maxLength={200}
+                />
+              </Field>
+            </div>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmingCancel(false)}
+                className="inline-flex h-10 items-center justify-center rounded-full px-4 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {t.billing.dismiss}
+              </button>
+              <button
+                type="button"
+                disabled={requesting}
+                onClick={sendCancelRequest}
+                className="inline-flex h-10 items-center justify-center rounded-full bg-[#b3271e] px-4 text-sm font-bold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#961d16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:opacity-60 dark:bg-red-700 dark:hover:bg-red-600"
+              >
+                {requesting ? t.pages.billing.requestCancelSubmitting : t.pages.billing.requestCancelSubmit}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-6 border-t border-dashed border-border pt-4 text-center sm:text-right">
+            <button
+              type="button"
+              onClick={() => setConfirmingCancel(true)}
+              className="inline-flex items-center rounded-full px-3 py-1.5 text-[13px] font-bold text-[#b3271e] underline-offset-4 transition-colors hover:bg-[#b3271e]/[0.06] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-red-300 dark:hover:bg-red-400/10"
+            >
+              {t.pages.billing.requestCancel}
+            </button>
+          </div>
+        ))}
     </section>
   )
 }

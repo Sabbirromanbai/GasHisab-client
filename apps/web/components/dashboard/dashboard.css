@@ -456,6 +456,115 @@
   pointer-events: none;
 }
 
+/* ---------- Billing: locked (expired / cancelled) notice card ---------- */
+/* The paused-plan card: a slow brand-toned shimmer rides the top edge
+   (LPG red -> warm amber -> brand green, no gradients-as-decoration —
+   a single moving accent line), the clock icon breathes inside a
+   pulse ring, and the copy settles in line by line. Transforms and
+   opacity only, so it stays at 60fps on a cheap phone. */
+@keyframes ghd-lock-shimmer {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.ghd-lock-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    #b3271e 0%,
+    #e9a13b 25%,
+    #175c3a 50%,
+    #e9a13b 75%,
+    #b3271e 100%
+  );
+  background-size: 200% 100%;
+  animation: ghd-lock-shimmer 7s linear infinite;
+}
+
+@keyframes ghd-lock-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.ghd-lock-pulse {
+  position: relative;
+  isolation: isolate;
+}
+.ghd-lock-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #e9a13b;
+  animation: ghd-lock-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes ghd-lock-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ghd-lock-line {
+  opacity: 0;
+  animation: ghd-lock-line-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The renewal CTA while locked: a tasteful brand-green breathing
+   shadow — an invitation, not an alarm. */
+@keyframes ghd-cta-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 2px rgb(12 53 39 / 0.08),
+      0 14px 30px -12px rgb(23 92 58 / 0.55);
+  }
+  50% {
+    box-shadow:
+      0 1px 2px rgb(12 53 39 / 0.08),
+      0 18px 40px -10px rgb(23 92 58 / 0.8);
+  }
+}
+
+.ghd-cta-pulse {
+  animation: ghd-cta-pulse 2.8s ease-in-out infinite;
+}
+
+/* ---------- Premium crown: gentle float on the avatar ---------- */
+@keyframes ghd-crown-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-10deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-6deg);
+  }
+}
+
+.ghd-crown {
+  animation: ghd-crown-float 3.2s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
 /* ---------- Reduced motion: everything settles ---------- */
 @media (prefers-reduced-motion: reduce) {
   .gh-dash *,
@@ -468,9 +577,17 @@
 
   .ghd-rise,
   .ghd-page-in,
-  .ghd-title-in {
+  .ghd-title-in,
+  .ghd-lock-line {
     opacity: 1;
     transform: none;
+  }
+
+  .ghd-lock-shimmer,
+  .ghd-lock-pulse::after,
+  .ghd-cta-pulse,
+  .ghd-crown {
+    animation: none;
   }
 
   .ghd-bar,

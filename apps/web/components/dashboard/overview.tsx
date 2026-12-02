@@ -29,6 +29,7 @@ import {
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
 import { useToast } from "@/components/toast"
 import { MoneySplitCard, SalesTrendCard } from "./charts"
+import { SubscriptionCelebration } from "./celebration"
 import { useDashboardLanguage, type Lang } from "./language"
 
 /**
@@ -512,6 +513,9 @@ export function DashboardOverview() {
 
   return (
     <div className="space-y-6">
+      {/* One-time congratulations when a payment activates/extends the
+          plan (self-checking; renders nothing otherwise). */}
+      <SubscriptionCelebration />
       <div className="ghd-rise flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold tracking-[0.16em] text-[#b3271e] uppercase dark:text-red-400">

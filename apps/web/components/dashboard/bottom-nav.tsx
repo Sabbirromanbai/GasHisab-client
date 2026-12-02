@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   ClipboardCheck,
+  CreditCard,
   LayoutDashboard,
   LayoutGrid,
   Package,
@@ -30,7 +31,14 @@ import { useAdminAccess } from "./admin-access"
  * z-30 sits below the drawer (z-40) and its backdrop, so opening the
  * drawer dims and covers the bar like the rest of the page.
  */
-export function MobileBottomNav({ onMore }: { onMore: () => void }) {
+export function MobileBottomNav({
+  onMore,
+  locked,
+}: {
+  onMore: () => void
+  /** Subscription lock: the only tenant tab left is Billing. */
+  locked?: boolean
+}) {
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
@@ -38,7 +46,15 @@ export function MobileBottomNav({ onMore }: { onMore: () => void }) {
   const inAdminSection = pathname === "/admin" || pathname.startsWith("/admin/")
   const showClaims = isAdmin && inAdminSection
 
-  const tabs = [
+  const tabs = locked && !inAdminSection ? [
+    {
+      key: "billing",
+      href: "/dashboard/billing",
+      icon: CreditCard,
+      label: t.nav.billing,
+      active: pathname === "/dashboard/billing",
+    },
+  ] : [
     {
       key: "overview",
       href: "/dashboard",

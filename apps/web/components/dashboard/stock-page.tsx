@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { ArrowDownToLine, ArrowUpFromLine, Package } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -26,6 +27,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   Sheet,
   SkeletonRows,
   formatDate,
@@ -68,11 +70,38 @@ export function StockPage() {
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [stockReport, products] = await Promise.all([
+      // Partial-load resilience: if only one of the two fetches fails,
+      // render what DID load under a partial notice instead of killing
+      // the whole page. Both failing is still the full error state.
+      const [stockResult, productsResult] = await Promise.allSettled([
         fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
         fetchProducts(signal),
       ])
-      return { rows: stockReport.items, totals: stockReport.totals, products }
+      if (stockResult.status === "rejected" && productsResult.status === "rejected") {
+        throw stockResult.reason
+      }
+      const stockReport = stockResult.status === "fulfilled" ? stockResult.value : null
+      const rows = stockReport?.items ?? []
+      // Products failed but stock loaded: synthesize minimal cards from
+      // the stock rows (title falls back to "Unknown product").
+      const products: Product[] =
+        productsResult.status === "fulfilled"
+          ? productsResult.value
+          : rows.map((row) => ({
+              _id: row.productId,
+              brand: "",
+              cylinderSizeKg: 0,
+              purchasePrice: 0,
+              sellingPrice: 0,
+              status: "active",
+              kind: "lpg_cylinder",
+            }))
+      return {
+        rows,
+        totals: stockReport?.totals ?? { newQty: 0, fullQty: 0, emptyQty: 0, damagedQty: 0, rejectedQty: 0 },
+        products,
+        partial: stockResult.status === "rejected" || productsResult.status === "rejected",
+      }
     },
     []
   )
@@ -120,8 +149,18 @@ export function StockPage() {
         <h2 className="ghd-rise text-lg font-bold tracking-tight">{t.pages.stock.currentTitle}</h2>
         {loading && <SkeletonRows />}
         {error && <ErrorState onRetry={reload} />}
+        {data && data.partial && <PartialNotice onRetry={reload} />}
         {data && data.products.length === 0 && (
-          <EmptyState icon={Package} title={t.pages.stock.emptyTitle} body={t.pages.stock.emptyBody} />
+          <EmptyState
+            icon={Package}
+            title={t.pages.stock.emptyTitle}
+            body={t.pages.stock.emptyBody}
+            action={
+              <Link href="/dashboard/products" className={BTN_PRIMARY}>
+                {t.pages.stock.addProductsButton}
+              </Link>
+            }
+          />
         )}
         {data && data.products.length > 0 && (
           <>
@@ -139,7 +178,9 @@ export function StockPage() {
                     style={{ animationDelay: `${Math.min(i, 6) * 70}ms` }}
                   >
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="truncate text-[15px] font-bold">{productLabel(product)}</h3>
+                      <h3 className="truncate text-[15px] font-bold">
+                        {product.brand ? productLabel(product) : t.pages.stock.unknownProduct}
+                      </h3>
                       <p className="shrink-0 text-sm text-muted-foreground">
                         {t.pages.stock.totalLabel}:{" "}
                         <strong className="text-base font-black text-foreground tabular-nums">

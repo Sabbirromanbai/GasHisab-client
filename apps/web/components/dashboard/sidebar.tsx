@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ShoppingCart,
   Package,
+  Boxes,
   Users,
   BarChart3,
   ChevronLeft,
@@ -35,6 +36,7 @@ const navigation = [
   { key: "purchases", href: "/dashboard/purchases", icon: Truck },
   { key: "refill", href: "/dashboard/refill", icon: Repeat },
   { key: "stock", href: "/dashboard/stock", icon: Package },
+  { key: "products", href: "/dashboard/products", icon: Boxes },
   { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
   { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
   { key: "billing", href: "/dashboard/billing", icon: CreditCard },
@@ -55,12 +57,17 @@ interface SidebarProps {
   collapsed: boolean
   onToggle: () => void
   className?: string
+  /** Subscription lock: only Billing stays in the tenant menu. */
+  locked?: boolean
 }
 
-export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
+export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps) {
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
+  const visibleNavigation = locked
+    ? navigation.filter((item) => item.key === "billing")
+    : navigation
 
   return (
     <aside
@@ -111,7 +118,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
             </p>
           )}
           <ul className="space-y-1" role="list">
-            {navigation.map((item) => {
+            {visibleNavigation.map((item) => {
               const label = t.nav[item.key]
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               return (

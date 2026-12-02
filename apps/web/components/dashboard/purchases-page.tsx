@@ -7,6 +7,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   createPurchase,
   createSupplier,
+  fetchBrands,
   fetchProducts,
   fetchPurchasePayments,
   fetchPurchases,
@@ -18,6 +19,8 @@ import {
   poishaToTakaInput,
   recordPurchasePayment,
   takaToPoisha,
+  updateSupplier,
+  type CatalogBrand,
   type PaymentMethod,
   type Purchase,
   type Supplier,
@@ -32,6 +35,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   PaymentForm,
   SELECT_CLASS,
   Sheet,
@@ -54,17 +58,35 @@ import {
 export function PurchasesPage() {
   const { t } = useDashboardLanguage()
   const [purchaseFormOpen, setPurchaseFormOpen] = React.useState(false)
-  const [supplierFormOpen, setSupplierFormOpen] = React.useState(false)
+  const [supplierSheet, setSupplierSheet] = React.useState<
+    { mode: "create" } | { mode: "edit"; supplier: Supplier } | null
+  >(null)
   const [balances, setBalances] = React.useState<Record<string, number | null>>({})
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [purchases, suppliers, products] = await Promise.all([
-        fetchPurchases({ signal }),
-        fetchSuppliers({ signal }),
-        fetchProducts(signal),
-      ])
-      return { purchases, suppliers: suppliers.suppliers, products }
+      // Purchases are primary: their failure is the page error state.
+      // Suppliers/products/brands feed the forms and labels, so a
+      // failure there degrades to a partial notice over the purchases
+      // that DID load — never a dead page for one broken fetch.
+      const [purchasesResult, suppliersResult, productsResult, brandsResult] =
+        await Promise.allSettled([
+          fetchPurchases({ signal }),
+          fetchSuppliers({ signal }),
+          fetchProducts(signal),
+          fetchBrands(signal),
+        ])
+      if (purchasesResult.status === "rejected") throw purchasesResult.reason
+      return {
+        purchases: purchasesResult.value,
+        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : [],
+        products: productsResult.status === "fulfilled" ? productsResult.value : [],
+        brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
+        partial:
+          suppliersResult.status === "rejected" ||
+          productsResult.status === "rejected" ||
+          brandsResult.status === "rejected",
+      }
     },
     []
   )
@@ -105,12 +127,14 @@ export function PurchasesPage() {
         }
       />
 
+      {data && data.partial && <PartialNotice onRetry={reload} />}
+
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="ghd-rise text-lg font-bold tracking-tight">{t.pages.purchases.suppliersTitle}</h2>
           <button
             type="button"
-            onClick={() => setSupplierFormOpen(true)}
+            onClick={() => setSupplierSheet({ mode: "create" })}
             className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
           >
             + {t.pages.purchases.addSupplier}
@@ -125,7 +149,13 @@ export function PurchasesPage() {
         {data && data.suppliers.length > 0 && (
           <ul className="grid gap-3 sm:grid-cols-2" role="list">
             {data.suppliers.map((supplier, i) => (
-              <SupplierCard key={supplier._id} supplier={supplier} index={i} duePoisha={balances[supplier._id]} />
+              <SupplierCard
+                key={supplier._id}
+                supplier={supplier}
+                index={i}
+                duePoisha={balances[supplier._id]}
+                onEdit={() => setSupplierSheet({ mode: "edit", supplier })}
+              />
             ))}
           </ul>
         )}
@@ -173,13 +203,25 @@ export function PurchasesPage() {
           />
         </Sheet>
       )}
-      <Sheet open={supplierFormOpen} title={t.pages.purchases.supplierFormTitle} onClose={() => setSupplierFormOpen(false)}>
-        <SupplierForm
-          onDone={() => {
-            setSupplierFormOpen(false)
-            reload()
-          }}
-        />
+      <Sheet
+        open={supplierSheet !== null}
+        title={
+          supplierSheet?.mode === "edit"
+            ? t.pages.purchases.supplierEditTitle
+            : t.pages.purchases.supplierFormTitle
+        }
+        onClose={() => setSupplierSheet(null)}
+      >
+        {supplierSheet && data && (
+          <SupplierForm
+            brands={data.brands}
+            supplier={supplierSheet.mode === "edit" ? supplierSheet.supplier : undefined}
+            onDone={() => {
+              setSupplierSheet(null)
+              reload()
+            }}
+          />
+        )}
       </Sheet>
     </div>
   )
@@ -189,10 +231,12 @@ function SupplierCard({
   supplier,
   index,
   duePoisha,
+  onEdit,
 }: {
   supplier: Supplier
   index: number
   duePoisha: number | null | undefined
+  onEdit: () => void
 }) {
   const { lang, t } = useDashboardLanguage()
   const phone = supplier.mobile || supplier.contact?.phone
@@ -209,7 +253,16 @@ function SupplierCard({
             {supplier.address ? ` · ${supplier.address}` : ""}
           </p>
         </div>
-        {supplier.status !== "active" && <StatusBadge status={supplier.status} />}
+        <span className="flex shrink-0 items-center gap-2">
+          {supplier.status !== "active" && <StatusBadge status={supplier.status} />}
+          <button
+            type="button"
+            onClick={onEdit}
+            className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+          >
+            {t.common.edit}
+          </button>
+        </span>
       </div>
       {supplier.brandAuthorizations.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t.pages.purchases.brandsLabel}>
@@ -239,16 +292,51 @@ function SupplierCard({
   )
 }
 
-function SupplierForm({ onDone }: { onDone: () => void }) {
+/**
+ * Supplier create/edit. The refill brands are a multi-select of the
+ * catalog brands (shared + own) — each ticked brand is saved as a
+ * `brandAuthorizations` entry carrying BOTH the legacy brand-code
+ * string and the catalog brandId, the two keys the refill service
+ * matches on. Authorizations that predate the catalog (no matching
+ * brand entry) are preserved untouched so an edit never silently
+ * drops a plant's refill permission.
+ */
+function SupplierForm({
+  brands,
+  supplier,
+  onDone,
+}: {
+  brands: CatalogBrand[]
+  supplier?: Supplier
+  onDone: () => void
+}) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
-  const [name, setName] = React.useState("")
-  const [phone, setPhone] = React.useState("")
-  const [email, setEmail] = React.useState("")
-  const [address, setAddress] = React.useState("")
-  const [brands, setBrands] = React.useState("")
+  const [name, setName] = React.useState(supplier?.name ?? "")
+  const [phone, setPhone] = React.useState(supplier?.mobile || supplier?.contact?.phone || "")
+  const [email, setEmail] = React.useState(supplier?.contact?.email ?? "")
+  const [address, setAddress] = React.useState(supplier?.address ?? "")
+  const [selectedBrandIds, setSelectedBrandIds] = React.useState<Set<string>>(() => {
+    const ids = new Set<string>()
+    for (const auth of supplier?.brandAuthorizations ?? []) {
+      const match = brands.find(
+        (b) => (auth.brandId && b._id === auth.brandId) || b.code === auth.brand
+      )
+      if (match) ids.add(match._id)
+    }
+    return ids
+  })
   const [busy, setBusy] = React.useState(false)
   const [nameError, setNameError] = React.useState(false)
+
+  const toggleBrand = (brandId: string) => {
+    setSelectedBrandIds((current) => {
+      const next = new Set(current)
+      if (next.has(brandId)) next.delete(brandId)
+      else next.add(brandId)
+      return next
+    })
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -258,19 +346,35 @@ function SupplierForm({ onDone }: { onDone: () => void }) {
     }
     setBusy(true)
     try {
-      const brandAuthorizations = brands
-        .split(",")
-        .map((b) => b.trim().toLowerCase())
-        .filter(Boolean)
-        .map((brand) => ({ brand }))
-      await createSupplier({
+      const chosen = brands.filter((b) => selectedBrandIds.has(b._id))
+      // Keep authorizations with no catalog counterpart (legacy strings).
+      const preserved = (supplier?.brandAuthorizations ?? [])
+        .filter((auth) => !brands.some((b) => b._id === auth.brandId || b.code === auth.brand))
+        .map((auth) => ({
+          brand: auth.brand,
+          ...(auth.brandId ? { brandId: auth.brandId } : {}),
+          status: (auth.status === "inactive" ? "inactive" : "active") as "active" | "inactive",
+        }))
+      const brandAuthorizations = [
+        ...preserved,
+        ...chosen
+          .filter((b) => !preserved.some((p) => p.brand === b.code))
+          .map((b) => ({ brand: b.code, brandId: b._id, status: "active" as const })),
+      ]
+      const payload = {
         name: name.trim(),
         mobile: phone.trim() || undefined,
         email: email.trim() || undefined,
         address: address.trim() || undefined,
-        brandAuthorizations: brandAuthorizations.length > 0 ? brandAuthorizations : undefined,
-      })
-      toast.success(t.pages.purchases.supplierAdded)
+        brandAuthorizations,
+      }
+      if (supplier) {
+        await updateSupplier(supplier._id, payload)
+        toast.success(t.pages.purchases.supplierUpdated)
+      } else {
+        await createSupplier(payload)
+        toast.success(t.pages.purchases.supplierAdded)
+      }
       onDone()
     } catch {
       toast.error(t.common.somethingWrong)
@@ -295,8 +399,36 @@ function SupplierForm({ onDone }: { onDone: () => void }) {
       <Field label={t.common.address}>
         <input className={INPUT_CLASS} value={address} onChange={(event) => setAddress(event.target.value)} />
       </Field>
-      <Field label={t.pages.purchases.brandsLabel} hint={t.pages.purchases.brandsHint}>
-        <input className={INPUT_CLASS} value={brands} onChange={(event) => setBrands(event.target.value)} placeholder="Bashundhara, Beximco" />
+      <Field label={t.pages.purchases.brandsLabel} hint={brands.length > 0 ? t.pages.purchases.brandsHint : undefined}>
+        {brands.length === 0 ? (
+          <p className="rounded-xl bg-muted/50 px-3.5 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
+            {t.pages.purchases.brandsEmpty}
+          </p>
+        ) : (
+          <span className="flex flex-wrap gap-2">
+            {brands
+              .filter((b) => b.status === "active")
+              .map((brand) => {
+                const selected = selectedBrandIds.has(brand._id)
+                return (
+                  <button
+                    key={brand._id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleBrand(brand._id)}
+                    className={cn(
+                      "rounded-full px-3.5 py-2 text-sm font-bold ring-1 ring-inset transition-all duration-200 focus-visible:outline-2 focus-visible:outline-ring",
+                      selected
+                        ? "bg-[#175c3a] text-white ring-[#175c3a] dark:bg-green-700 dark:ring-green-700"
+                        : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
+                    )}
+                  >
+                    {brand.nameEn}
+                  </button>
+                )
+              })}
+          </span>
+        )}
       </Field>
       <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
         {busy ? t.common.saving : t.common.save}

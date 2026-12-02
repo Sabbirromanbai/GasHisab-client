@@ -2,10 +2,14 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeft, ReceiptText } from "lucide-react"
+import { ArrowLeft, ReceiptText, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  adminApproveCancelRequest,
+  adminCancelSubscription,
+  adminDeleteDealer,
+  adminDismissCancelRequest,
   adminExtendSubscription,
   fetchAdminBusiness,
   formatCount,
@@ -14,10 +18,12 @@ import {
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { PlanChip, PremiumCrown } from "./premium-badge"
 import {
   ConfirmDialog,
   NotAuthorizedState,
   SubscriptionChip,
+  formatDateTime,
   useAdminData,
 } from "./admin-bits"
 import {
@@ -54,6 +60,12 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
   const [note, setNote] = React.useState("")
   const [confirming, setConfirming] = React.useState(false)
   const [extending, setExtending] = React.useState(false)
+  const [confirmingCancel, setConfirmingCancel] = React.useState(false)
+  const [cancelling, setCancelling] = React.useState(false)
+  const [confirmingApprove, setConfirmingApprove] = React.useState(false)
+  const [requestBusy, setRequestBusy] = React.useState(false)
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
 
   if (error === "forbidden") return <NotAuthorizedState />
 
@@ -81,6 +93,61 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
       toast.error(t.admin.detail.extendFailed)
     } finally {
       setExtending(false)
+    }
+  }
+
+  const cancel = async () => {
+    setCancelling(true)
+    try {
+      await adminCancelSubscription(businessId)
+      toast.success(t.admin.detail.cancelledToast)
+      setConfirmingCancel(false)
+      reload()
+    } catch {
+      toast.error(t.admin.detail.cancelFailed)
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const approveRequest = async () => {
+    setRequestBusy(true)
+    try {
+      await adminApproveCancelRequest(businessId)
+      toast.success(t.admin.detail.requestApprovedToast)
+      setConfirmingApprove(false)
+      reload()
+    } catch {
+      toast.error(t.admin.detail.requestActionFailed)
+    } finally {
+      setRequestBusy(false)
+    }
+  }
+
+  const dismissRequest = async () => {
+    setRequestBusy(true)
+    try {
+      await adminDismissCancelRequest(businessId)
+      toast.success(t.admin.detail.requestDismissedToast)
+      reload()
+    } catch {
+      toast.error(t.admin.detail.requestActionFailed)
+    } finally {
+      setRequestBusy(false)
+    }
+  }
+
+  const deleteDealer = async () => {
+    setDeleting(true)
+    try {
+      await adminDeleteDealer(businessId)
+      toast.success(t.admin.detail.deletedToast)
+      setConfirmingDelete(false)
+      reload()
+    } catch {
+      toast.error(t.admin.detail.deleteFailed)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -119,6 +186,18 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
 
       {data && business && (
         <>
+          {business.status === "deleted" && (
+            <div
+              className="ghd-rise flex items-start gap-3 rounded-2xl bg-[#b3271e]/10 px-5 py-4 ring-1 ring-inset ring-[#b3271e]/25 dark:bg-red-400/[0.08] dark:ring-red-400/25"
+              role="alert"
+            >
+              <Trash2 className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#b3271e] dark:text-red-300" aria-hidden="true" />
+              <p className="text-sm leading-relaxed font-semibold text-[#7a1610] dark:text-red-200">
+                {t.admin.detail.deletedBanner}
+              </p>
+            </div>
+          )}
+
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Owner + business facts */}
             <section
@@ -172,9 +251,15 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
               style={{ animationDelay: "120ms" }}
             >
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-bold tracking-tight">{t.admin.detail.subscriptionTitle}</h2>
+                <h2 className="flex items-center gap-2 text-base font-bold tracking-tight">
+                  {subscription?.status === "active" && <PremiumCrown className="h-5 w-5" />}
+                  {t.admin.detail.subscriptionTitle}
+                </h2>
                 {subscription && (
-                  <SubscriptionChip status={subscription.status} isTrial={subscription.isTrial} />
+                  <span className="flex items-center gap-1.5">
+                    <SubscriptionChip status={subscription.status} isTrial={subscription.isTrial} />
+                    <PlanChip status={subscription.status} />
+                  </span>
                 )}
               </div>
 
@@ -183,10 +268,12 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                   <p className="mt-4 text-[26px] leading-none font-black tracking-tight">
                     {subscription.status === "expired"
                       ? t.billing.statusExpired
-                      : t.admin.detail.daysLeft(
-                          formatCount(Math.max(0, subscription.daysLeft), lang),
-                          subscription.daysLeft === 1
-                        )}
+                      : subscription.status === "cancelled"
+                        ? t.billing.statusCancelled
+                        : t.admin.detail.daysLeft(
+                            formatCount(Math.max(0, subscription.daysLeft), lang),
+                            subscription.daysLeft === 1
+                          )}
                   </p>
                   <dl className="mt-4 grid grid-cols-2 gap-3">
                     <div className="rounded-2xl bg-muted/60 px-4 py-3 ring-1 ring-inset ring-border/50">
@@ -211,6 +298,49 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                 <p className="mt-4 text-sm text-muted-foreground">{t.admin.dealers.noSubscription}</p>
               )}
 
+              {/* A pending cancellation request from the dealer: the
+                  admin decides — approve cancels now, dismiss clears. */}
+              {subscription?.cancelRequest?.status === "pending" && business.status !== "deleted" && (
+                <div className="mt-6 rounded-2xl border border-[#e9a13b]/50 bg-[#e9a13b]/10 px-5 py-4 dark:border-amber-300/25 dark:bg-amber-300/[0.07]">
+                  <h3 className="text-sm font-black tracking-tight text-[#9a6a14] dark:text-amber-300">
+                    {t.admin.detail.cancelRequestTitle}
+                  </h3>
+                  <dl className="mt-3 space-y-1.5 text-sm">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="shrink-0 text-muted-foreground">{t.admin.detail.cancelRequestReasonLabel}</dt>
+                      <dd className="text-right font-semibold">
+                        {subscription.cancelRequest.reason || t.admin.detail.noReason}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="shrink-0 text-muted-foreground">{t.admin.detail.cancelRequestAtLabel}</dt>
+                      <dd className="font-semibold tabular-nums">
+                        {formatDateTime(subscription.cancelRequest.requestedAt ?? undefined, lang)}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      disabled={requestBusy}
+                      onClick={() => setConfirmingApprove(true)}
+                      className="inline-flex h-10 items-center justify-center rounded-full bg-[#b3271e] px-4 text-sm font-bold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#961d16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:opacity-60 dark:bg-red-700 dark:hover:bg-red-600"
+                    >
+                      {t.admin.detail.approveCancelButton}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestBusy}
+                      onClick={dismissRequest}
+                      className="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-4 text-sm font-semibold shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:opacity-60"
+                    >
+                      {t.admin.detail.dismissRequestButton}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {business.status !== "deleted" && (
               <div className="mt-6 border-t border-dashed border-border pt-5">
                 <h3 className="text-sm font-bold tracking-tight">{t.admin.detail.extendTitle}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -252,6 +382,45 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                   {t.admin.detail.extendButton}
                 </button>
               </div>
+              )}
+
+              {/* Immediate cancel — the admin's own decision, no
+                  request needed. Hidden once already cancelled. */}
+              {business.status !== "deleted" && subscription && subscription.status !== "cancelled" && (
+                <div className="mt-6 border-t border-dashed border-border pt-5">
+                  <h3 className="text-sm font-bold tracking-tight">{t.admin.detail.cancelTitle}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    {t.admin.detail.cancelBody}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingCancel(true)}
+                    className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#b3271e]/30 bg-card px-4 text-sm font-semibold text-[#b3271e] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#b3271e]/[0.06] hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0 dark:border-red-400/30 dark:text-red-300 dark:hover:bg-red-400/10"
+                  >
+                    {t.admin.detail.cancelButton}
+                  </button>
+                </div>
+              )}
+
+              {/* Danger zone: soft-delete the dealer (restorable). */}
+              {business.status !== "deleted" && (
+                <div className="mt-6 rounded-2xl border border-[#b3271e]/25 bg-[#b3271e]/[0.04] px-5 py-4 dark:border-red-400/25 dark:bg-red-400/[0.05]">
+                  <h3 className="flex items-center gap-2 text-sm font-black tracking-tight text-[#b3271e] dark:text-red-300">
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    {t.admin.detail.deleteTitle}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    {t.admin.detail.deleteBody}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(true)}
+                    className="mt-4 inline-flex h-10 items-center justify-center rounded-full bg-[#b3271e] px-4 text-sm font-bold text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#961d16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 dark:bg-red-700 dark:hover:bg-red-600"
+                  >
+                    {t.admin.detail.deleteButton}
+                  </button>
+                </div>
+              )}
             </section>
           </div>
 
@@ -298,8 +467,14 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                         </span>
                         <StatusBadge status={payment.status} />
                       </div>
-                      {(payment.trxId || payment.senderNumber || payment.claimStatus) && (
+                      {(payment.payerName || payment.trxId || payment.senderNumber || payment.claimStatus) && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-11 text-xs text-muted-foreground">
+                          {payment.payerName && (
+                            <span>
+                              {t.admin.detail.payerNameLabel}:{" "}
+                              <span className="font-bold text-foreground">{payment.payerName}</span>
+                            </span>
+                          )}
                           {payment.trxId && (
                             <span>
                               {t.admin.detail.trxIdLabel}:{" "}
@@ -331,6 +506,39 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
             busy={extending}
             onConfirm={extend}
             onCancel={() => setConfirming(false)}
+          />
+
+          <ConfirmDialog
+            open={confirmingCancel}
+            title={t.admin.detail.cancelConfirmTitle}
+            body={t.admin.detail.cancelConfirmBody(name)}
+            confirmLabel={cancelling ? t.admin.detail.cancelling : t.admin.detail.cancelButton}
+            danger
+            busy={cancelling}
+            onConfirm={cancel}
+            onCancel={() => setConfirmingCancel(false)}
+          />
+
+          <ConfirmDialog
+            open={confirmingApprove}
+            title={t.admin.detail.cancelConfirmTitle}
+            body={t.admin.detail.cancelConfirmBody(name)}
+            confirmLabel={t.admin.detail.approveCancelButton}
+            danger
+            busy={requestBusy}
+            onConfirm={approveRequest}
+            onCancel={() => setConfirmingApprove(false)}
+          />
+
+          <ConfirmDialog
+            open={confirmingDelete}
+            title={t.admin.detail.deleteConfirmTitle}
+            body={t.admin.detail.deleteConfirmBody(name)}
+            confirmLabel={deleting ? t.admin.detail.deleting : t.admin.detail.deleteButton}
+            danger
+            busy={deleting}
+            onConfirm={deleteDealer}
+            onCancel={() => setConfirmingDelete(false)}
           />
         </>
       )}

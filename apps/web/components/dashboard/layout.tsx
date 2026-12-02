@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { ToastProvider } from "@/components/toast"
+import { fetchSubscription } from "@/lib/api"
 import { cn } from "@workspace/ui/lib/utils"
 
 import "./dashboard.css"
@@ -34,6 +35,39 @@ function DashboardShell({ children }: DashboardLayoutProps) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
   const [isMobile, setIsMobile] = React.useState(false)
   const pathname = usePathname()
+  const router = useRouter()
+
+  // Subscription lock: an expired or admin-cancelled plan freezes the
+  // whole tenant app except Billing (the backend enforces the same
+  // rule with 403 SUBSCRIPTION_INACTIVE — this is the matching face of
+  // it). Re-checked on every navigation, so a renewal unfreezes the
+  // app the moment the dealer comes back from the billing page.
+  // /admin/* is never redirected: the platform panel must stay
+  // reachable even when the admin's own business is locked.
+  const [subscriptionStatus, setSubscriptionStatus] = React.useState<string | null>(null)
+  const locked = subscriptionStatus === "expired" || subscriptionStatus === "cancelled"
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchSubscription(controller.signal)
+      .then((subscription) => {
+        if (!controller.signal.aborted) setSubscriptionStatus(subscription.status)
+      })
+      .catch(() => {
+        // No subscription endpoint / no business yet — the banner's
+        // rule applies: stay silent, never lock on a guess.
+      })
+    return () => controller.abort()
+  }, [pathname])
+
+  React.useEffect(() => {
+    if (
+      locked &&
+      pathname.startsWith("/dashboard") &&
+      pathname !== "/dashboard/billing"
+    ) {
+      router.replace("/dashboard/billing")
+    }
+  }, [locked, pathname, router])
 
   // Reactive breakpoint. The drawer used to read window.innerWidth
   // during render — a stale snapshot (false during SSR) that gated
@@ -109,6 +143,7 @@ function DashboardShell({ children }: DashboardLayoutProps) {
       {/* Sidebar — static rail on desktop, off-canvas drawer on mobile */}
       <Sidebar
         collapsed={sidebarCollapsed && !isMobile}
+        locked={locked}
         onToggle={handleSidebarToggle}
         className={cn(
           "transition-transform duration-300 ease-in-out lg:translate-x-0",
@@ -126,6 +161,7 @@ function DashboardShell({ children }: DashboardLayoutProps) {
           sidebarCollapsed={sidebarCollapsed}
           mobileSidebarOpen={mobileSidebarOpen}
           onToggleSidebar={toggleMobileSidebar}
+          planStatus={subscriptionStatus}
         />
 
         {/* Page content — keyed by route so each page settles in softly.
@@ -147,7 +183,7 @@ function DashboardShell({ children }: DashboardLayoutProps) {
       </div>
 
       {/* Mobile bottom navigation — phones only; "More" opens the drawer */}
-      <MobileBottomNav onMore={openMobileSidebar} />
+      <MobileBottomNav locked={locked} onMore={openMobileSidebar} />
     </div>
   )
 }

@@ -165,6 +165,35 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+/**
+ * Slim amber notice for partial loads: some parallel fetches succeeded
+ * and are on screen, others failed. The page stays usable; retry reloads
+ * everything. Used instead of replacing a working page with ErrorState.
+ */
+export function PartialNotice({ onRetry }: { onRetry: () => void }) {
+  const { t } = useDashboardLanguage()
+  return (
+    <div
+      className="ghd-rise flex flex-wrap items-center gap-3 rounded-2xl border border-[#e9a13b]/40 bg-[#e9a13b]/10 px-4 py-3"
+      role="status"
+    >
+      <span className="inline-flex shrink-0 rounded-lg bg-[#e9a13b]/15 p-1.5 text-[#9a6a14] dark:text-amber-300">
+        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground/85">
+        {t.common.partialLoadFailed}
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="shrink-0 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+      >
+        {t.common.retry}
+      </button>
+    </div>
+  )
+}
+
 export function EmptyState({
   icon: Icon,
   title,

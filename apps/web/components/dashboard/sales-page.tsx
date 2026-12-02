@@ -1,13 +1,16 @@
 "use client"
 
 import * as React from "react"
-import { Plus, ShoppingCart, Trash2 } from "lucide-react"
+import Link from "next/link"
+import { Package, Plus, ShoppingCart, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  ApiError,
   createSale,
   fetchCustomers,
   fetchProducts,
+  fetchReport,
   fetchSalePayments,
   fetchSales,
   formatCount,
@@ -19,6 +22,9 @@ import {
   takaToPoisha,
   type PaymentMethod,
   type Sale,
+  type SaleLineSource,
+  type StockRow,
+  type StockTotals,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
@@ -30,6 +36,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  PartialNotice,
   PaymentForm,
   SELECT_CLASS,
   Sheet,
@@ -42,11 +49,13 @@ import {
 } from "./ui-bits"
 
 /**
- * Sales — new-cylinder sales at the dealer's own prices. A sale is
- * created unpaid by the backend, so "paid now" is a second, immediate
- * POST /api/sales/:id/payments; each line can carry returnedEmptyQty
- * (খালি ফেরত) — empties of that line's own product, credited to empty
- * stock by the backend's exchange rule.
+ * Sales — cylinder sales at the dealer's own prices. Each line picks
+ * its stock source: "new" draws the new-cylinder bucket, "refill" is
+ * the everyday exchange sale and draws the refilled-full bucket. A
+ * sale is created unpaid by the backend, so "paid now" is a second,
+ * immediate POST /api/sales/:id/payments; each line can carry
+ * returnedEmptyQty (খালি ফেরত) — empties of that line's own product,
+ * credited to empty stock by the backend's exchange rule.
  */
 export function SalesPage() {
   const { t } = useDashboardLanguage()
@@ -54,12 +63,32 @@ export function SalesPage() {
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [sales, customers, products] = await Promise.all([
-        fetchSales({ signal }),
-        fetchCustomers({ limit: 100, signal }),
-        fetchProducts(signal),
-      ])
-      return { sales, customers: customers.customers, products }
+      // The sales list is primary: its failure is the page error state.
+      // Customers/products only feed the sale form, so a failure there
+      // degrades to a partial notice over the sales that DID load —
+      // never a dead page for one broken supporting fetch.
+      const [salesResult, customersResult, productsResult, stockResult] =
+        await Promise.allSettled([
+          fetchSales({ signal }),
+          fetchCustomers({ limit: 100, signal }),
+          fetchProducts(signal),
+          // Bucket counts (newQty / fullQty) feed the sale form's
+          // per-line availability hint — a hint only, so its failure
+          // degrades like the other supporting fetches.
+          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+        ])
+      if (salesResult.status === "rejected") throw salesResult.reason
+      return {
+        sales: salesResult.value,
+        customers: customersResult.status === "fulfilled" ? customersResult.value.customers : [],
+        products: productsResult.status === "fulfilled" ? productsResult.value : [],
+        stockRows: stockResult.status === "fulfilled" ? stockResult.value.items : [],
+        stockKnown: stockResult.status === "fulfilled",
+        partial:
+          customersResult.status === "rejected" ||
+          productsResult.status === "rejected" ||
+          stockResult.status === "rejected",
+      }
     },
     []
   )
@@ -87,7 +116,20 @@ export function SalesPage() {
 
       {loading && <SkeletonRows />}
       {error && <ErrorState onRetry={reload} />}
-      {data && data.sales.length === 0 && (
+      {data && data.partial && <PartialNotice onRetry={reload} />}
+      {data && data.sales.length === 0 && data.products.length === 0 && (
+        <EmptyState
+          icon={Package}
+          title={t.pages.sales.noProductsTitle}
+          body={t.pages.sales.noProductsBody}
+          action={
+            <Link href="/dashboard/products" className={BTN_PRIMARY}>
+              {t.pages.sales.setupProductsButton}
+            </Link>
+          }
+        />
+      )}
+      {data && data.sales.length === 0 && data.products.length > 0 && (
         <EmptyState
           icon={ShoppingCart}
           title={t.pages.sales.emptyTitle}
@@ -120,6 +162,8 @@ export function SalesPage() {
           <SaleForm
             customers={data.customers}
             products={data.products}
+            stockRows={data.stockRows}
+            stockKnown={data.stockKnown}
             salesCount={data.sales.length}
             onDone={() => {
               setFormOpen(false)
@@ -178,7 +222,8 @@ function SaleRow({
 
   const itemSummary = sale.items
     .map((item) => {
-      const base = `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`
+      let base = `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`
+      if (item.source === "refill") base = `${base} (${t.pages.sales.sources.refill})`
       return item.returnedEmptyQty ? `${base} (−${formatCount(item.returnedEmptyQty, lang)})` : base
     })
     .join(", ")
@@ -256,16 +301,21 @@ interface SaleLine {
   qty: string
   priceTaka: string
   returnedQty: string
+  source: SaleLineSource
 }
 
 function SaleForm({
   customers,
   products,
+  stockRows,
+  stockKnown,
   salesCount,
   onDone,
 }: {
   customers: { _id: string; name: string }[]
   products: Awaited<ReturnType<typeof fetchProducts>>
+  stockRows: StockRow[]
+  stockKnown: boolean
   salesCount: number
   onDone: () => void
 }) {
@@ -279,7 +329,7 @@ function SaleForm({
   })
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<SaleLine[]>([
-    { productId: "", qty: "1", priceTaka: "", returnedQty: "0" },
+    { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" },
   ])
   const [paidNow, setPaidNow] = React.useState("")
   const [method, setMethod] = React.useState<PaymentMethod>("cash")
@@ -287,6 +337,19 @@ function SaleForm({
   const [busy, setBusy] = React.useState(false)
   const [invalid, setInvalid] = React.useState(false)
   const saleKeyRef = React.useRef(newIdempotencyKey("sale"))
+
+  const stockByProduct = React.useMemo(
+    () => new Map(stockRows.map((row) => [row.productId, row])),
+    [stockRows]
+  )
+
+  /** Bucket availability for a line's chosen source; null = unknown (stock fetch failed). */
+  const availableFor = (line: SaleLine): number | null => {
+    if (!line.productId || !stockKnown) return null
+    const row = stockByProduct.get(line.productId)
+    if (!row) return 0
+    return line.source === "refill" ? row.fullQty : row.newQty
+  }
 
   const updateLine = (index: number, patch: Partial<SaleLine>) => {
     setLines((current) =>
@@ -296,6 +359,12 @@ function SaleForm({
         if (patch.productId !== undefined) {
           const product = activeProducts.find((p) => p._id === patch.productId)
           if (product) next.priceTaka = poishaToTakaInput(product.sellingPrice)
+        }
+        // An exchange sale hands an empty back for every full one —
+        // prefill the return with the line quantity (still editable).
+        if (patch.source === "refill") {
+          const qty = Number(next.qty)
+          if (Number.isSafeInteger(qty) && qty >= 0) next.returnedQty = String(qty)
         }
         return next
       })
@@ -322,6 +391,7 @@ function SaleForm({
           productId: line.productId,
           quantity: qty,
           unitSellingPricePoisha: takaToPoisha(line.priceTaka) ?? -1,
+          source: line.source,
           ...(returned > 0 ? { returnedEmptyQty: returned } : {}),
           _qty: qty,
           _returned: returned,
@@ -371,10 +441,31 @@ function SaleForm({
         toast.success(t.pages.sales.createdToast)
       }
       onDone()
-    } catch {
-      toast.error(t.common.somethingWrong)
+    } catch (error) {
+      // Stock conflicts get their own words — the dealer needs to know
+      // WHICH bucket ran out, not a generic failure.
+      if (error instanceof ApiError && error.code === "INSUFFICIENT_REFILL_CYLINDER") {
+        toast.error(t.pages.sales.insufficientRefill)
+      } else if (error instanceof ApiError && error.code === "INSUFFICIENT_NEW_CYLINDER") {
+        toast.error(t.pages.sales.insufficientNew)
+      } else {
+        toast.error(t.common.somethingWrong)
+      }
       setBusy(false)
     }
+  }
+
+  if (activeProducts.length === 0) {
+    return (
+      <div className="space-y-4">
+        <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
+          {t.pages.sales.noProductsFormNote}
+        </p>
+        <Link href="/dashboard/products" className={cn(BTN_PRIMARY, "w-full")}>
+          {t.pages.sales.setupProductsButton}
+        </Link>
+      </div>
+    )
   }
 
   return (
@@ -430,6 +521,27 @@ function SaleForm({
                   </button>
                 )}
               </div>
+              <p className="mt-3 text-[13px] font-semibold text-foreground/85">
+                {t.pages.sales.sourceLabel}
+              </p>
+              <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label={t.pages.sales.sourceLabel}>
+                {(["new", "refill"] as const).map((source) => (
+                  <button
+                    key={source}
+                    type="button"
+                    aria-pressed={line.source === source}
+                    onClick={() => updateLine(index, { source })}
+                    className={cn(
+                      "rounded-xl px-3 py-2 text-sm font-bold ring-1 ring-inset transition-all duration-200 focus-visible:outline-2 focus-visible:outline-ring",
+                      line.source === source
+                        ? "bg-[#175c3a] text-white ring-[#175c3a] dark:bg-green-700 dark:ring-green-700"
+                        : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
+                    )}
+                  >
+                    {t.pages.sales.sources[source]}
+                  </button>
+                ))}
+              </div>
               <div className="mt-3 grid grid-cols-3 gap-2.5">
                 <Field label={t.pages.sales.qtyLabel}>
                   <input
@@ -456,17 +568,30 @@ function SaleForm({
                   />
                 </Field>
               </div>
-              {linePoisha(line) > 0 && (
-                <p className="mt-2 text-right text-sm font-bold tabular-nums">
-                  {formatTaka(linePoisha(line), lang)}
-                </p>
+              {(availableFor(line) !== null || linePoisha(line) > 0) && (
+                <div className="mt-2 flex items-baseline justify-between gap-3">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    {availableFor(line) !== null &&
+                      t.pages.sales.availableLabel(formatCount(availableFor(line)!, lang))}
+                  </span>
+                  {linePoisha(line) > 0 && (
+                    <span className="text-sm font-bold tabular-nums">
+                      {formatTaka(linePoisha(line), lang)}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           ))}
         </div>
         <button
           type="button"
-          onClick={() => setLines((current) => [...current, { productId: "", qty: "1", priceTaka: "", returnedQty: "0" }])}
+          onClick={() =>
+            setLines((current) => [
+              ...current,
+              { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" as const },
+            ])
+          }
           className="mt-3 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
         >
           + {t.pages.sales.addLine}
