@@ -4,6 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
+import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { cn } from "@workspace/ui/lib/utils"
 
 import "./dashboard.css"
@@ -13,6 +14,15 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
+  return (
+    <DashboardLanguageProvider>
+      <DashboardShell>{children}</DashboardShell>
+    </DashboardLanguageProvider>
+  )
+}
+
+function DashboardShell({ children }: DashboardLayoutProps) {
+  const { lang } = useDashboardLanguage()
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
   const pathname = usePathname()
@@ -33,7 +43,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const showSidebar = !isMobile || mobileSidebarOpen
 
   return (
-    <div className="gh-dash min-h-screen bg-background text-foreground antialiased">
+    <div
+      className="gh-dash min-h-screen bg-background text-foreground antialiased"
+      data-lang={lang}
+      lang={lang === "bn" ? "bn" : "en"}
+    >
       {/* Mobile sidebar overlay */}
       {isMobile && mobileSidebarOpen && (
         <div

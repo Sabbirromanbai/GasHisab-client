@@ -10,6 +10,8 @@ import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
+import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
+import type { DashboardDictionary } from "./i18n"
 
 interface TopbarProps {
   sidebarCollapsed: boolean
@@ -20,6 +22,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
+  const { t } = useDashboardLanguage()
 
   // Get user initials for avatar fallback
   const getInitials = (name?: string | null) => {
@@ -34,7 +37,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
 
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
-  const pageTitle = getPageTitle(pathname)
+  const pageTitle = getPageTitle(pathname, t)
 
   // Sign out through the same-origin auth proxy, then hard-navigate to
   // /login (mirrors the login form's explicit redirect). Better Auth's
@@ -59,7 +62,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
       <button
         onClick={onToggleSidebar}
         className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-        aria-label={sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
+        aria-label={sidebarCollapsed ? t.topbar.openSidebar : t.topbar.closeSidebar}
         aria-expanded={!sidebarCollapsed}
         aria-controls="sidebar"
       >
@@ -80,16 +83,19 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
         {/* Notification bell */}
         <button
           className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Notifications"
+          aria-label={t.topbar.notifications}
         >
           <Bell className="h-5 w-5" aria-hidden="true" />
         </button>
+
+        {/* Language toggle — EN | বাং, same choice as the landing page */}
+        <DashboardLanguageToggle />
 
         {/* Theme toggle */}
         <button
           onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
           className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={resolvedTheme === "dark" ? t.topbar.toLight : t.topbar.toDark}
         >
           <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
           <Moon className="h-5 w-5 hidden dark:block" aria-hidden="true" />
@@ -102,12 +108,12 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
           {/* Trigger itself renders a <button>; nesting another <button> causes a hydration error. */}
           <DropdownMenuTrigger
             className="flex items-center justify-center rounded-full transition-transform hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            aria-label="User menu"
+            aria-label={t.topbar.userMenu}
           >
             <Avatar
               className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
               fallback={getInitials(userName)}
-              alt={userName || "User avatar"}
+              alt={userName || t.topbar.avatarAlt}
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
@@ -117,7 +123,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
             <DropdownMenuGroup>
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium truncate">{userName || "User"}</p>
+                  <p className="text-sm font-medium truncate">{userName || t.topbar.userFallback}</p>
                   <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
                 </div>
               </DropdownMenuLabel>
@@ -126,7 +132,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
             <DropdownMenuItem>
               <Link href="/" className="flex w-full items-center gap-2">
                 <User className="h-4 w-4" aria-hidden="true" />
-                Back to website
+                {t.topbar.backToWebsite}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -135,7 +141,7 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
               className="text-destructive focus:text-destructive"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sign out
+              {t.topbar.signOut}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -144,13 +150,13 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar }: TopbarProps) {
   )
 }
 
-function getPageTitle(pathname: string): string {
+function getPageTitle(pathname: string, t: DashboardDictionary): string {
   const titles: Record<string, string> = {
-    "/dashboard": "Overview",
-    "/dashboard/customers": "Customers",
-    "/dashboard/sales": "Sales",
-    "/dashboard/stock": "Stock",
-    "/dashboard/reports": "Reports",
+    "/dashboard": t.nav.overview,
+    "/dashboard/customers": t.nav.customers,
+    "/dashboard/sales": t.nav.sales,
+    "/dashboard/stock": t.nav.stock,
+    "/dashboard/reports": t.nav.reports,
   }
 
   // Find exact match or parent route
@@ -159,5 +165,5 @@ function getPageTitle(pathname: string): string {
       return title
     }
   }
-  return "Dashboard"
+  return t.topbar.dashboard
 }

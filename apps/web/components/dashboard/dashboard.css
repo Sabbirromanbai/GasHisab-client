@@ -64,6 +64,30 @@
   --sidebar-ring: #e9a13b;
 }
 
+/* ---------- Bangla typography (mirrors .gh-landing[data-lang="bn"]) ---------- */
+.gh-dash[data-lang="bn"] {
+  font-family: var(--font-bn-body), var(--font-sans), system-ui, sans-serif;
+}
+
+.gh-dash[data-lang="bn"] h1,
+.gh-dash[data-lang="bn"] h2 {
+  font-family: var(--font-bn-display), serif;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+/* Bangla script needs more vertical room in body copy. */
+.gh-dash[data-lang="bn"] p {
+  line-height: 1.9;
+}
+
+/* Wide Latin tracking (uppercase eyebrow labels, the sidebar "Menu"
+   heading, tracked card titles) spaces Bangla words apart — flatten it
+   whenever the dashboard is in Bangla. */
+.gh-dash[data-lang="bn"] [class*="tracking-"] {
+  letter-spacing: 0;
+}
+
 /* ---------- Selection / focus / scrollbars ---------- */
 .gh-dash ::selection {
   background: #175c3a;

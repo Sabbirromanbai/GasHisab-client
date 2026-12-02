@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@workspace/ui/lib/utils"
 import { fetchDashboard, formatCount, formatTaka, type DashboardData } from "@/lib/api"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
+import { useDashboardLanguage, type Lang } from "./language"
 
 /**
  * Dashboard overview — wired to the real Step 9 backend contract
@@ -56,8 +57,8 @@ function useDashboard() {
   return { state, reload: () => setReloadTick((n) => n + 1) }
 }
 
-function todayLabel() {
-  return new Intl.DateTimeFormat("en-GB", {
+function todayLabel(lang: Lang) {
+  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -100,12 +101,14 @@ function useAnimatedNumber(value: number, durationMs = 950): number {
 
 function AnimatedTaka({ poisha }: { poisha: number }) {
   const animated = useAnimatedNumber(poisha)
-  return <>{formatTaka(Math.round(animated))}</>
+  const { lang } = useDashboardLanguage()
+  return <>{formatTaka(Math.round(animated), lang)}</>
 }
 
 function AnimatedCount({ value }: { value: number }) {
   const animated = useAnimatedNumber(value)
-  return <>{formatCount(Math.round(animated))}</>
+  const { lang } = useDashboardLanguage()
+  return <>{formatCount(Math.round(animated), lang)}</>
 }
 
 const CARD_SHADOW =
@@ -172,8 +175,9 @@ function SkeletonBlock({ className }: { className?: string }) {
 }
 
 function Skeleton() {
+  const { t } = useDashboardLanguage()
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
+    <div className="space-y-6" aria-busy="true" aria-label={t.overview.loadingAria}>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div
@@ -224,6 +228,7 @@ function Skeleton() {
 }
 
 function UnavailableState({ onRetry }: { onRetry: () => void }) {
+  const { t } = useDashboardLanguage()
   return (
     <div
       className={cn(
@@ -242,15 +247,13 @@ function UnavailableState({ onRetry }: { onRetry: () => void }) {
         </div>
         <RefillRouteLine className="mx-auto mt-6 w-56 max-w-full text-[#175c3a]/60 dark:text-green-400/50" />
         <h2 className="mt-6 text-2xl font-black tracking-tight [font-family:var(--font-display)]">
-          Your business data will appear here
+          {t.overview.unavailable.heading}
         </h2>
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-          This dashboard reads live figures — today&apos;s sales, refills, stock and dues — from your
-          GasHisab backend. It is not connected yet, so there is nothing honest to show. Once the
-          backend is connected, this page fills itself from your real entries.
+          {t.overview.unavailable.body}
         </p>
-        <ul className="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label="What this page will show">
-          {["Today's sales", "Godown stock", "Customer & supplier dues"].map((item) => (
+        <ul className="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label={t.overview.unavailable.chipsAria}>
+          {t.overview.unavailable.chips.map((item) => (
             <li
               key={item}
               className="rounded-full border border-border bg-background/70 px-3.5 py-1.5 text-xs font-semibold text-foreground/80"
@@ -265,7 +268,7 @@ function UnavailableState({ onRetry }: { onRetry: () => void }) {
           className="group mt-8 inline-flex h-11 items-center gap-2 rounded-full bg-[#175c3a] px-6 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgb(23_92_58/0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#12492e] hover:shadow-[0_16px_30px_-10px_rgb(23_92_58/0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 dark:bg-green-700 dark:hover:bg-green-600"
         >
           <RefreshCw className="ghd-retry-icon size-4" aria-hidden="true" />
-          Try connecting again
+          {t.overview.unavailable.retry}
         </button>
       </div>
     </div>
@@ -273,13 +276,14 @@ function UnavailableState({ onRetry }: { onRetry: () => void }) {
 }
 
 const STOCK_BUCKETS = [
-  { key: "fullQty", label: "Full", bar: "bg-[#175c3a] dark:bg-green-500", text: "text-[#175c3a] dark:text-green-400", anim: "ghd-bar" },
-  { key: "emptyQty", label: "Empty", bar: "bg-[#e9a13b]", text: "text-[#9a6a14] dark:text-amber-300", anim: "ghd-bar-2" },
-  { key: "damagedQty", label: "Damaged", bar: "bg-[#b3271e] dark:bg-red-500", text: "text-[#b3271e] dark:text-red-400", anim: "ghd-bar-3" },
-  { key: "rejectedQty", label: "Rejected", bar: "bg-[#7a1610] dark:bg-red-800", text: "text-[#7a1610] dark:text-red-300", anim: "ghd-bar-4" },
+  { key: "fullQty", labelKey: "full", bar: "bg-[#175c3a] dark:bg-green-500", text: "text-[#175c3a] dark:text-green-400", anim: "ghd-bar" },
+  { key: "emptyQty", labelKey: "empty", bar: "bg-[#e9a13b]", text: "text-[#9a6a14] dark:text-amber-300", anim: "ghd-bar-2" },
+  { key: "damagedQty", labelKey: "damaged", bar: "bg-[#b3271e] dark:bg-red-500", text: "text-[#b3271e] dark:text-red-400", anim: "ghd-bar-3" },
+  { key: "rejectedQty", labelKey: "rejected", bar: "bg-[#7a1610] dark:bg-red-800", text: "text-[#7a1610] dark:text-red-300", anim: "ghd-bar-4" },
 ] as const
 
 function StockPanel({ data }: { data: DashboardData }) {
+  const { t } = useDashboardLanguage()
   const max = Math.max(1, ...STOCK_BUCKETS.map((b) => data.stock[b.key]), data.stock.newQty)
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
@@ -288,14 +292,14 @@ function StockPanel({ data }: { data: DashboardData }) {
           <span className="inline-flex rounded-xl bg-[#175c3a]/10 p-2 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400">
             <Package className="h-4 w-4" aria-hidden="true" />
           </span>
-          Godown stock right now
+          {t.overview.stock.title}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5 px-6 pb-6">
         {STOCK_BUCKETS.map((bucket) => (
           <div key={bucket.key}>
             <div className="flex items-baseline justify-between text-sm">
-              <span className="font-medium text-foreground/85">{bucket.label}</span>
+              <span className="font-medium text-foreground/85">{t.overview.stock[bucket.labelKey]}</span>
               <span className={cn("text-base font-black tabular-nums", bucket.text)}>
                 <AnimatedCount value={data.stock[bucket.key]} />
               </span>
@@ -316,8 +320,8 @@ function StockPanel({ data }: { data: DashboardData }) {
             <div className="flex items-center gap-3.5">
               <CylinderMark className="h-11 w-7 shrink-0" />
               <div>
-                <p className="text-sm font-bold">New cylinders</p>
-                <p className="text-xs text-[#b9cdc2]">Separate stock — never mixed with refill</p>
+                <p className="text-sm font-bold">{t.overview.stock.newTitle}</p>
+                <p className="text-xs text-[#b9cdc2]">{t.overview.stock.newSub}</p>
               </div>
             </div>
             <span className="text-[26px] leading-none font-black tabular-nums text-[#e9a13b]">
@@ -330,7 +334,7 @@ function StockPanel({ data }: { data: DashboardData }) {
           href="/dashboard/stock"
           className="group inline-flex items-center gap-1.5 text-sm font-semibold text-[#175c3a] focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
         >
-          Open stock
+          {t.overview.stock.open}
           <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
         </Link>
       </CardContent>
@@ -366,6 +370,7 @@ function MoneyRow({
 
 function MoneyPanel({ data }: { data: DashboardData }) {
   const { customerDue, supplierDue, month } = data
+  const { lang, t } = useDashboardLanguage()
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
       <CardHeader className="px-6 pt-6">
@@ -373,54 +378,56 @@ function MoneyPanel({ data }: { data: DashboardData }) {
           <span className="inline-flex rounded-xl bg-[#b3271e]/10 p-2 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/10 dark:bg-red-400/10 dark:text-red-400">
             <HandCoins className="h-4 w-4" aria-hidden="true" />
           </span>
-          Due &amp; this month
+          {t.overview.money.title}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5 px-6 pb-6">
         <div>
           <p className="text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase">
-            Customers owe you
+            {t.overview.money.customersOweYou}
           </p>
           <dl className="mt-2">
-            <MoneyRow icon={Users} label="Customer due outstanding" value={customerDue.outstandingDuePoisha} />
+            <MoneyRow icon={Users} label={t.overview.money.customerDueRow} value={customerDue.outstandingDuePoisha} />
           </dl>
           <p className="mt-1 px-0 text-xs text-muted-foreground">
-            {formatCount(customerDue.customersWithDue)} customers · {formatCount(customerDue.salesWithDue)} sales
-            with due
+            {t.overview.money.customersSalesLine(
+              formatCount(customerDue.customersWithDue, lang),
+              formatCount(customerDue.salesWithDue, lang)
+            )}
           </p>
         </div>
 
         <div className="border-t border-dashed border-border pt-4">
           <p className="text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase">
-            Supplier — kept in two separate streams
+            {t.overview.money.supplierHeading}
           </p>
           <dl className="mt-2 space-y-1">
-            <MoneyRow icon={Truck} label="Purchase due" value={supplierDue.purchaseDuePoisha} />
-            <MoneyRow icon={Repeat} label="Refill plant credit" value={supplierDue.refillCreditPoisha} />
+            <MoneyRow icon={Truck} label={t.overview.money.purchaseDue} value={supplierDue.purchaseDuePoisha} />
+            <MoneyRow icon={Repeat} label={t.overview.money.refillCredit} value={supplierDue.refillCreditPoisha} />
           </dl>
           <p className="mt-1 text-xs text-muted-foreground">
-            Purchase due and refill credit are never merged into one number.
+            {t.overview.money.supplierNote}
           </p>
         </div>
 
         <div className="border-t border-dashed border-border pt-4">
-          <p className="text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase">This month</p>
+          <p className="text-[11px] font-bold tracking-[0.14em] text-muted-foreground uppercase">{t.overview.money.thisMonth}</p>
           <dl className="mt-2 space-y-1">
             <MoneyRow
               icon={Banknote}
-              label="Money in (customer payments)"
+              label={t.overview.money.moneyIn}
               value={month.incomePoisha}
               tone="text-[#175c3a] dark:text-green-400"
             />
             <MoneyRow
               icon={HandCoins}
-              label="Money out (supplier payments)"
+              label={t.overview.money.moneyOut}
               value={month.outflowPoisha}
               tone="text-[#b3271e] dark:text-red-400"
             />
           </dl>
           <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border px-0 pt-3">
-            <span className="text-sm font-bold">Net this month</span>
+            <span className="text-sm font-bold">{t.overview.money.net}</span>
             <span className="text-lg font-black tabular-nums">
               <AnimatedTaka poisha={month.netPoisha} />
             </span>
@@ -431,9 +438,8 @@ function MoneyPanel({ data }: { data: DashboardData }) {
                 <Info className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <p className="text-xs leading-relaxed text-foreground/80">
-                <span className="font-bold">Expenses are not included yet.</span> The expense module
-                is not part of the connected backend, so no expense total is shown instead of an
-                invented one.
+                <span className="font-bold">{t.overview.money.expenseTitle}</span>{" "}
+                {t.overview.money.expenseBody}
               </p>
             </div>
           )}
@@ -445,19 +451,20 @@ function MoneyPanel({ data }: { data: DashboardData }) {
 
 export function DashboardOverview() {
   const { state, reload } = useDashboard()
+  const { lang, t } = useDashboardLanguage()
 
   return (
     <div className="space-y-6">
       <div className="ghd-rise flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold tracking-[0.16em] text-[#b3271e] uppercase dark:text-red-400">
-            {todayLabel()} · Asia/Dhaka
+            {todayLabel(lang)} · Asia/Dhaka
           </p>
           <h1 className="mt-1.5 text-[32px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
-            Today at the godown
+            {t.overview.heading}
           </h1>
           <p className="mt-1 text-muted-foreground">
-            Live figures from your own entries — sales, refills, stock and dues.
+            {t.overview.sub}
           </p>
         </div>
         <button
@@ -469,7 +476,7 @@ export function DashboardOverview() {
             className={cn("size-4", state.status === "loading" && "animate-spin")}
             aria-hidden="true"
           />
-          Refresh
+          {t.overview.refresh}
         </button>
       </div>
 
@@ -479,40 +486,54 @@ export function DashboardOverview() {
         <>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <KpiCard
-              title="Today's sales (new cylinders)"
+              title={t.overview.kpi.salesTitle}
               rawValue={state.data.today.sales.totalPoisha}
               format="taka"
-              sub={`${formatCount(state.data.today.sales.count)} sales · ${formatTaka(state.data.today.sales.paidPoisha)} collected · ${formatTaka(state.data.today.sales.duePoisha)} due`}
+              sub={t.overview.kpi.salesSub(
+                formatCount(state.data.today.sales.count, lang),
+                formatTaka(state.data.today.sales.paidPoisha, lang),
+                formatTaka(state.data.today.sales.duePoisha, lang)
+              )}
               icon={CircleDollarSign}
               accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
               barClass="bg-[#175c3a] dark:bg-green-500"
               delay={0}
             />
             <KpiCard
-              title="Today's refills received"
+              title={t.overview.kpi.refillTitle}
               rawValue={state.data.today.refill.cylindersReceived}
               format="count"
-              sub={`${formatCount(state.data.today.refill.receiptCount)} plant receipts · charge ${formatTaka(state.data.today.refill.chargePoisha)} · ${formatCount(state.data.today.refill.dispatchedQty)} empties dispatched`}
+              sub={t.overview.kpi.refillSub(
+                formatCount(state.data.today.refill.receiptCount, lang),
+                formatTaka(state.data.today.refill.chargePoisha, lang),
+                formatCount(state.data.today.refill.dispatchedQty, lang)
+              )}
               icon={Repeat}
               accent="bg-[#e9a13b]/15 text-[#9a6a14] dark:text-amber-300"
               barClass="bg-[#e9a13b]"
               delay={90}
             />
             <KpiCard
-              title="Customer due outstanding"
+              title={t.overview.kpi.customerDueTitle}
               rawValue={state.data.customerDue.outstandingDuePoisha}
               format="taka"
-              sub={`${formatCount(state.data.customerDue.customersWithDue)} customers with due across ${formatCount(state.data.customerDue.salesWithDue)} sales`}
+              sub={t.overview.kpi.customerDueSub(
+                formatCount(state.data.customerDue.customersWithDue, lang),
+                formatCount(state.data.customerDue.salesWithDue, lang)
+              )}
               icon={Users}
               accent="bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-400"
               barClass="bg-[#b3271e] dark:bg-red-500"
               delay={180}
             />
             <KpiCard
-              title="This month's net"
+              title={t.overview.kpi.monthNetTitle}
               rawValue={state.data.month.netPoisha}
               format="taka"
-              sub={`${formatTaka(state.data.month.incomePoisha)} in · ${formatTaka(state.data.month.outflowPoisha)} out`}
+              sub={t.overview.kpi.monthNetSub(
+                formatTaka(state.data.month.incomePoisha, lang),
+                formatTaka(state.data.month.outflowPoisha, lang)
+              )}
               icon={Banknote}
               accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
               barClass="bg-[#175c3a] dark:bg-green-500"

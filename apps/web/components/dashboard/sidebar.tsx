@@ -15,15 +15,17 @@ import {
 } from "lucide-react"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { useDashboardLanguage } from "./language"
 
 // Only modules that exist are listed — no dead links. Purchases, Suppliers,
 // Refill, Expenses and Settings join this nav when their screens are built.
+// Labels come from the dashboard dictionary (t.nav.<key>).
 const navigation = [
-  { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Customers", href: "/dashboard/customers", icon: Users },
-  { name: "Sales", href: "/dashboard/sales", icon: ShoppingCart },
-  { name: "Stock", href: "/dashboard/stock", icon: Package },
-  { name: "Reports", href: "/dashboard/reports", icon: BarChart3 },
+  { key: "overview", href: "/dashboard", icon: LayoutDashboard },
+  { key: "customers", href: "/dashboard/customers", icon: Users },
+  { key: "sales", href: "/dashboard/sales", icon: ShoppingCart },
+  { key: "stock", href: "/dashboard/stock", icon: Package },
+  { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
 ] as const
 
 interface SidebarProps {
@@ -34,6 +36,7 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
   const pathname = usePathname()
+  const { t } = useDashboardLanguage()
 
   return (
     <aside
@@ -42,7 +45,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
         collapsed ? "w-16" : "w-64",
         className
       )}
-      aria-label="Main navigation"
+      aria-label={t.nav.mainAria}
     >
       <div className="flex h-full flex-col">
         {/* Logo / Brand */}
@@ -58,7 +61,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
             </Link>
           )}
           {collapsed && (
-            <Link href="/dashboard" className="flex items-center justify-center" aria-label="GasHisab Home">
+            <Link href="/dashboard" className="flex items-center justify-center" aria-label={t.nav.home}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25" aria-hidden="true" />
             </Link>
@@ -69,7 +72,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
               "flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
               collapsed && "mx-auto"
             )}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? t.nav.expand : t.nav.collapse}
             aria-expanded={!collapsed}
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -77,17 +80,18 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="ghd-nav-scroll flex-1 overflow-y-auto p-3" aria-label="Dashboard navigation">
+        <nav className="ghd-nav-scroll flex-1 overflow-y-auto p-3" aria-label={t.nav.dashAria}>
           {!collapsed && (
             <p className="px-3 pt-1 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">
-              Menu
+              {t.nav.menu}
             </p>
           )}
           <ul className="space-y-1" role="list">
             {navigation.map((item) => {
+              const label = t.nav[item.key]
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               return (
-                <li key={item.name} className="relative">
+                <li key={item.key} className="relative">
                   <Link
                     href={item.href}
                     className={cn(
@@ -99,7 +103,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
                       collapsed && "justify-center px-2 hover:translate-x-0"
                     )}
                     aria-current={isActive ? "page" : undefined}
-                    title={collapsed ? item.name : undefined}
+                    title={collapsed ? label : undefined}
                     prefetch={false}
                   >
                     {isActive && (
@@ -115,7 +119,7 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
                       )}
                       aria-hidden="true"
                     />
-                    {!collapsed && <span>{item.name}</span>}
+                    {!collapsed && <span>{label}</span>}
                   </Link>
                 </li>
               )
@@ -128,9 +132,9 @@ export function Sidebar({ collapsed, onToggle, className }: SidebarProps) {
           <div className="flex items-center gap-3 rounded-xl bg-white/[0.05] px-3 py-2.5 ring-1 ring-white/10">
             <CylinderMark className="h-9 w-6 shrink-0" />
             <p className="text-xs leading-relaxed text-sidebar-foreground/60">
-              Refill · Stock · Due
+              {t.nav.footerLine1}
               <br />
-              <span className="font-semibold text-sidebar-foreground">সব হিসাব, এক জায়গায়।</span>
+              <span className="font-semibold text-sidebar-foreground">{t.nav.footerLine2}</span>
             </p>
           </div>
         </div>

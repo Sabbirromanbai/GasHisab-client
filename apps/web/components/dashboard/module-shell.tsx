@@ -1,6 +1,9 @@
+"use client"
+
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
+import { useDashboardLanguage } from "./language"
 
 /**
  * Honest placeholder for a dashboard module whose own screens are not built
@@ -20,6 +23,7 @@ export function ModuleShell({
   willInclude: readonly string[]
   icon: React.ComponentType<{ className?: string }>
 }) {
+  const { t } = useDashboardLanguage()
   return (
     <div className="space-y-6">
       <div className="ghd-rise flex items-start gap-4">
@@ -50,12 +54,10 @@ export function ModuleShell({
             </span>
           </div>
           <h2 className="mt-6 text-2xl font-black tracking-tight [font-family:var(--font-display)]">
-            This module is being built
+            {t.moduleShell.heading}
           </h2>
           <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-            The screens for {title.toLowerCase()} are the next step of GasHisab. When they land, this
-            page will show your real records — until then we would rather show you nothing than
-            invented numbers.
+            {t.moduleShell.body(title)}
           </p>
           <RefillRouteLine className="mx-auto mt-7 w-52 max-w-full text-[#175c3a]/50 dark:text-green-400/40" />
           <ul className="mx-auto mt-6 flex max-w-lg flex-wrap items-center justify-center gap-2">
@@ -74,7 +76,7 @@ export function ModuleShell({
             className="mt-9 inline-flex h-11 items-center gap-2 rounded-full bg-[#175c3a] px-6 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgb(23_92_58/0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#12492e] hover:shadow-[0_16px_30px_-10px_rgb(23_92_58/0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 dark:bg-green-700 dark:hover:bg-green-600"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to dashboard
+            {t.moduleShell.back}
           </Link>
         </div>
       </div>
