@@ -1612,6 +1612,7 @@ function ReceiptForm({
     event.preventDefault()
     const items: { batchItemId: string; fullQty: number; rejectedQty: number; damagedQty: number }[] = []
     let valid = true
+    let exceeds = false
     rows.forEach((row, i) => {
       const full = Number(row.full || "0")
       const rejected = Number(row.rejected || "0")
@@ -1619,6 +1620,7 @@ function ReceiptForm({
       const item = batch.items[i]
       if (!item) return
       const remaining = item.dispatchedQty - item.receivedQty
+      if (full + rejected + damaged > remaining) exceeds = true
       if (
         ![full, rejected, damaged].every((v) => Number.isSafeInteger(v) && v >= 0) ||
         full + rejected + damaged > remaining
@@ -1631,6 +1633,13 @@ function ReceiptForm({
       }
     })
     const payPoisha = payNow ? takaToPoisha(payAmount) : 0
+    if (exceeds) {
+      // The Dec 3 case: ভরা + রিজেক্ট + নষ্ট যোগ করে পাঠানোর চেয়ে বেশি
+      // হলে আগে generic "কিছু একটা সমস্যা হয়েছে" আসত — এখন আসল কারণটাই
+      // দেখায়, যাতে dealer নিজেই সংখ্যাটা ঠিক করতে পারে।
+      toast.error(t.common.errors.receiptExceedsDispatch)
+      return
+    }
     if (!valid || items.length === 0 || (payNow && (payPoisha === null || payPoisha <= 0))) {
       toast.error(t.common.somethingWrong)
       return

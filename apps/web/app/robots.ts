@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/dashboard", "/api/"],
     },
-    sitemap: "https://gashisab.com.bd/sitemap.xml",
+    sitemap: "https://gashisab.netlify.app/sitemap.xml",
   }
 }

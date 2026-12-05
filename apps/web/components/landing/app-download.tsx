@@ -9,13 +9,10 @@ import { useLanguage } from "@/components/landing/language"
 
 /**
  * Direct-download link for the Android APK (the Capacitor wrapper of
- * the live site). Leave EMPTY until the signed APK is hosted somewhere
- * stable (e.g. a GitHub release or file storage): while empty, the
- * button renders in its "Coming soon" disabled state so the option is
- * visible without pointing at a dead link. To go live, paste the full
- * https URL here — no other change is needed.
+ * the live site), hosted as a GitHub Release asset on GasHisab-client.
  */
-export const APK_DOWNLOAD_URL = ""
+export const APK_DOWNLOAD_URL =
+  "https://github.com/Sabbirromanbai/GasHisab-client/releases/download/apk-v1.0/GasHisab.apk"
 
 /** The part of the beforeinstallprompt event we actually use. */
 interface BeforeInstallPromptEvent extends Event {
@@ -31,8 +28,6 @@ interface BeforeInstallPromptEvent extends Event {
  *  - Everywhere else (iOS Safari, already installed, desktop, prompt
  *    not fired yet): the tap opens a small instruction sheet with the
  *    manual Add-to-Home-Screen steps for Android and iPhone.
- * The secondary action is the direct APK download (see
- * APK_DOWNLOAD_URL above).
  */
 export function AppDownload() {
   const { t } = useLanguage()
@@ -123,37 +118,25 @@ export function AppDownload() {
             </ul>
 
             <div className="gh-rise-in mt-8 flex flex-wrap items-center gap-3" style={{ "--gh-delay": "0.42s" } as React.CSSProperties}>
+              <a
+                href={APK_DOWNLOAD_URL}
+                download
+                className="gh-btn inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-base font-bold whitespace-nowrap"
+              >
+                <Smartphone className="h-5 w-5" aria-hidden="true" />
+                {copy.apk}
+              </a>
+
               {installed ? (
                 <p className="inline-flex items-center gap-2 rounded-full bg-[#175c3a]/10 px-4 py-2.5 text-sm font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300">
                   <Smartphone className="h-4 w-4" aria-hidden="true" />
                   {copy.installed}
                 </p>
               ) : (
-                <Button size="lg" className="gh-btn h-12 rounded-full px-6 text-base font-bold" onClick={onInstallClick}>
+                <Button size="lg" variant="outline" className="h-12 rounded-full px-6 text-base font-bold" onClick={onInstallClick}>
                   <Download className="h-5 w-5" aria-hidden="true" />
                   {copy.install}
                 </Button>
-              )}
-
-              {APK_DOWNLOAD_URL ? (
-                <a
-                  href={APK_DOWNLOAD_URL}
-                  download
-                  className="gh-btn inline-flex h-12 items-center justify-center gap-2 rounded-full border border-input bg-background px-6 text-base font-bold whitespace-nowrap transition-colors hover:bg-accent hover:text-accent-foreground"
-                >
-                  <Smartphone className="h-5 w-5" aria-hidden="true" />
-                  {copy.apk}
-                </a>
-              ) : (
-                <span className="relative inline-flex">
-                  <Button size="lg" variant="outline" disabled className="h-12 rounded-full px-6 text-base font-bold">
-                    <Smartphone className="h-5 w-5" aria-hidden="true" />
-                    {copy.apk}
-                  </Button>
-                  <span className="absolute -top-2.5 -right-2 rounded-full bg-[#e9a13b] px-2 py-0.5 text-[11px] font-black tracking-wide text-[#0c3527] shadow-sm">
-                    {copy.apkSoon}
-                  </span>
-                </span>
               )}
             </div>
           </div>
