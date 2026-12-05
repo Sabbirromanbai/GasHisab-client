@@ -126,7 +126,7 @@ export function AppDownload() {
                 <a
                   href={APK_DOWNLOAD_URL}
                   download
-                  className="gh-btn gh-btn-auto inline-flex h-13 w-full items-center justify-center gap-2 rounded-full px-7 text-base font-bold whitespace-nowrap shadow-[0_16px_32px_-14px_rgb(23_92_58/0.65)] sm:w-auto"
+                  className="gh-btn gh-btn-auto inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#14532d] via-[#175c3a] to-[#2f9e63] px-7 text-base font-bold whitespace-nowrap text-white shadow-[0_18px_36px_-12px_rgb(23_92_58/0.75)] sm:w-auto"
                 >
                   <Smartphone className="gh-arrow-bob h-5 w-5" aria-hidden="true" />
                   {copy.apk}
@@ -139,7 +139,7 @@ export function AppDownload() {
                   {copy.installed}
                 </p>
               ) : (
-                <Button size="lg" variant="outline" className="gh-btn gh-btn-auto h-13 w-full rounded-full px-7 text-base font-bold sm:w-auto" onClick={onInstallClick}>
+                <Button size="lg" variant="outline" className="gh-btn gh-btn-auto h-13 w-full rounded-full border-transparent bg-gradient-to-r from-[#f2b544] to-[#e07b2a] px-7 text-base font-bold text-[#3a2703] shadow-[0_18px_36px_-14px_rgb(224_123_42/0.8)] hover:text-[#3a2703] sm:w-auto" onClick={onInstallClick}>
                   <Download className="gh-arrow-bob h-5 w-5" style={{ animationDelay: "0.35s" }} aria-hidden="true" />
                   {copy.install}
                 </Button>
