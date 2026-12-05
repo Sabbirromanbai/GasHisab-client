@@ -117,15 +117,21 @@ export function AppDownload() {
               ))}
             </ul>
 
-            <div className="gh-rise-in mt-8 flex flex-wrap items-center gap-3" style={{ "--gh-delay": "0.42s" } as React.CSSProperties}>
-              <a
-                href={APK_DOWNLOAD_URL}
-                download
-                className="gh-btn inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-base font-bold whitespace-nowrap"
-              >
-                <Smartphone className="h-5 w-5" aria-hidden="true" />
-                {copy.apk}
-              </a>
+            <div className="gh-rise-in mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" style={{ "--gh-delay": "0.42s" } as React.CSSProperties}>
+              {/* Primary download — auto sheen loop, expanding halo ring
+                  and a bobbing icon, so the motion plays on mobile too,
+                  not just on hover. */}
+              <span className="relative inline-flex w-full sm:w-auto">
+                <span aria-hidden="true" className="gh-btn-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#175c3a]/50 dark:border-green-400/40" />
+                <a
+                  href={APK_DOWNLOAD_URL}
+                  download
+                  className="gh-btn gh-btn-auto inline-flex h-13 w-full items-center justify-center gap-2 rounded-full px-7 text-base font-bold whitespace-nowrap shadow-[0_16px_32px_-14px_rgb(23_92_58/0.65)] sm:w-auto"
+                >
+                  <Smartphone className="gh-arrow-bob h-5 w-5" aria-hidden="true" />
+                  {copy.apk}
+                </a>
+              </span>
 
               {installed ? (
                 <p className="inline-flex items-center gap-2 rounded-full bg-[#175c3a]/10 px-4 py-2.5 text-sm font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300">
@@ -133,32 +139,43 @@ export function AppDownload() {
                   {copy.installed}
                 </p>
               ) : (
-                <Button size="lg" variant="outline" className="h-12 rounded-full px-6 text-base font-bold" onClick={onInstallClick}>
-                  <Download className="h-5 w-5" aria-hidden="true" />
+                <Button size="lg" variant="outline" className="gh-btn gh-btn-auto h-13 w-full rounded-full px-7 text-base font-bold sm:w-auto" onClick={onInstallClick}>
+                  <Download className="gh-arrow-bob h-5 w-5" style={{ animationDelay: "0.35s" }} aria-hidden="true" />
                   {copy.install}
                 </Button>
               )}
             </div>
           </div>
 
-          {/* Visual — the app icon on the brand field, gently floating.
-              Auto animation (not hover), so it moves on mobile too. */}
+          {/* Visual — Sabbir's GasHisab logo on the brand field: a white
+              disc carrying the logo, wrapped in a slowly rotating dashed
+              ring with soft halos expanding behind it, the whole badge
+              gently floating. Auto animation (not hover), so it moves
+              on mobile too. */}
           <div className="gh-rise-in" style={{ "--gh-delay": "0.15s" } as React.CSSProperties}>
             <div className="relative mx-auto max-w-md overflow-hidden rounded-[2rem] bg-[#0c3527] px-8 py-12 text-center shadow-[0_32px_64px_-28px_rgb(12_53_39/0.55)]">
-              <div className="gh-animate-float-slow mx-auto w-fit">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/icons/icon.svg"
-                  alt="GasHisab app icon"
-                  width={168}
-                  height={168}
-                  className="h-36 w-36 rounded-[2rem] shadow-[0_24px_48px_-20px_rgb(0_0_0/0.6)] sm:h-44 sm:w-44"
-                />
+              {/* Ambient brand glows breathing behind the badge. */}
+              <div aria-hidden="true" className="gh-animate-pulse-soft pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[#e9a13b]/20 blur-3xl" />
+              <div aria-hidden="true" className="gh-animate-pulse-soft pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#2f9e63]/25 blur-3xl" style={{ animationDelay: "1.2s" }} />
+
+              <div className="gh-animate-float-slow relative mx-auto w-fit">
+                {/* Expanding halos behind the badge. */}
+                <span aria-hidden="true" className="gh-card-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#8fd3ab]/35" />
+                <span aria-hidden="true" className="gh-card-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#e9a13b]/30" style={{ animationDelay: "1.7s" }} />
+                {/* Slowly rotating dashed ring. */}
+                <span aria-hidden="true" className="gh-spin-slow pointer-events-none absolute -inset-3 rounded-full border-2 border-dashed border-[#8fd3ab]/40" />
+                <div className="relative rounded-full bg-white p-2.5 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.65)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/gashisab-logo.jpg"
+                    alt="GasHisab — Manage Your LPG Business Smarter"
+                    width={224}
+                    height={224}
+                    className="h-48 w-48 rounded-full sm:h-56 sm:w-56"
+                  />
+                </div>
               </div>
-              <p className="mt-7 text-3xl font-black tracking-tight text-[#8fd3ab] [font-family:var(--font-display)]">
-                Gas<span className="text-[#e2574c]">Hisab</span>
-              </p>
-              <p className="mt-1.5 text-sm font-semibold tracking-wide text-[#e9a13b]">
+              <p className="relative mt-8 text-sm font-semibold tracking-wide text-[#e9a13b]">
                 Manage Your LPG Business Smarter
               </p>
             </div>

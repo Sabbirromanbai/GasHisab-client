@@ -514,6 +514,72 @@
   animation: gh-card-ring 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* ---- App-download motion: auto sheen, halo ring, bobbing icon,
+   rotating badge ring. All loop on their own — no hover — so the
+   animation is fully visible on mobile too. Transform/opacity only. ---- */
+/* The gh-btn sheen bar sweeps across on a loop instead of waiting for
+   a hover that touch screens never give. */
+@keyframes gh-btn-shine-loop {
+  0% {
+    opacity: 0;
+    transform: translateX(-220%) skewX(-18deg);
+  }
+  16% {
+    opacity: 0.18;
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+.gh-btn-auto::after {
+  animation: gh-btn-shine-loop 2.8s ease-in-out infinite;
+}
+
+/* A soft ring keeps expanding out of the primary download button. */
+@keyframes gh-btn-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.1, 1.38);
+    opacity: 0;
+  }
+}
+
+.gh-btn-ring {
+  animation: gh-btn-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* The download icon bobs gently, like the scroll cue — an invitation
+   to tap that never sits still. */
+@keyframes gh-arrow-bob {
+  from {
+    transform: translateY(-1.5px);
+  }
+  to {
+    transform: translateY(2px);
+  }
+}
+
+.gh-arrow-bob {
+  animation: gh-arrow-bob 1.15s ease-in-out infinite alternate;
+}
+
+/* Very slow full turn for the dashed ring around the app logo. */
+@keyframes gh-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gh-spin-slow {
+  animation: gh-spin-slow 28s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gh-price-roll,
   .gh-pop,
@@ -576,6 +642,16 @@
 
   .gh-animate-float-slow,
   .gh-card-ring {
+    animation: none;
+  }
+
+  .gh-btn-auto::after {
+    animation: none;
+  }
+
+  .gh-btn-ring,
+  .gh-arrow-bob,
+  .gh-spin-slow {
     animation: none;
   }
 }
