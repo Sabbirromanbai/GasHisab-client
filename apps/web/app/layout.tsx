@@ -47,7 +47,7 @@ const SITE_DESCRIPTION =
   "GasHisab is the LPG dealer management SaaS built for Bangladesh: customer due tracking, refill/exchange workflow, cylinder stock, supplier due, expenses and daily reports — accurate to the last poisha."
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://gashisab.com.bd"),
+  metadataBase: new URL("https://gashisab.netlify.app"),
   title: {
     default: "GasHisab — LPG Dealer Management Software for Bangladesh",
     template: "%s | GasHisab",
