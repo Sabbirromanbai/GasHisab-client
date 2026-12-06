@@ -165,9 +165,18 @@
   }
 }
 
-/* Staggered entrance — delay set inline per element. */
+/* Staggered entrance — delay set inline per element.
+   Fill mode is "backwards", never "both", on every entrance class
+   below: their end state (opacity 1, translateY(0)) IS the natural
+   state, so nothing is lost — but a forwards fill would retain
+   `transform: translateY(0)` forever, and any non-none transform makes
+   the element a containing block for fixed-position descendants.
+   That silently re-anchored every Sheet / dialog inside .ghd-page-in
+   to the (very tall) page wrapper instead of the viewport: open a
+   sheet while scrolled down and it rendered at the page's top —
+   "the form went up, I had to scroll to see it". */
 .ghd-rise {
-  animation: ghd-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ghd-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Route change inside the dashboard: a soft settle, nothing theatrical. */
@@ -183,7 +192,7 @@
 }
 
 .ghd-page-in {
-  animation: ghd-page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ghd-page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Topbar page title cross-fades as the route changes (keyed by pathname). */
@@ -200,7 +209,7 @@
 
 .ghd-title-in {
   display: inline-block;
-  animation: ghd-title-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ghd-title-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Sidebar active indicator: an amber rule that grows into place. */
@@ -690,6 +699,13 @@
 .gh-dash .gh-topbar {
   height: calc(4rem + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
+}
+
+/* Scroll-into-view targets (e.g. the stock page's inline adjust form)
+   land below the sticky topbar — its full height (4rem + safe-area
+   inset) plus a 12px breathing gap — never hidden underneath it. */
+.ghd-scroll-anchor {
+  scroll-margin-top: calc(4rem + env(safe-area-inset-top) + 0.75rem);
 }
 
 /* Side insets for landscape phones with notches. */

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowDownToLine, ArrowUpFromLine, Package, Plus, RefreshCcw, Sparkles } from "lucide-react"
+import { ArrowDownToLine, ArrowUpFromLine, Package, Plus, RefreshCcw, Sparkles, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -217,6 +217,25 @@ export function StockPage() {
     const d = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000)
     return d.toISOString().slice(0, 10)
   })
+  const adjustPanelRef = React.useRef<HTMLDivElement>(null)
+
+  // The adjust form now opens INLINE inside the tapped card (below) —
+  // when it opens, bring it to the dealer instead of leaving him to
+  // hunt for it: mount, then scroll it into view (the billing page's
+  // revealManual uses the same rhythm). The panel's .ghd-scroll-anchor
+  // scroll-margin clears the sticky topbar; reduced-motion jumps
+  // instantly. Closing never scrolls — no jarring jump back.
+  React.useEffect(() => {
+    if (!adjustFor) return
+    const timer = window.setTimeout(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      adjustPanelRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [adjustFor])
   const [to, setTo] = React.useState(todayInputValue())
   const [movementPage, setMovementPage] = React.useState(1)
 
@@ -377,6 +396,16 @@ export function StockPage() {
         </section>
       )}
 
+      {/* Belt and braces: the same Add New Stock action as the page
+          header, repeated full-width right under the totals card. The
+          header button can scroll away; this one cannot be missed. */}
+      {data && data.products.length > 0 && (
+        <Link href="/dashboard/purchases" className={cn(BTN_PRIMARY, "w-full")}>
+          <Plus className="size-4" aria-hidden="true" />
+          {t.pages.stock.addNewStockButton}
+        </Link>
+      )}
+
       <section className="space-y-4">
         <h2 className="ghd-rise text-lg font-bold tracking-tight">{t.pages.stock.currentTitle}</h2>
         {loading && <SkeletonRows />}
@@ -494,6 +523,44 @@ export function StockPage() {
                         {t.pages.stock.adjustButton}
                       </button>
                     </div>
+
+                    {/* Adjust form — INLINE, directly under the tapped
+                        card's buttons, so it opens where the dealer is
+                        already looking (the page-level effect scrolls
+                        it into view). It used to open in a Sheet at the
+                        page's top, away from the tap. */}
+                    {adjustFor?.product._id === product._id && (
+                      <div
+                        ref={adjustPanelRef}
+                        className="ghd-scroll-anchor mt-5 border-t border-dashed border-border pt-4"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <h4 className="text-base font-bold tracking-tight [font-family:var(--font-display)]">
+                            {t.pages.stock.adjustTitle}
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => setAdjustFor(null)}
+                            aria-label={t.common.close}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <X className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="mt-4">
+                          <AdjustStockForm
+                            key={adjustFor.product._id}
+                            product={adjustFor.product}
+                            row={adjustFor.row}
+                            onDone={() => {
+                              setAdjustFor(null)
+                              reload()
+                              movements.reload()
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </article>
                 )
               })}
@@ -571,24 +638,6 @@ export function StockPage() {
         )}
       </Sheet>
 
-      <Sheet
-        open={adjustFor !== null}
-        title={t.pages.stock.adjustTitle}
-        onClose={() => setAdjustFor(null)}
-      >
-        {adjustFor && (
-          <AdjustStockForm
-            key={adjustFor.product._id}
-            product={adjustFor.product}
-            row={adjustFor.row}
-            onDone={() => {
-              setAdjustFor(null)
-              reload()
-              movements.reload()
-            }}
-          />
-        )}
-      </Sheet>
     </div>
   )
 }
