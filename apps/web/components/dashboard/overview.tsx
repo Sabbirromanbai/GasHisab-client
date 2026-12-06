@@ -543,7 +543,7 @@ export function DashboardOverview() {
       <div className="ghd-rise flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold tracking-[0.16em] text-[#b3271e] uppercase dark:text-red-400">
-            {todayLabel(lang)} · Asia/Dhaka
+            {todayLabel(lang)}
           </p>
           <h1 className="mt-1.5 text-[32px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
             {greeting

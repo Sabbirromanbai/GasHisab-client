@@ -652,7 +652,7 @@ function PurchaseForm({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.sales.paidNowLabel} hint={t.pages.sales.paidNowHint}>
+        <Field label={t.pages.sales.paidNowLabel} hint={t.pages.purchases.paidNowHint}>
           <input className={INPUT_CLASS} inputMode="decimal" value={paidNow} onChange={(event) => setPaidNow(event.target.value)} placeholder="0" />
         </Field>
         <Field label={t.common.method}>

@@ -55,6 +55,24 @@ export function CustomersPage() {
   const [searchInput, setSearchInput] = React.useState("")
   const [search, setSearch] = React.useState("")
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const detailRef = React.useRef<HTMLDivElement>(null)
+
+  // The detail view renders BELOW the whole customer list — on a long
+  // list a tap near the top looked like nothing happened. Bring the
+  // detail to the dealer when it opens (same rhythm as the stock
+  // page's inline adjust form; reduced-motion jumps instantly).
+  // Closing never scrolls.
+  React.useEffect(() => {
+    if (!selectedId) return
+    const timer = window.setTimeout(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      detailRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [selectedId])
   const [sheet, setSheet] = React.useState<{ mode: "add" } | { mode: "edit"; customer: Customer } | null>(null)
   const [dues, setDues] = React.useState<Record<string, CustomerDue | null>>({})
 
@@ -187,17 +205,19 @@ export function CustomersPage() {
       )}
 
       {selected && (
-        <CustomerDetail
-          key={selected._id}
-          customer={selected}
-          onClose={() => setSelectedId(null)}
-          onEdit={() => setSheet({ mode: "edit", customer: selected })}
-          onChanged={reload}
-          onDeactivated={() => {
-            setSelectedId(null)
-            reload()
-          }}
-        />
+        <div ref={detailRef} className="ghd-scroll-anchor">
+          <CustomerDetail
+            key={selected._id}
+            customer={selected}
+            onClose={() => setSelectedId(null)}
+            onEdit={() => setSheet({ mode: "edit", customer: selected })}
+            onChanged={reload}
+            onDeactivated={() => {
+              setSelectedId(null)
+              reload()
+            }}
+          />
+        </div>
       )}
 
       <Sheet

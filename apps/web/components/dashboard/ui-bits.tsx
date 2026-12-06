@@ -427,7 +427,7 @@ export function PaymentForm({
       </div>
       {invalid && (
         <p className="text-xs font-semibold text-[#b3271e] dark:text-red-300">
-          {t.common.amount}: {formatTaka(maxPoisha, lang)}
+          {t.common.amountUpTo(formatTaka(maxPoisha, lang))}
         </p>
       )}
       <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
