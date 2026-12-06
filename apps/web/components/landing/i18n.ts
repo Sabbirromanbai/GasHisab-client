@@ -51,7 +51,7 @@ export const en = {
       { label: "Full cylinders in stock", prefix: "" },
       { label: "Refills completed today", prefix: "" },
     ],
-    stockTitle: "Stock by bucket",
+    stockTitle: "Stock by type",
     stockRows: ["Full", "Empty", "Damaged", "New cylinders"],
     activityTitle: "Latest activity",
     activity: [
@@ -72,7 +72,7 @@ export const en = {
       },
       {
         pain: "Stock never matches the godown count",
-        solution: "Full, Empty, Damaged and Rejected cylinders are tracked in separate buckets, so a mismatch shows up the same day.",
+        solution: "Full, Empty, Damaged and Rejected cylinders are tracked separately, so a mismatch shows up the same day.",
       },
       {
         pain: "Refill trips to the plant get forgotten",
@@ -93,7 +93,7 @@ export const en = {
       { title: "LPG refill / exchange workflow", description: "The real dealer workflow: customer gives an empty, takes a full. Plant refill trips are tracked until every cylinder comes back." },
       { title: "New-cylinder sales", description: "Sell complete new cylinder packages at your own price, with payment status recorded for every sale." },
       { title: "Purchases & supplier due", description: "Record purchases and supplier payments. Purchase due and refill balances are kept separate — never mixed, never confusing." },
-      { title: "Stock that always adds up", description: "Full, Empty, Damaged and Rejected buckets, with new-cylinder stock tracked separately from refill stock." },
+      { title: "Stock that always adds up", description: "Full, Empty, Damaged and Rejected cylinders tracked separately, with new-cylinder stock kept apart from refill stock." },
       { title: "Expense tracking", description: "Rent, transport, staff, delivery — log daily business expenses so your profit figure is honest, not a guess." },
       { title: "Dashboard & reports", description: "Today's sales, collections, dues and stock at a glance, plus daily and monthly reports for the full picture." },
       { title: "Profit & loss visibility", description: "See what came in, what went out, and what is still due — the real position of your business, every single day." },
@@ -125,7 +125,7 @@ export const en = {
     label: "হিসাবের ছবি · Dashboard & reports",
     heading: "Open the app. Know your business.",
     body: "The dashboard answers the questions you ask every evening: How much did I sell today? Who still owes me? How many full cylinders do I actually have? No digging through notebooks — the answer is on the first screen.",
-    bullets: ["Today's sales, refills & collections", "Customer due & supplier due totals", "Live stock across every bucket"],
+    bullets: ["Today's sales, refills & collections", "Customer due & supplier due totals", "Live stock of every kind"],
     cards: [
       { title: "Daily & monthly reports", description: "Sales, refills, purchases and expenses summarised by day or month — ready when you need to review the business or settle accounts." },
       { title: "Due reports you can act on", description: "Customer due and supplier due in one view, with purchase and refill balances kept separate on the supplier side." },
@@ -286,7 +286,7 @@ export const bn: Dictionary = {
       { label: "স্টকে ভরা সিলিন্ডার", prefix: "" },
       { label: "আজকের রিফিল সম্পন্ন", prefix: "" },
     ],
-    stockTitle: "বাকেট অনুযায়ী স্টক",
+    stockTitle: "ধরন অনুযায়ী স্টক",
     stockRows: ["ভরা", "খালি", "নষ্ট", "নতুন সিলিন্ডার"],
     activityTitle: "সর্বশেষ কার্যকলাপ",
     activity: [
@@ -307,7 +307,7 @@ export const bn: Dictionary = {
       },
       {
         pain: "গোডাউনের গোনার সঙ্গে স্টক মেলে না",
-        solution: "ভরা, খালি, নষ্ট আর রিজেক্ট সিলিন্ডার আলাদা আলাদা বাকেটে থাকে — গরমিল হলে সেদিনই ধরা পড়ে।",
+        solution: "ভরা, খালি, নষ্ট আর রিজেক্ট সিলিন্ডার আলাদা আলাদা ভাগে থাকে — গরমিল হলে সেদিনই ধরা পড়ে।",
       },
       {
         pain: "প্ল্যান্টে রিফিলের ট্রিপ ভুলে যাওয়া",
@@ -328,7 +328,7 @@ export const bn: Dictionary = {
       { title: "LPG রিফিল / এক্সচেঞ্জ পদ্ধতি", description: "ডিলারের আসল কাজের ধরন: কাস্টমার খালি দেয়, ভরা নেয়। প্ল্যান্টের ট্রিপ ট্র্যাক হয় যতক্ষণ না প্রতিটা সিলিন্ডার ফিরে আসে।" },
       { title: "নতুন সিলিন্ডার বিক্রি", description: "নতুন সিলিন্ডারের পুরো প্যাকেজ বিক্রি করুন নিজের দামে — প্রতিটা বিক্রির পেমেন্ট অবস্থা লেখা থাকে।" },
       { title: "কেনাকাটা ও সাপ্লায়ারের বাকি", description: "কেনাকাটা আর সাপ্লায়ার পেমেন্ট লিখুন। কেনার বাকি আর রিফিলের ব্যালেন্স আলাদা থাকে — কখনো মেশে না, গুলায় না।" },
-      { title: "যে স্টক সবসময় মেলে", description: "ভরা, খালি, নষ্ট আর রিজেক্ট — আলাদা বাকেট; নতুন সিলিন্ডারের স্টক রিফিল স্টক থেকে আলাদা।" },
+      { title: "যে স্টক সবসময় মেলে", description: "ভরা, খালি, নষ্ট আর রিজেক্ট — আলাদা আলাদা; নতুন সিলিন্ডারের স্টক রিফিল স্টক থেকে আলাদা।" },
       { title: "খরচের হিসাব", description: "ভাড়া, পরিবহন, স্টাফ, ডেলিভারি — রোজের খরচ লিখুন, যাতে লাভের সংখ্যাটা সত্যি হয়, অনুমান নয়।" },
       { title: "ড্যাশবোর্ড ও রিপোর্ট", description: "আজকের বিক্রি, আদায়, বাকি আর স্টক এক নজরে — সঙ্গে দৈনিক ও মাসিক রিপোর্টে পুরো ছবি।" },
       { title: "লাভ-ক্ষতির পরিষ্কার ছবি", description: "কত এলো, কত গেল, কত বাকি রইল — ব্যবসার আসল অবস্থা, প্রতিদিন।" },
@@ -360,7 +360,7 @@ export const bn: Dictionary = {
     label: "হিসাবের ছবি · ড্যাশবোর্ড ও রিপোর্ট",
     heading: "অ্যাপ খুলুন। ব্যবসাটা জেনে যান।",
     body: "প্রতি সন্ধ্যায় আপনি যেসব প্রশ্ন করেন, ড্যাশবোর্ড তার উত্তর দেয়: আজ কত বিক্রি হলো? কে এখনো বাকি দেবে? ভরা সিলিন্ডার আসলে কতটা আছে? খাতা ঘাঁটতে হয় না — উত্তর প্রথম স্ক্রিনেই।",
-    bullets: ["আজকের বিক্রি, রিফিল ও আদায়", "কাস্টমার ও সাপ্লায়ারের মোট বাকি", "প্রতিটা বাকেটে লাইভ স্টক"],
+    bullets: ["আজকের বিক্রি, রিফিল ও আদায়", "কাস্টমার ও সাপ্লায়ারের মোট বাকি", "প্রতিটা ধরনের লাইভ স্টক"],
     cards: [
       { title: "দৈনিক ও মাসিক রিপোর্ট", description: "বিক্রি, রিফিল, কেনা আর খরচ — দিন বা মাস অনুযায়ী সাজানো, ব্যবসা বুঝতে বা হিসাব মেলাতে যখন দরকার।" },
       { title: "কাজে লাগার মতো বাকির রিপোর্ট", description: "কাস্টমারের বাকি আর সাপ্লায়ারের বাকি এক জায়গায় — সাপ্লায়ারের দিকে কেনা আর রিফিলের ব্যালেন্স আলাদা।" },

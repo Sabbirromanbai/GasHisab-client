@@ -13,7 +13,7 @@ import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 const PANEL_POINTS = [
   "Customer due, written down — never lost with the khata",
   "Refill cycle tracked from godown to plant and back",
-  "Stock in buckets: Full, Empty, Damaged, Rejected + New",
+  "Stock kept separate: Full, Empty, Damaged, Rejected + New",
 ] as const
 
 export function AuthShell({
