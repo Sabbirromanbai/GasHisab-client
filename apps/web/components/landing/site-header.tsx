@@ -73,7 +73,7 @@ export function SiteHeader() {
               {/* Login stays visible at every width — never buried in the menu. */}
               <Button
                 variant="outline"
-                className="gh-btn h-9 px-2.5 text-sm font-semibold whitespace-nowrap sm:px-4"
+                className="gh-btn gh-btn-auto gh-login-pulse h-9 px-2.5 text-sm font-semibold whitespace-nowrap sm:px-4"
                 render={<Link href="/login" />}
               >
                 {t.nav.login}

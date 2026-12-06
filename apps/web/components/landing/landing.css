@@ -370,6 +370,129 @@
   animation: gh-grid-drift 26s ease-in-out infinite alternate;
 }
 
+/* ---- Hero ambience + early-access badge life (transform/opacity only) ---- */
+/* One slow, low-intensity brand-green wash drifting behind the hero.
+   Radial gradients in the deep bottle green only — no glow blobs, no
+   purple/blue. The layer itself stays faint; the keyframes just breathe
+   its opacity and ease it a few percent across the section. */
+.gh-hero-ambient {
+  background-image:
+    radial-gradient(ellipse 55% 45% at 18% 0%, rgb(23 92 58 / 0.09), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 88% 12%, rgb(23 92 58 / 0.07), transparent 70%);
+  animation: gh-ambient-drift 17s ease-in-out infinite alternate;
+}
+
+.dark .gh-hero-ambient {
+  background-image:
+    radial-gradient(ellipse 55% 45% at 18% 0%, rgb(74 222 128 / 0.06), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 88% 12%, rgb(74 222 128 / 0.05), transparent 70%);
+}
+
+@keyframes gh-ambient-drift {
+  from {
+    opacity: 0.55;
+    transform: translate3d(-1.5%, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0.9;
+    transform: translate3d(1.5%, 1%, 0) scale(1.04);
+  }
+}
+
+/* Early-access badge: a live green dot breathing beside the stamp text —
+   small enough to stay premium, visible on a phone at a glance. */
+.gh-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #175c3a;
+  animation: gh-badge-dot-pulse 2.2s ease-in-out infinite;
+}
+
+.dark .gh-badge-dot {
+  background-color: rgb(74 222 128);
+}
+
+@keyframes gh-badge-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.75);
+  }
+}
+
+/* …and a slow sheen sweeping across the badge itself, on the same loop
+   language as the gh-btn sheen (a blurred bar of its own colour). */
+.gh-badge-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.gh-badge-shine::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  background: currentColor;
+  opacity: 0;
+  filter: blur(5px);
+  transform: translateX(-220%) skewX(-18deg);
+  animation: gh-badge-shine-loop 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes gh-badge-shine-loop {
+  0% {
+    opacity: 0;
+    transform: translateX(-220%) skewX(-18deg);
+  }
+  14% {
+    opacity: 0.13;
+  }
+  32%,
+  100% {
+    opacity: 0;
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+/* Navbar Login button: a soft brand-green halo breathes around it (the
+   periodic sheen comes from gh-btn-auto, reused as-is). The button never
+   collapses into the mobile menu, so the invitation reads on phones too.
+   No scale in the keyframes — gh-btn's hover lift keeps working. */
+.gh-login-pulse {
+  animation: gh-login-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes gh-login-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(23 92 58 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(23 92 58 / 0.14);
+  }
+}
+
+.dark .gh-login-pulse {
+  animation-name: gh-login-glow-dark;
+}
+
+@keyframes gh-login-glow-dark {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(74 222 128 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(74 222 128 / 0.16);
+  }
+}
+
 /* ---- Free-month offer ribbon: pulse, glow ring, twinkling sparks.
    Transform/opacity only, like everything else in this file. ---- */
 /* The ribbon breathes — a slow, confident scale, not a bounce. */
@@ -647,6 +770,17 @@
 
   .gh-btn-auto::after {
     animation: none;
+  }
+
+  .gh-hero-ambient,
+  .gh-badge-dot,
+  .gh-badge-shine::after,
+  .gh-login-pulse {
+    animation: none;
+  }
+
+  .gh-badge-shine::after {
+    display: none;
   }
 
   .gh-btn-ring,

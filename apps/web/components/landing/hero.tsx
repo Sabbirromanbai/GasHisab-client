@@ -29,6 +29,9 @@ export function Hero() {
     <section className="relative overflow-hidden border-b border-border">
       {/* Faint blueprint grid + one big hand-drawn cylinder watermark — no glow blobs */}
       <div aria-hidden="true" className="gh-hero-grid pointer-events-none absolute inset-0" />
+      {/* Subtle slow-drifting brand-green ambient wash behind the hero —
+          restrained, transform/opacity only, off for reduced motion. */}
+      <div aria-hidden="true" className="gh-hero-ambient pointer-events-none absolute inset-0" />
       <CylinderMark className="pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.05] lg:block xl:right-16" />
 
       <div className="relative mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 sm:pt-20 lg:px-8">
@@ -36,7 +39,8 @@ export function Hero() {
           {/* Copy — left-aligned editorial column on desktop */}
           <div className="text-center lg:col-span-6 lg:text-left">
             <p className="gh-hero-in inline-flex items-center gap-2.5">
-              <span className="gh-stamp gh-stamp-sway inline-block rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-300">
+              <span className="gh-stamp gh-stamp-sway gh-badge-shine inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-300">
+                <span aria-hidden="true" className="gh-badge-dot shrink-0" />
                 {h.stamp}
               </span>
             </p>
