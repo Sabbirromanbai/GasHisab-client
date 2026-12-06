@@ -13,6 +13,7 @@ import {
   fetchSuppliers,
   formatCount,
   formatTaka,
+  LOW_STOCK_THRESHOLD,
   newIdempotencyKey,
   PAYMENT_METHODS,
   poishaToTakaInput,
@@ -222,7 +223,7 @@ const BUCKETS = [
  * stock-movement history report for a chosen period.
  */
 export function StockPage() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
   const [addStockOpen, setAddStockOpen] = React.useState(false)
   const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
   // A supplier created from INSIDE the add-stock form: once the page
@@ -459,6 +460,45 @@ export function StockPage() {
           {t.pages.stock.addNewStockButton}
         </button>
       )}
+
+      {/* Low-stock warning — computed from the rows already on this
+          page (sellable = new + refilled full). One plain sentence per
+          product, in the dealer's own words, so running out is seen
+          BEFORE the shelf is empty. */}
+      {data &&
+        (() => {
+          const lowItems = data.rows
+            .map((row) => ({
+              row,
+              product: productById.get(row.productId),
+              sellable: row.newQty + row.fullQty,
+            }))
+            .filter((item) => item.sellable <= LOW_STOCK_THRESHOLD)
+            .sort((a, b) => a.sellable - b.sellable)
+          if (lowItems.length === 0) return null
+          return (
+            <section
+              className="ghd-rise rounded-2xl border border-amber-600/30 bg-amber-50 px-5 py-4 dark:bg-amber-950/20"
+              aria-label={t.overview.lowStock.title}
+            >
+              <p className="text-sm font-black text-amber-800 dark:text-amber-200">
+                {t.overview.lowStock.title}
+              </p>
+              <ul className="mt-1.5 space-y-1 text-sm">
+                {lowItems.map(({ row, product, sellable }) => {
+                  const label = `${product?.brand ?? "—"} ${product?.cylinderSizeKg ?? 0}kg`
+                  return (
+                    <li key={row.productId}>
+                      {sellable <= 0
+                        ? t.overview.lowStock.out(label)
+                        : t.overview.lowStock.line(label, formatCount(sellable, lang))}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )
+        })()}
 
       {/* Add New Stock — a simple inline panel on THIS page (no
           overlay, no navigation): supplier, product, quantity, buy

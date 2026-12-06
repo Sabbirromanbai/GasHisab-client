@@ -4,7 +4,6 @@ import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
-import { AppSplash } from "./app-splash"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
 import { NoBusinessOnboarding } from "./no-business-onboarding"
@@ -23,7 +22,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <DashboardLanguageProvider>
       <ToastProvider>
-        <AppSplash />
+        {/* The branded splash screen was removed (Complete Overview
+            inventory verdict: EXTRA — pure decoration before the
+            dashboard, no use to the dealer). The app now opens
+            straight onto the work. */}
         <DashboardShell>{children}</DashboardShell>
       </ToastProvider>
     </DashboardLanguageProvider>

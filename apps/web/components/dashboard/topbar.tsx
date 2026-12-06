@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
+import { fetchLowStock, formatCount, type LowStockItem } from "@/lib/api"
 import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
 import { PlanChip, PremiumCrown } from "./premium-badge"
 import { setPendingToast } from "@/components/toast"
@@ -28,7 +29,24 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const pathname = usePathname()
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+
+  // The bell carries ONE job: low-stock warnings. Refetched on every
+  // navigation; any failure leaves the bell quiet (no badge, "all fine"
+  // is never claimed on a guess — the dropdown then just links to the
+  // stock page).
+  const [lowStock, setLowStock] = React.useState<LowStockItem[] | null>(null)
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchLowStock(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setLowStock(items)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLowStock(null)
+      })
+    return () => controller.abort()
+  }, [pathname])
 
   // Get user initials for avatar fallback
   const getInitials = (name?: string | null) => {
@@ -93,13 +111,55 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
 
       {/* Right side actions */}
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        {/* Notification bell */}
-        <button
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={t.topbar.notifications}
-        >
-          <Bell className="h-5 w-5" aria-hidden="true" />
-        </button>
+        {/* Notification bell — low-stock warnings only. Badge counts
+            the products at or below the low-stock threshold; the
+            dropdown lists them in the dealer's own words, each one a
+            link straight to the stock page. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t.topbar.notifications}
+          >
+            <Bell className="h-5 w-5" aria-hidden="true" />
+            {lowStock && lowStock.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b3271e] px-1 text-[10px] font-black text-white">
+                {formatCount(lowStock.length, lang)}
+              </span>
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-72">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t.topbar.lowStockTitle}</DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            {lowStock === null || lowStock.length === 0 ? (
+              <p className="px-2 py-2 text-sm text-muted-foreground">
+                {lowStock === null ? t.topbar.lowStockOpen : t.topbar.lowStockAllOk}
+              </p>
+            ) : (
+              lowStock.map((item) => (
+                <DropdownMenuItem key={item.productId}>
+                  <Link href="/dashboard/stock" className="flex w-full items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate">
+                      {item.sellable <= 0
+                        ? t.overview.lowStock.out(`${item.brand} ${item.cylinderSizeKg}kg`)
+                        : t.overview.lowStock.line(
+                            `${item.brand} ${item.cylinderSizeKg}kg`,
+                            formatCount(item.sellable, lang)
+                          )}
+                    </span>
+                  </Link>
+                </DropdownMenuItem>
+              ))
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <Link href="/dashboard/stock" className="flex w-full items-center gap-2 text-sm font-semibold">
+                {t.topbar.lowStockOpen}
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Language toggle — EN | বাং, same choice as the landing page */}
         <DashboardLanguageToggle />

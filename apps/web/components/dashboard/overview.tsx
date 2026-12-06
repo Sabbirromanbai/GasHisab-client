@@ -5,12 +5,15 @@ import Link from "next/link"
 import {
   ArrowRight,
   Banknote,
+  Check,
   CircleDollarSign,
   HandCoins,
   Info,
   Package,
+  Plus,
   RefreshCw,
   Repeat,
+  TriangleAlert,
   Truck,
   Users,
 } from "lucide-react"
@@ -20,10 +23,14 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   emptySalesTrend,
   fetchDashboard,
+  fetchLowStock,
+  fetchProducts,
+  fetchSales,
   fetchSalesTrend,
   formatCount,
   formatTaka,
   type DashboardData,
+  type LowStockItem,
   type SalesTrendPoint,
 } from "@/lib/api"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
@@ -485,6 +492,135 @@ function MoneyPanel({ data }: { data: DashboardData }) {
   )
 }
 
+/**
+ * Home is a workplace, not just a display: the three daily jobs start
+ * here with one tap. Below them, a guided first run for a brand-new
+ * shop (Products → Stock → first Sale) that disappears step by step as
+ * the dealer does them, and a low-stock warning card. The extras load
+ * independently and degrade silently — the KPI grid never waits on
+ * them, and a failed check never invents a step state.
+ */
+function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: number }) {
+  const { lang, t } = useDashboardLanguage()
+  const [lowStock, setLowStock] = React.useState<LowStockItem[] | null>(null)
+  const [steps, setSteps] = React.useState<{ products: boolean; sold: boolean } | null>(null)
+
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchLowStock(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setLowStock(items)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLowStock(null)
+      })
+    Promise.allSettled([fetchProducts(controller.signal), fetchSales({ signal: controller.signal })])
+      .then(([productsResult, salesResult]) => {
+        if (controller.signal.aborted) return
+        if (productsResult.status === "fulfilled" && salesResult.status === "fulfilled") {
+          setSteps({
+            products: productsResult.value.length > 0,
+            sold: salesResult.value.length > 0,
+          })
+        }
+      })
+    return () => controller.abort()
+  }, [reloadTick])
+
+  const stockDone =
+    data.stock.fullQty + data.stock.emptyQty + data.stock.newQty + data.stock.damagedQty + data.stock.rejectedQty > 0
+  const stepStates = steps
+    ? [
+        { label: t.overview.firstRun.step1, done: steps.products, href: "/dashboard/products" },
+        { label: t.overview.firstRun.step2, done: steps.products && stockDone, href: "/dashboard/stock" },
+        { label: t.overview.firstRun.step3, done: steps.sold, href: "/dashboard/sales" },
+      ]
+    : null
+  const showFirstRun = stepStates !== null && stepStates.some((step) => !step.done)
+
+  const actionClass =
+    "flex h-14 items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-black shadow-sm transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0"
+
+  return (
+    <div className="space-y-4">
+      <div className="ghd-rise grid grid-cols-3 gap-3" style={{ animationDelay: "40ms" }}>
+        <Link href="/dashboard/sales" className={cn(actionClass, "bg-[#175c3a] text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600")}>
+          <Plus className="size-5" aria-hidden="true" />
+          {t.overview.quick.sale}
+        </Link>
+        <Link href="/dashboard/purchases" className={cn(actionClass, "bg-[#1d4ed8] text-white hover:bg-[#1e40af] dark:bg-blue-700 dark:hover:bg-blue-600")}>
+          <Truck className="size-5" aria-hidden="true" />
+          {t.overview.quick.purchase}
+        </Link>
+        <Link href="/dashboard/customers" className={cn(actionClass, "bg-[#e9a13b] text-[#3d2703] hover:bg-[#d99426]")}>
+          <HandCoins className="size-5" aria-hidden="true" />
+          {t.overview.quick.due}
+        </Link>
+      </div>
+
+      {showFirstRun && stepStates && (
+        <div className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)} style={{ animationDelay: "80ms" }}>
+          <p className="text-base font-black tracking-tight">{t.overview.firstRun.title}</p>
+          <ol className="mt-3 space-y-2">
+            {stepStates.map((step, i) => (
+              <li key={step.label}>
+                <Link
+                  href={step.href}
+                  className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-accent/70"
+                >
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black",
+                      step.done ? "bg-[#175c3a] text-white dark:bg-green-600" : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {step.done ? <Check className="size-4" aria-hidden="true" /> : formatCount(i + 1, lang)}
+                  </span>
+                  <span className={cn("text-sm font-semibold", step.done && "text-muted-foreground line-through")}>
+                    {step.label}
+                  </span>
+                  {!step.done && <ArrowRight className="ml-auto h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {lowStock && lowStock.length > 0 && (
+        <div
+          className={cn("ghd-rise rounded-2xl border border-amber-600/30 bg-amber-50 p-5 dark:bg-amber-950/20", CARD_SHADOW)}
+          style={{ animationDelay: "120ms" }}
+        >
+          <p className="flex items-center gap-2 text-base font-black tracking-tight text-amber-800 dark:text-amber-200">
+            <TriangleAlert className="size-5" aria-hidden="true" />
+            {t.overview.lowStock.title}
+          </p>
+          <ul className="mt-2 space-y-1 text-sm">
+            {lowStock.map((item) => (
+              <li key={item.productId}>
+                {item.sellable <= 0
+                  ? t.overview.lowStock.out(`${item.brand} ${item.cylinderSizeKg}kg`)
+                  : t.overview.lowStock.line(
+                      `${item.brand} ${item.cylinderSizeKg}kg`,
+                      formatCount(item.sellable, lang)
+                    )}
+              </li>
+            ))}
+          </ul>
+          <Link
+            href="/dashboard/stock"
+            className="group mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-200"
+          >
+            {t.overview.lowStock.open}
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+    </div>
+  )
+}
+
 type GreetingBand = "morning" | "afternoon" | "evening" | "night"
 
 /** Time band for the personal greeting, from the visitor's local clock. */
@@ -571,6 +707,7 @@ export function DashboardOverview() {
       {state.status === "unavailable" && <UnavailableState onRetry={reload} />}
       {state.status === "ready" && (
         <>
+          <HomeActions data={state.data} reloadTick={reloadTick} />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               title={t.overview.kpi.salesTitle}

@@ -966,6 +966,43 @@ export interface StockTotals {
   newQty: number
 }
 
+export interface LowStockItem {
+  productId: string
+  brand: string
+  cylinderSizeKg: number
+  /** Full cylinders that can be sold right now (brand-new + refilled full). */
+  sellable: number
+}
+
+/** At or below this many sellable full cylinders, a product is "running low". */
+export const LOW_STOCK_THRESHOLD = 5
+
+/**
+ * Products whose sellable full stock (new + refilled full) is at or
+ * below LOW_STOCK_THRESHOLD, emptiest first. Reads the same
+ * current-stock report + product list the Stock page uses; throws on
+ * failure so callers can degrade silently.
+ */
+export async function fetchLowStock(signal?: AbortSignal): Promise<LowStockItem[]> {
+  const [report, products] = await Promise.all([
+    fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+    fetchProducts(signal),
+  ])
+  const byId = new Map(products.map((product) => [product._id, product]))
+  return (report.items ?? [])
+    .map((row) => {
+      const product = byId.get(row.productId)
+      return {
+        productId: row.productId,
+        brand: product?.brand ?? "—",
+        cylinderSizeKg: product?.cylinderSizeKg ?? 0,
+        sellable: row.newQty + row.fullQty,
+      }
+    })
+    .filter((item) => item.sellable <= LOW_STOCK_THRESHOLD)
+    .sort((a, b) => a.sellable - b.sellable)
+}
+
 export interface StockMovementRow {
   _id: string
   productId: string
