@@ -27,6 +27,7 @@ import {
   type StockRow,
   type Supplier,
 } from "@/lib/api"
+import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
 import {
   BTN_GHOST,
@@ -208,18 +209,55 @@ export function ReportsPage() {
 
   const view = report.data ? buildView(type, report.data.items, names.data, t, lang) : null
 
-  const downloadCsv = () => {
-    if (!report.data || !view) return
-    const csv = [view.headers, ...view.rows.map((row) => row.cells)]
-      .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
-      .join("\n")
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `gashisab-${type}-${from}-to-${to}.csv`
-    anchor.click()
-    URL.revokeObjectURL(url)
+  // CSV export must carry the WHOLE report, not just the 50 rows on
+  // screen: fetch every remaining page of the same report + range,
+  // then build the CSV from the full item set. A failed page fetch
+  // aborts the export with an honest error instead of silently
+  // downloading a partial file dressed as the full report.
+  const toast = useToast()
+  const [exporting, setExporting] = React.useState(false)
+  const downloadCsv = async () => {
+    if (!report.data || !view || exporting) return
+    setExporting(true)
+    try {
+      let allItems = report.data.items
+      const totalPages = report.data.totalPages ?? 1
+      if (report.data.page !== 1) {
+        const first = await fetchReport<AnyRow, Record<string, number>>({
+          type,
+          from: isDated ? dhakaDayStartIso(from) : undefined,
+          to: isDated ? dhakaDayEndIso(to) : undefined,
+          page: 1,
+          limit: 50,
+        })
+        allItems = first.items
+      }
+      for (let p = 2; p <= totalPages; p++) {
+        const next = await fetchReport<AnyRow, Record<string, number>>({
+          type,
+          from: isDated ? dhakaDayStartIso(from) : undefined,
+          to: isDated ? dhakaDayEndIso(to) : undefined,
+          page: p,
+          limit: 50,
+        })
+        allItems = [...allItems, ...next.items]
+      }
+      const fullView = buildView(type, allItems, names.data, t, lang)
+      const csv = [fullView.headers, ...fullView.rows.map((row) => row.cells)]
+        .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
+        .join("\n")
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = `gashisab-${type}-${from}-to-${to}.csv`
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error(t.common.somethingWrong)
+    } finally {
+      setExporting(false)
+    }
   }
 
   const anyTappable = view?.rows.some((row) => row.detail !== null) ?? false
@@ -231,7 +269,7 @@ export function ReportsPage() {
         sub={t.pages.reports.sub}
         action={
           <div className="flex gap-2">
-            <button type="button" onClick={downloadCsv} disabled={!report.data} className={BTN_GHOST}>
+            <button type="button" onClick={downloadCsv} disabled={!report.data || exporting} className={BTN_GHOST}>
               <Download className="size-4" aria-hidden="true" />
               {t.pages.reports.downloadCsv}
             </button>

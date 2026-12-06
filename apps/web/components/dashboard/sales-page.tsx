@@ -2,12 +2,13 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Package, Plus, ShoppingCart, Trash2 } from "lucide-react"
+import { MessageCircle, Package, Plus, Printer, Receipt, ShoppingCart, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
   ApiError,
   createSale,
+  fetchBusinesses,
   fetchCustomers,
   fetchProducts,
   fetchReport,
@@ -29,6 +30,7 @@ import {
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
 import {
+  BTN_GHOST,
   BTN_PRIMARY,
   CARD_SHADOW,
   EmptyState,
@@ -60,6 +62,20 @@ import {
 export function SalesPage() {
   const { t } = useDashboardLanguage()
   const [formOpen, setFormOpen] = React.useState(false)
+  const [receiptSale, setReceiptSale] = React.useState<Sale | null>(null)
+  const [businessName, setBusinessName] = React.useState("")
+
+  // The receipt carries the shop's own name — fetched once, quietly;
+  // a failure just leaves the receipt without the header name.
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchBusinesses(controller.signal)
+      .then((businesses) => {
+        if (!controller.signal.aborted) setBusinessName(businesses[0]?.name ?? "")
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -152,6 +168,7 @@ export function SalesPage() {
               index={i}
               customerName={customerName(sale.customerId)}
               onChanged={reload}
+              onReceipt={() => setReceiptSale(sale)}
             />
           ))}
         </ul>
@@ -169,9 +186,151 @@ export function SalesPage() {
               setFormOpen(false)
               reload()
             }}
+            onCreated={(sale) => setReceiptSale(sale)}
           />
         </Sheet>
       )}
+
+      <Sheet
+        open={receiptSale !== null}
+        title={t.pages.sales.receiptTitle}
+        onClose={() => setReceiptSale(null)}
+      >
+        {receiptSale && (
+          <SaleReceipt
+            sale={receiptSale}
+            businessName={businessName}
+            customerName={customerName(receiptSale.customerId)}
+            customerPhone={
+              data?.customers.find((c) => c._id === receiptSale.customerId)?.mobile ??
+              data?.customers.find((c) => c._id === receiptSale.customerId)?.phone ??
+              null
+            }
+          />
+        )}
+      </Sheet>
+    </div>
+  )
+}
+
+/**
+ * The sale receipt (মেমো): everything the customer needs — shop name,
+ * invoice, items, total, paid, due — with two ways out: print it, or
+ * send it to the customer on WhatsApp. While the receipt sheet is
+ * open, a body class scopes the print CSS so Print prints ONLY the
+ * receipt, never the whole page (the Reports page print is untouched
+ * because the class is absent there).
+ */
+function SaleReceipt({
+  sale,
+  businessName,
+  customerName,
+  customerPhone,
+}: {
+  sale: Sale
+  businessName: string
+  customerName: string | null
+  customerPhone: string | null
+}) {
+  const { lang, t } = useDashboardLanguage()
+
+  React.useEffect(() => {
+    document.body.classList.add("gh-print-receipt")
+    return () => document.body.classList.remove("gh-print-receipt")
+  }, [])
+
+  const digits = (customerPhone ?? "").replace(/\D/g, "")
+  const intl = digits.startsWith("880")
+    ? digits
+    : digits.startsWith("0")
+      ? `880${digits.slice(1)}`
+      : digits
+  const lines = [
+    businessName || "GasHisab",
+    `${t.pages.customers.invoice} ${sale.invoiceNumber} · ${formatDate(sale.saleDate, lang)}`,
+    ...sale.items.map(
+      (item) =>
+        `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
+    ),
+    `${t.common.total}: ${formatTaka(sale.total, lang)}`,
+    `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}`,
+    `${t.common.due}: ${formatTaka(sale.dueAmount, lang)}`,
+    t.pages.sales.receiptThanks,
+  ]
+  const whatsappHref = intl
+    ? `https://wa.me/${intl}?text=${encodeURIComponent(lines.join("\n"))}`
+    : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`
+
+  return (
+    <div className="space-y-4">
+      <div id="gh-sale-receipt" className="rounded-2xl border border-border/70 bg-card px-5 py-4">
+        {businessName && (
+          <p className="text-center text-lg font-black tracking-tight">{businessName}</p>
+        )}
+        <p className="mt-1 text-center text-sm text-muted-foreground">
+          {t.pages.customers.invoice} {sale.invoiceNumber} · {formatDate(sale.saleDate, lang)}
+        </p>
+        <p className="text-center text-sm text-muted-foreground">
+          {customerName ?? t.common.walkIn}
+        </p>
+        <ul className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-sm" role="list">
+          {sale.items.map((item) => (
+            <li key={item._id ?? `${item.brand}-${item.cylinderSizeKg}`} className="flex items-baseline justify-between gap-3">
+              <span>
+                {item.brand} {item.cylinderSizeKg}kg ×{formatCount(item.quantity, lang)}
+                <span className="block text-xs text-muted-foreground">
+                  {formatTaka(item.unitPrice, lang)} · {t.pages.sales.receiptEach}
+                </span>
+              </span>
+              <span className="font-bold tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-3 space-y-1 border-t border-dashed border-border pt-3 text-sm tabular-nums">
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">{t.pages.sales.itemsLabel}</dt>
+            <dd>{formatTaka(sale.subtotal, lang)}</dd>
+          </div>
+          {sale.discount > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">{t.pages.sales.discountLabel}</dt>
+              <dd>−{formatTaka(sale.discount, lang)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between font-black">
+            <dt>{t.common.total}</dt>
+            <dd>{formatTaka(sale.total, lang)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">{t.common.paid}</dt>
+            <dd>{formatTaka(sale.paidAmount, lang)}</dd>
+          </div>
+          <div className="flex justify-between font-bold">
+            <dt>{t.common.due}</dt>
+            <dd>{formatTaka(sale.dueAmount, lang)}</dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-center text-xs text-muted-foreground">{t.pages.sales.receiptThanks}</p>
+      </div>
+      <div className="flex gap-2">
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#25d366] px-4 text-sm font-bold text-[#0b3d20] shadow-sm transition-transform hover:-translate-y-0.5"
+        >
+          <MessageCircle className="size-4" aria-hidden="true" />
+          {t.pages.sales.receiptShare}
+        </a>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold shadow-sm transition-transform hover:-translate-y-0.5"
+        >
+          <Printer className="size-4" aria-hidden="true" />
+          {t.pages.sales.receiptPrint}
+        </button>
+      </div>
     </div>
   )
 }
@@ -181,11 +340,13 @@ function SaleRow({
   index,
   customerName,
   onChanged,
+  onReceipt,
 }: {
   sale: Sale
   index: number
   customerName: string | null
   onChanged: () => void
+  onReceipt: () => void
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -262,6 +423,12 @@ function SaleRow({
 
         {open && (
           <div className="mt-4 border-t border-dashed border-border pt-4">
+            <div className="mb-3 flex justify-end">
+              <button type="button" onClick={onReceipt} className={BTN_GHOST}>
+                <Receipt className="size-4" aria-hidden="true" />
+                {t.pages.sales.receiptButton}
+              </button>
+            </div>
             <h3 className="text-sm font-bold">{t.pages.sales.paymentsTitle}</h3>
             {payments === null ? (
               <p className="mt-2 text-sm text-muted-foreground">{t.common.loading}</p>
@@ -311,6 +478,7 @@ function SaleForm({
   stockKnown,
   salesCount,
   onDone,
+  onCreated,
 }: {
   customers: { _id: string; name: string }[]
   products: Awaited<ReturnType<typeof fetchProducts>>
@@ -318,6 +486,7 @@ function SaleForm({
   stockKnown: boolean
   salesCount: number
   onDone: () => void
+  onCreated?: (sale: Sale) => void
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -426,6 +595,7 @@ function SaleForm({
         note: note.trim() || undefined,
         idempotencyKey: saleKeyRef.current,
       })
+      let paidRecorded = 0
       if (paidPoisha > 0) {
         try {
           await recordSalePayment(sale._id, {
@@ -433,6 +603,7 @@ function SaleForm({
             method,
             idempotencyKey: newIdempotencyKey("salepay"),
           })
+          paidRecorded = paidPoisha
           toast.success(t.pages.sales.createdPaidToast)
         } catch {
           toast.error(t.pages.sales.paymentFailedToast)
@@ -440,6 +611,14 @@ function SaleForm({
       } else {
         toast.success(t.pages.sales.createdToast)
       }
+      // The receipt opens right away with the figures as recorded —
+      // the created sale object itself still shows paid 0 (payment is
+      // a separate record), so the display copy carries the truth.
+      onCreated?.({
+        ...sale,
+        paidAmount: paidRecorded,
+        dueAmount: sale.total - paidRecorded,
+      })
       onDone()
     } catch (error) {
       // Stock conflicts get their own words — the dealer needs to know

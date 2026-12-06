@@ -808,3 +808,23 @@
     transition: none;
   }
 }
+
+/* Sale receipt printing: while the receipt sheet is open the body
+   carries .gh-print-receipt, and Print then prints ONLY the receipt
+   card. Without the class (e.g. the Reports page) printing is the
+   browser default, exactly as before. */
+@media print {
+  body.gh-print-receipt * {
+    visibility: hidden;
+  }
+  body.gh-print-receipt #gh-sale-receipt,
+  body.gh-print-receipt #gh-sale-receipt * {
+    visibility: visible;
+  }
+  body.gh-print-receipt #gh-sale-receipt {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: none;
+  }
+}

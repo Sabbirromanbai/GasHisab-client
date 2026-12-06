@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { useAuthLanguage } from "@/components/auth-language"
 
 /** Basic email format check. */
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -34,15 +35,17 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null)
   const [touched, setTouched] = useState({ email: false, password: false })
   const toast = useToast()
+  const { t } = useAuthLanguage()
+  const a = t.auth.login
 
   // Ref guard blocks rapid double submissions even before React re-renders.
   const submittingRef = useRef(false)
 
   const emailError = touched.email && !isValidEmail(email)
-    ? "Please enter a valid email address"
+    ? a.emailError
     : null
   const passwordError = touched.password && !isValidPassword(password)
-    ? "Password must be at least 12 characters"
+    ? a.passwordError
     : null
 
   /** Reset the in-flight state so the user can retry after a failure. */
@@ -83,14 +86,14 @@ export function LoginForm() {
       })
 
       if (result.error) {
-        fail(result.error.message || "Invalid email or password. Please try again.")
+        fail(a.invalidCredentials)
         return
       }
 
       // A successful response must contain data. Treat an empty success as a
       // failure instead of silently leaving the user on the login page.
       if (!result.data) {
-        fail("Sign in did not complete. Please try again.")
+        fail(a.incomplete)
         return
       }
 
@@ -98,13 +101,13 @@ export function LoginForm() {
       // dashboard layout reads the session cookie we just received. The
       // welcome toast is queued for the dashboard to show on arrival —
       // a toast fired here would be unmounted by the navigation.
-      setPendingToast("success", "Welcome back — you're signed in.")
+      setPendingToast("success", a.welcomeToast)
       window.location.assign("/dashboard")
 
       // Safety net: if navigation is blocked, don't leave the spinner stuck.
       window.setTimeout(allowRetry, 10000)
     } catch {
-      fail("Unable to sign in right now. Please check your connection and try again.")
+      fail(a.connectionError)
     }
   }
 
@@ -125,7 +128,7 @@ export function LoginForm() {
 
         {/* Email field */}
         <div className="space-y-1.5">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{a.email}</Label>
           <Input
             id="email"
             name="email"
@@ -153,7 +156,7 @@ export function LoginForm() {
 
         {/* Password field */}
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{a.password}</Label>
           <div className="relative">
             <Input
               id="password"
@@ -177,7 +180,7 @@ export function LoginForm() {
               type="button"
               className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
               onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? a.hidePassword : a.showPassword}
               aria-pressed={showPassword}
               disabled={isSubmitting}
             >
@@ -191,6 +194,15 @@ export function LoginForm() {
           )}
         </div>
 
+        <div className="text-right">
+          <Link
+            href="/forgot-password"
+            className="text-sm font-semibold text-[#175c3a] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
+          >
+            {a.forgot}
+          </Link>
+        </div>
+
         <Button
           type="submit"
           size="lg"
@@ -200,11 +212,11 @@ export function LoginForm() {
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              Signing in...
+              {a.submitting}
             </>
           ) : (
             <>
-              Sign in
+              {a.submit}
               <ArrowRight aria-hidden="true" />
             </>
           )}
@@ -212,12 +224,12 @@ export function LoginForm() {
       </form>
 
       <div className="mt-7 border-t border-dashed border-border pt-5 text-center text-sm text-muted-foreground">
-        New to GasHisab?{" "}
+        {a.newHere}{" "}
         <Link
           href="/signup"
           className="font-semibold text-[#175c3a] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
         >
-          Create your account
+          {a.createAccount}
         </Link>
       </div>
     </div>

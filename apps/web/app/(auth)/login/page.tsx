@@ -11,10 +11,7 @@ export const dynamic = 'force-dynamic'
 
 export default function LoginPage() {
   return (
-    <AuthShell
-      heading="Welcome back"
-      subheading="Sign in to run today's hisab — sales, refills, stock and dues, all in one place."
-    >
+    <AuthShell variant="login">
       <LoginForm />
     </AuthShell>
   )

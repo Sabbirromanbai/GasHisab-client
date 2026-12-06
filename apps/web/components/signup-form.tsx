@@ -9,6 +9,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { useAuthLanguage } from "@/components/auth-language"
 
 /** Basic email format check — same rule as the login form. */
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -60,20 +61,22 @@ export function SignupForm() {
   const [touched, setTouched] = useState(EMPTY_TOUCHED)
   const submittingRef = useRef(false)
   const toast = useToast()
+  const { t } = useAuthLanguage()
+  const a = t.auth.signup
 
   const errors: Partial<Record<FieldKey, string>> = {}
   if (touched.businessName && values.businessName.trim().length < 2)
-    errors.businessName = "Please enter your business or shop name"
+    errors.businessName = a.errors.businessName
   if (touched.ownerName && values.ownerName.trim().length < 2)
-    errors.ownerName = "Please enter your full name"
+    errors.ownerName = a.errors.ownerName
   if (touched.email && !isValidEmail(values.email))
-    errors.email = "Please enter a valid email address"
+    errors.email = a.errors.email
   if (touched.mobile && !isValidMobile(values.mobile))
-    errors.mobile = "Enter a valid mobile number, e.g. 01XXXXXXXXX"
+    errors.mobile = a.errors.mobile
   if (touched.password && !isValidPassword(values.password))
-    errors.password = "Password must be 12–128 characters"
+    errors.password = a.errors.password
   if (touched.confirmPassword && values.confirmPassword !== values.password)
-    errors.confirmPassword = "Passwords do not match"
+    errors.confirmPassword = a.errors.confirmMismatch
 
   const setField = (key: FieldKey) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setValues((current) => ({ ...current, [key]: event.target.value }))
@@ -141,16 +144,14 @@ export function SignupForm() {
           errorCode.includes("ALREADY_EXISTS") ||
           errorMessage.toLowerCase().includes("already exists")
         ) {
-          fail(
-            "This email already has a GasHisab account. Sign in below to finish setting up your business."
-          )
+          fail(a.alreadyExists)
           return
         }
-        fail(errorMessage || "Sign up did not complete. Please try again.")
+        fail(a.incomplete)
         return
       }
       if (!result.data) {
-        fail("Sign up did not complete. Please try again.")
+        fail(a.incomplete)
         return
       }
 
@@ -170,11 +171,11 @@ export function SignupForm() {
       // server-side and bounces to /login if sign-up did not start a session.
       // The welcome toast is queued for the dashboard to show on arrival —
       // a toast fired here would be unmounted by the navigation.
-      setPendingToast("success", "Account created — welcome to GasHisab!")
+      setPendingToast("success", a.welcomeToast)
       window.location.assign("/dashboard")
       window.setTimeout(allowRetry, 10000)
     } catch {
-      fail("Unable to sign up right now. Please check your connection and try again.")
+      fail(a.errors.failed)
     }
   }
 
@@ -194,7 +195,7 @@ export function SignupForm() {
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="businessName">Business / shop name</Label>
+          <Label htmlFor="businessName">{a.businessName}</Label>
           <Input
             id="businessName"
             name="businessName"
@@ -216,7 +217,7 @@ export function SignupForm() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="ownerName">Your full name</Label>
+          <Label htmlFor="ownerName">{a.ownerName}</Label>
           <Input
             id="ownerName"
             name="ownerName"
@@ -239,7 +240,7 @@ export function SignupForm() {
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{a.email}</Label>
             <Input
               id="email"
               name="email"
@@ -261,7 +262,7 @@ export function SignupForm() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="mobile">Mobile number</Label>
+            <Label htmlFor="mobile">{a.mobile}</Label>
             <Input
               id="mobile"
               name="mobile"
@@ -285,7 +286,7 @@ export function SignupForm() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{a.password}</Label>
           <div className="relative">
             <Input
               id="password"
@@ -297,7 +298,7 @@ export function SignupForm() {
               onBlur={blurField("password")}
               disabled={isSubmitting}
               error={Boolean(errors.password)}
-              placeholder="At least 12 characters"
+              placeholder={a.passwordPlaceholder}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? "password-error" : "password-hint"}
               className={`${fieldClass} pr-11`}
@@ -306,7 +307,7 @@ export function SignupForm() {
               type="button"
               className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
               onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? a.hidePassword : a.showPassword}
               aria-pressed={showPassword}
               disabled={isSubmitting}
             >
@@ -317,13 +318,13 @@ export function SignupForm() {
             <p id="password-error" className="text-sm text-destructive" role="alert">{errors.password}</p>
           ) : (
             <p id="password-hint" className="text-xs text-muted-foreground">
-              Use 12 characters or more — you will type this every day.
+              {a.passwordHint}
             </p>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="confirmPassword">Confirm password</Label>
+          <Label htmlFor="confirmPassword">{a.confirmPassword}</Label>
           <div className="relative">
             <Input
               id="confirmPassword"
@@ -335,7 +336,7 @@ export function SignupForm() {
               onBlur={blurField("confirmPassword")}
               disabled={isSubmitting}
               error={Boolean(errors.confirmPassword)}
-              placeholder="Type the same password again"
+              placeholder={a.confirmPlaceholder}
               aria-invalid={Boolean(errors.confirmPassword)}
               aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
               className={`${fieldClass} pr-11`}
@@ -344,7 +345,7 @@ export function SignupForm() {
               type="button"
               className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
               onClick={() => setShowConfirm((current) => !current)}
-              aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+              aria-label={showConfirm ? a.hidePassword : a.showPassword}
               aria-pressed={showConfirm}
               disabled={isSubmitting}
             >
@@ -365,28 +366,28 @@ export function SignupForm() {
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              Creating your account...
+              {a.submitting}
             </>
           ) : (
             <>
-              Create account
+              {a.submit}
               <ArrowRight aria-hidden="true" />
             </>
           )}
         </Button>
 
         <p className="text-center text-xs leading-relaxed text-muted-foreground">
-          Your selling prices stay yours — GasHisab never sets or changes them.
+          {a.pricesNote}
         </p>
       </form>
 
       <div className="mt-7 border-t border-dashed border-border pt-5 text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
+        {a.haveAccount}{" "}
         <Link
           href="/login"
           className="font-semibold text-[#175c3a] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
         >
-          Sign in
+          {a.signIn}
         </Link>
       </div>
     </div>

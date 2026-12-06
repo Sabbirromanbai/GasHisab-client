@@ -11,10 +11,7 @@ export const dynamic = 'force-dynamic'
 
 export default function SignupPage() {
   return (
-    <AuthShell
-      heading="Start your GasHisab"
-      subheading="One account for your dealership — customers, stock, refills and dues, off the paper khata for good."
-    >
+    <AuthShell variant="signup">
       <SignupForm />
     </AuthShell>
   )

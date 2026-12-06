@@ -1,30 +1,35 @@
+"use client"
+
 import Link from "next/link"
 import { Check } from "lucide-react"
 
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { AuthLanguageToggle, useAuthLanguage } from "@/components/auth-language"
 
 /**
  * Shared frame for /login and /signup — the GasHisab brand panel beside the
- * form. Server component: pure markup, no hooks. The deep bottle-green panel
- * carries the hand-drawn cylinder and dealer-language promises; the form side
- * sits on warm paper (light) / the app background (dark).
+ * form. The deep bottle-green panel carries the hand-drawn cylinder and
+ * dealer-language promises; the form side sits on warm paper (light) / the
+ * app background (dark). Heading, subheading and panel points come from
+ * the auth dictionary (EN/বাং) — the dealer picks the language with the
+ * toggle above the form, and the choice is the site-wide "gh-lang" one.
  */
-const PANEL_POINTS = [
-  "Customer due, written down — never lost with the khata",
-  "Refill cycle tracked from godown to plant and back",
-  "Stock kept separate: Full, Empty, Damaged, Rejected + New",
-] as const
-
 export function AuthShell({
-  heading,
-  subheading,
+  variant,
   children,
 }: {
-  heading: string
-  subheading: string
+  variant: "login" | "signup" | "forgot"
   children: React.ReactNode
 }) {
+  const { t } = useAuthLanguage()
+  const copy =
+    variant === "login"
+      ? t.auth.login
+      : variant === "signup"
+        ? t.auth.signup
+        : { heading: t.auth.forgot.heading, subheading: t.auth.forgot.body }
+
   return (
     <div className="min-h-svh bg-[#faf6ee] [font-family:var(--font-body),var(--font-bn-body),sans-serif] dark:bg-background">
       <div className="mx-auto grid min-h-svh w-full max-w-7xl lg:grid-cols-2">
@@ -61,7 +66,7 @@ export function AuthShell({
                 বাকির খাতা থেকে মুক্তি — one hisab for the whole business.
               </p>
               <ul className="mt-8 space-y-3.5">
-                {PANEL_POINTS.map((point) => (
+                {t.auth.panelPoints.map((point) => (
                   <li key={point} className="flex items-start gap-3 text-[15px] text-green-50/90">
                     <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-white/10 p-1">
                       <Check className="size-3.5 text-amber-300" aria-hidden="true" />
@@ -84,10 +89,13 @@ export function AuthShell({
         {/* Form side */}
         <main className="flex items-center justify-center px-4 py-10 sm:px-8 lg:py-14">
           <div className="w-full max-w-md">
+            <div className="mb-5 flex justify-center lg:justify-end">
+              <AuthLanguageToggle />
+            </div>
             <h1 className="text-center text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display),var(--font-bn-display),serif] lg:text-left">
-              {heading}
+              {copy.heading}
             </h1>
-            <p className="mt-2 text-center text-[15px] text-muted-foreground lg:text-left">{subheading}</p>
+            <p className="mt-2 text-center text-[15px] text-muted-foreground lg:text-left">{copy.subheading}</p>
             <div className="mt-8">{children}</div>
           </div>
         </main>
