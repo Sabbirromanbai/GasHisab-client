@@ -6,21 +6,32 @@ import { ArrowDownToLine, ArrowUpFromLine, Package, Plus, RefreshCcw, Sparkles, 
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  createPurchase,
+  fetchBrands,
   fetchProducts,
   fetchReport,
+  fetchSuppliers,
   formatCount,
+  formatTaka,
   newIdempotencyKey,
+  PAYMENT_METHODS,
+  poishaToTakaInput,
   recordOpeningStock,
+  recordPurchasePayment,
   recordStockAdjustment,
+  takaToPoisha,
+  type PaymentMethod,
   type Product,
   type StockAdjustmentBucket,
   type StockMovementRow,
   type StockRow,
   type StockTotals,
+  type Supplier,
 } from "@/lib/api"
 import { apiErrorMessage } from "@/lib/errors"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { SupplierForm } from "./supplier-form"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
@@ -32,6 +43,7 @@ import {
   INPUT_CLASS,
   PageHeader,
   PartialNotice,
+  SELECT_CLASS,
   Sheet,
   SkeletonRows,
   formatDate,
@@ -211,6 +223,13 @@ const BUCKETS = [
  */
 export function StockPage() {
   const { t } = useDashboardLanguage()
+  const [addStockOpen, setAddStockOpen] = React.useState(false)
+  const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
+  // A supplier created from INSIDE the add-stock form: once the page
+  // data reloads, the form auto-selects it (the Purchases page's
+  // pending-supplier pattern).
+  const [pendingSupplierId, setPendingSupplierId] = React.useState<string | null>(null)
+  const addStockPanelRef = React.useRef<HTMLDivElement>(null)
   const [openingFor, setOpeningFor] = React.useState<Product | null>(null)
   const [adjustFor, setAdjustFor] = React.useState<{ product: Product; row: StockRow } | null>(null)
   const [from, setFrom] = React.useState(() => {
@@ -218,6 +237,22 @@ export function StockPage() {
     return d.toISOString().slice(0, 10)
   })
   const adjustPanelRef = React.useRef<HTMLDivElement>(null)
+
+  // The add-stock form opens as an inline panel under the totals
+  // card — same scroll-to-it rhythm as the adjust form below, so the
+  // dealer lands on the form instead of hunting for it. Closing
+  // never scrolls.
+  React.useEffect(() => {
+    if (!addStockOpen) return
+    const timer = window.setTimeout(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      addStockPanelRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [addStockOpen])
 
   // The adjust form now opens INLINE inside the tapped card (below) —
   // when it opens, bring it to the dealer instead of leaving him to
@@ -244,10 +279,13 @@ export function StockPage() {
       // Partial-load resilience: if only one of the two fetches fails,
       // render what DID load under a partial notice instead of killing
       // the whole page. Both failing is still the full error state.
-      const [stockResult, productsResult] = await Promise.allSettled([
-        fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
-        fetchProducts(signal),
-      ])
+      const [stockResult, productsResult, suppliersResult, brandsResult] =
+        await Promise.allSettled([
+          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+          fetchProducts(signal),
+          fetchSuppliers({ signal }),
+          fetchBrands(signal),
+        ])
       if (stockResult.status === "rejected" && productsResult.status === "rejected") {
         throw stockResult.reason
       }
@@ -271,7 +309,16 @@ export function StockPage() {
         rows,
         totals: stockReport?.totals ?? { newQty: 0, fullQty: 0, emptyQty: 0, damagedQty: 0, rejectedQty: 0 },
         products,
-        partial: stockResult.status === "rejected" || productsResult.status === "rejected",
+        // Suppliers + brands feed only the add-stock form (its inline
+        // supplier picker and "+ Add supplier") — a failure there
+        // degrades to the partial notice, never a dead page.
+        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : [],
+        brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
+        partial:
+          stockResult.status === "rejected" ||
+          productsResult.status === "rejected" ||
+          suppliersResult.status === "rejected" ||
+          brandsResult.status === "rejected",
       }
     },
     []
@@ -323,10 +370,10 @@ export function StockPage() {
         title={t.pages.stock.heading}
         sub={t.pages.stock.sub}
         action={
-          <Link href="/dashboard/purchases" className={BTN_PRIMARY}>
+          <button type="button" onClick={() => setAddStockOpen(true)} className={BTN_PRIMARY}>
             <Plus className="size-4" aria-hidden="true" />
             {t.pages.stock.addNewStockButton}
-          </Link>
+          </button>
         }
       />
 
@@ -398,12 +445,68 @@ export function StockPage() {
 
       {/* Belt and braces: the same Add New Stock action as the page
           header, repeated full-width right under the totals card. The
-          header button can scroll away; this one cannot be missed. */}
+          header button can scroll away; this one cannot be missed.
+          Both buttons open the simple form right here on this page —
+          they used to send the dealer to the Purchases page, a page
+          jump for the most basic stock task there is. */}
       {data && data.products.length > 0 && (
-        <Link href="/dashboard/purchases" className={cn(BTN_PRIMARY, "w-full")}>
+        <button
+          type="button"
+          onClick={() => setAddStockOpen(true)}
+          className={cn(BTN_PRIMARY, "w-full")}
+        >
           <Plus className="size-4" aria-hidden="true" />
           {t.pages.stock.addNewStockButton}
-        </Link>
+        </button>
+      )}
+
+      {/* Add New Stock — a simple inline panel on THIS page (no
+          overlay, no navigation): supplier, product, quantity, buy
+          price, optional paid-now. It posts through the same
+          purchase API as the Purchases page, so the purchase record,
+          the supplier due and the new-cylinder stock stay one
+          consistent story. The full Purchases page remains for
+          multi-product buys, challan numbers and back-dated buys. */}
+      {addStockOpen && data && (
+        <section
+          ref={addStockPanelRef}
+          className={cn(
+            "ghd-scroll-anchor ghd-rise rounded-2xl border border-border/70 bg-card p-5",
+            CARD_SHADOW
+          )}
+          aria-label={t.pages.stock.addStockTitle}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold tracking-tight [font-family:var(--font-display)]">
+              {t.pages.stock.addStockTitle}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setAddStockOpen(false)}
+              aria-label={t.common.close}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            {t.pages.stock.addStockIntro}
+          </p>
+          <div className="mt-4">
+            <AddStockForm
+              suppliers={data.suppliers}
+              products={data.products}
+              pendingSupplierId={pendingSupplierId}
+              onPendingSupplierConsumed={() => setPendingSupplierId(null)}
+              onAddSupplier={() => setSupplierSheetOpen(true)}
+              onDone={() => {
+                setAddStockOpen(false)
+                reload()
+                movements.reload()
+              }}
+            />
+          </div>
+        </section>
       )}
 
       <section className="space-y-4">
@@ -638,7 +741,285 @@ export function StockPage() {
         )}
       </Sheet>
 
+      {/* "+ Add supplier" from inside the add-stock form — elevated
+          so it stacks over nothing else here but keeps the same
+          layering rule as the Purchases page. The saved supplier is
+          auto-selected by the form once the reload lands. */}
+      <Sheet
+        open={supplierSheetOpen}
+        elevated
+        title={t.pages.purchases.supplierFormTitle}
+        onClose={() => setSupplierSheetOpen(false)}
+      >
+        {data && (
+          <SupplierForm
+            brands={data.brands}
+            onDone={(saved) => {
+              setSupplierSheetOpen(false)
+              if (saved) setPendingSupplierId(saved._id)
+              reload()
+            }}
+          />
+        )}
+      </Sheet>
+
     </div>
+  )
+}
+
+/**
+ * Add New Stock — the simple on-page purchase. Supplier, one product,
+ * quantity, buy price, optional paid-now: it posts through the SAME
+ * createPurchase API the Purchases page uses, so the purchase record,
+ * the supplier due and the new-cylinder stock all stay consistent.
+ * The selling price sent is the product's current sell price — exactly
+ * what the Purchases form pre-fills as its default — and "paid now"
+ * mirrors that form's follow-up recordPurchasePayment. Errors stay
+ * inline in the form, in the dealer's language, via apiErrorMessage.
+ */
+function AddStockForm({
+  suppliers,
+  products,
+  pendingSupplierId,
+  onPendingSupplierConsumed,
+  onAddSupplier,
+  onDone,
+}: {
+  suppliers: Supplier[]
+  products: Product[]
+  /** A supplier just created from this form — auto-select once it lands in the refreshed list. */
+  pendingSupplierId: string | null
+  onPendingSupplierConsumed: () => void
+  onAddSupplier: () => void
+  onDone: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const activeProducts = products.filter((p) => p.status === "active")
+  const activeSuppliers = suppliers.filter((s) => s.status === "active")
+  // One supplier on the books is the everyday case — preselect it so
+  // the dealer never has to open the picker at all.
+  const [supplierId, setSupplierId] = React.useState(() =>
+    activeSuppliers.length === 1 ? activeSuppliers[0]!._id : ""
+  )
+  const [productId, setProductId] = React.useState("")
+  const [qty, setQty] = React.useState("1")
+  const [costTaka, setCostTaka] = React.useState("")
+  const [paidNow, setPaidNow] = React.useState("")
+  const [method, setMethod] = React.useState<PaymentMethod>("cash")
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const purchaseKeyRef = React.useRef(newIdempotencyKey("purchase"))
+
+  React.useEffect(() => {
+    if (!pendingSupplierId) return
+    if (suppliers.some((s) => s._id === pendingSupplierId)) {
+      setSupplierId(pendingSupplierId)
+      onPendingSupplierConsumed()
+    }
+  }, [pendingSupplierId, suppliers, onPendingSupplierConsumed])
+
+  const selectProduct = (id: string) => {
+    setProductId(id)
+    const product = activeProducts.find((p) => p._id === id)
+    if (product) setCostTaka(poishaToTakaInput(product.purchasePrice))
+  }
+
+  const qtyNumber = Number(qty)
+  const costPoisha = takaToPoisha(costTaka)
+  const totalPoisha =
+    Number.isSafeInteger(qtyNumber) && qtyNumber >= 1 && costPoisha !== null
+      ? qtyNumber * costPoisha
+      : 0
+  const paidPoisha = paidNow.trim() === "" ? 0 : (takaToPoisha(paidNow) ?? -1)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const product = activeProducts.find((p) => p._id === productId)
+    // Same checks as before — but each failure now says exactly what
+    // to fix, in one plain line, instead of a generic "something went
+    // wrong" the dealer cannot act on.
+    if (supplierId === "") {
+      setError(t.pages.stock.addStockNeedSupplier)
+      return
+    }
+    if (!product) {
+      setError(t.pages.stock.addStockNeedProduct)
+      return
+    }
+    if (
+      !Number.isSafeInteger(qtyNumber) ||
+      qtyNumber < 1 ||
+      costPoisha === null ||
+      costPoisha < 0 ||
+      paidPoisha < 0
+    ) {
+      setError(t.pages.stock.addStockCheckNumbers)
+      return
+    }
+    if (paidPoisha > totalPoisha) {
+      setError(t.common.amountUpTo(formatTaka(totalPoisha, lang)))
+      return
+    }
+    setError(null)
+    setBusy(true)
+    try {
+      const purchase = await createPurchase({
+        supplierId,
+        items: [
+          {
+            productId: product._id,
+            quantity: qtyNumber,
+            unitCostPoisha: costPoisha,
+            sellingPricePoisha: product.sellingPrice,
+          },
+        ],
+        idempotencyKey: purchaseKeyRef.current,
+      })
+      if (paidPoisha > 0) {
+        try {
+          await recordPurchasePayment(purchase._id, {
+            amountPoisha: paidPoisha,
+            method,
+            idempotencyKey: newIdempotencyKey("purpay"),
+          })
+        } catch {
+          // Purchase posted; the payment can be recorded from the
+          // Purchases page — the same fallback as the Purchases form.
+          toast.error(t.pages.sales.paymentFailedToast)
+          onDone()
+          return
+        }
+      }
+      toast.success(t.pages.stock.addStockSaved)
+      onDone()
+    } catch (err) {
+      setError(apiErrorMessage(err, t))
+      setBusy(false)
+    }
+  }
+
+  if (activeProducts.length === 0) {
+    return (
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        {t.pages.stock.addStockNoProducts}
+      </p>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <Field label={t.pages.purchases.supplierLabel}>
+          <select
+            className={SELECT_CLASS}
+            value={supplierId}
+            onChange={(event) => setSupplierId(event.target.value)}
+          >
+            <option value="">{t.pages.purchases.supplierLabel}</option>
+            {activeSuppliers.map((supplier) => (
+              <option key={supplier._id} value={supplier._id}>
+                {supplier.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {suppliers.length === 0 ? (
+          <>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              {t.pages.stock.addStockNoSupplier}
+            </p>
+            <button type="button" onClick={onAddSupplier} className={cn(BTN_PRIMARY, "mt-2")}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t.pages.purchases.addSupplier}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={onAddSupplier}
+            className="mt-2 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+          >
+            + {t.pages.purchases.addSupplier}
+          </button>
+        )}
+      </div>
+
+      <Field label={t.pages.sales.productLabel}>
+        <select
+          className={SELECT_CLASS}
+          value={productId}
+          onChange={(event) => selectProduct(event.target.value)}
+        >
+          <option value="">{t.pages.sales.productLabel}</option>
+          {activeProducts.map((product) => (
+            <option key={product._id} value={product._id}>
+              {productLabel(product)}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.stock.addStockQtyLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="numeric"
+            value={qty}
+            onChange={(event) => setQty(event.target.value)}
+          />
+        </Field>
+        <Field label={t.pages.purchases.costLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={costTaka}
+            onChange={(event) => setCostTaka(event.target.value)}
+          />
+        </Field>
+      </div>
+
+      {totalPoisha > 0 && (
+        <div className="flex items-baseline justify-between border-t border-dashed border-border pt-3">
+          <span className="text-sm font-bold">{t.common.total}</span>
+          <span className="text-xl font-black tabular-nums">{formatTaka(totalPoisha, lang)}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.sales.paidNowLabel} hint={t.pages.purchases.paidNowHint}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={paidNow}
+            onChange={(event) => setPaidNow(event.target.value)}
+            placeholder="0"
+          />
+        </Field>
+        <Field label={t.common.method}>
+          <select
+            className={SELECT_CLASS}
+            value={method}
+            onChange={(event) => setMethod(event.target.value as PaymentMethod)}
+          >
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {t.common.methods[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-[#b3271e] dark:text-red-300">
+          {error}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
   )
 }
 
