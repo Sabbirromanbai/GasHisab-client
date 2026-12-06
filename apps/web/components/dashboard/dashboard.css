@@ -290,6 +290,33 @@
     ghd-bar-breathe 7s ease-in-out 2.2s infinite alternate;
 }
 
+/* ---------- Stock page: card hover lift + bucket bar grow-in ---------- */
+/* The product cards settle with a deeper shadow on hover; the bucket
+   bars grow from the left on mount (same keyframes as the overview
+   bars). The global reduced-motion block below collapses both. */
+.ghd-stock-card {
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.ghd-stock-card:hover {
+  border-color: rgb(23 92 58 / 0.35);
+  box-shadow:
+    0 2px 3px rgb(12 53 39 / 0.06),
+    0 22px 44px -18px rgb(12 53 39 / 0.32);
+}
+.dark .ghd-stock-card:hover {
+  border-color: rgb(87 181 127 / 0.35);
+  box-shadow:
+    0 2px 3px rgb(0 0 0 / 0.45),
+    0 22px 44px -18px rgb(0 0 0 / 0.85);
+}
+
+.ghd-stock-bar {
+  transform-origin: left;
+  animation: ghd-bar-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* ---------- Cylinder flame (dashboard-local copy of the landing flicker) ---------- */
 @keyframes ghd-flicker {
   from {

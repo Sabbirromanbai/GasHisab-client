@@ -29,6 +29,11 @@ export const BTN_PRIMARY =
 export const BTN_GHOST =
   "inline-flex h-10 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0 disabled:pointer-events-none disabled:opacity-60"
 
+/* Filled flame-amber companion to BTN_PRIMARY — same shape and motion,
+   a clearly-a-button secondary action (e.g. Stock's "Adjust stock"). */
+export const BTN_SECONDARY =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#e9a13b] px-4 text-sm font-semibold text-[#221a08] shadow-[0_10px_24px_-10px_rgb(233_161_59/0.7)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#d98f24] hover:shadow-[0_16px_30px_-10px_rgb(233_161_59/0.75)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:pointer-events-none disabled:opacity-60 dark:bg-amber-500 dark:text-[#221a08] dark:hover:bg-amber-400"
+
 export const INPUT_CLASS =
   "flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 

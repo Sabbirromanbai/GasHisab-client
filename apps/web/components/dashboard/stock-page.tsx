@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowDownToLine, ArrowUpFromLine, Package } from "lucide-react"
+import { ArrowDownToLine, ArrowUpFromLine, Package, Plus, RefreshCcw, Sparkles } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -24,6 +24,7 @@ import { useDashboardLanguage } from "./language"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
+  BTN_SECONDARY,
   CARD_SHADOW,
   EmptyState,
   ErrorState,
@@ -39,12 +40,159 @@ import {
   useApiData,
 } from "./ui-bits"
 
-const BUCKET_STYLE: Record<string, { bar: string; text: string }> = {
-  newQty: { bar: "bg-[#0c3527] dark:bg-emerald-600", text: "text-[#0c3527] dark:text-emerald-300" },
-  fullQty: { bar: "bg-[#175c3a] dark:bg-green-500", text: "text-[#175c3a] dark:text-green-400" },
-  emptyQty: { bar: "bg-[#e9a13b]", text: "text-[#9a6a14] dark:text-amber-300" },
-  damagedQty: { bar: "bg-[#b3271e] dark:bg-red-500", text: "text-[#b3271e] dark:text-red-400" },
-  rejectedQty: { bar: "bg-[#7a1610] dark:bg-red-800", text: "text-[#7a1610] dark:text-red-300" },
+const BUCKET_STYLE: Record<string, { bar: string; text: string; badge: string }> = {
+  newQty: {
+    bar: "bg-[#0c3527] dark:bg-emerald-600",
+    text: "text-[#0c3527] dark:text-emerald-300",
+    badge:
+      "bg-emerald-700 text-white ring-1 ring-inset ring-emerald-900/30 dark:bg-emerald-500 dark:text-emerald-950 dark:ring-emerald-200/40",
+  },
+  fullQty: {
+    bar: "bg-[#175c3a] dark:bg-green-500",
+    text: "text-[#175c3a] dark:text-green-400",
+    badge:
+      "bg-[#175c3a]/10 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/30 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/30",
+  },
+  emptyQty: {
+    bar: "bg-[#e9a13b]",
+    text: "text-[#9a6a14] dark:text-amber-300",
+    badge:
+      "bg-[#e9a13b]/15 text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/45 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
+  },
+  damagedQty: {
+    bar: "bg-[#b3271e] dark:bg-red-500",
+    text: "text-[#b3271e] dark:text-red-400",
+    badge:
+      "bg-[#b3271e]/10 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/30 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/30",
+  },
+  rejectedQty: {
+    bar: "bg-[#7a1610] dark:bg-red-800",
+    text: "text-[#7a1610] dark:text-red-300",
+    badge:
+      "bg-purple-700/10 text-purple-900 ring-1 ring-inset ring-purple-700/30 dark:bg-purple-400/10 dark:text-purple-300 dark:ring-purple-400/30",
+  },
+}
+
+/** Movement rows carry the plain bucket key ("new", "full", …). */
+const BUCKET_BADGE_BY_LABEL: Record<string, string> = {
+  new: BUCKET_STYLE.newQty!.badge,
+  full: BUCKET_STYLE.fullQty!.badge,
+  empty: BUCKET_STYLE.emptyQty!.badge,
+  damaged: BUCKET_STYLE.damagedQty!.badge,
+  rejected: BUCKET_STYLE.rejectedQty!.badge,
+}
+
+/** Bright bucket colours for use on the dark totals band. */
+const BUCKET_BAR_BRIGHT: Record<string, string> = {
+  newQty: "bg-emerald-500",
+  fullQty: "bg-green-500",
+  emptyQty: "bg-[#e9a13b]",
+  damagedQty: "bg-red-500",
+  rejectedQty: "bg-purple-400",
+}
+
+/**
+ * Brand colours — a fixed, tasteful palette. Well-known Bangladesh LPG
+ * brands (Bashundhara, Omera, Jamuna, Totalgaz, Laugfs, BM, Beximco,
+ * Navana, Petromax, Fresh — the brands actually sold here) get a FIXED
+ * distinct colour each; any other brand falls back to a stable hash of
+ * its name, so the same brand always shows the same colour everywhere
+ * on this page. Presentation only — saved brand names are never changed.
+ */
+const BRAND_PALETTE = [
+  "bg-emerald-600/10 text-emerald-700 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/30",
+  "bg-amber-500/15 text-amber-800 ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
+  "bg-sky-600/10 text-sky-700 ring-sky-600/30 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/30",
+  "bg-rose-600/10 text-rose-700 ring-rose-600/30 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/30",
+  "bg-violet-600/10 text-violet-700 ring-violet-600/30 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/30",
+  "bg-teal-600/10 text-teal-700 ring-teal-600/30 dark:bg-teal-400/10 dark:text-teal-300 dark:ring-teal-400/30",
+  "bg-orange-600/10 text-orange-700 ring-orange-600/30 dark:bg-orange-400/10 dark:text-orange-300 dark:ring-orange-400/30",
+  "bg-indigo-600/10 text-indigo-700 ring-indigo-600/30 dark:bg-indigo-400/10 dark:text-indigo-300 dark:ring-indigo-400/30",
+  "bg-lime-600/10 text-lime-700 ring-lime-600/30 dark:bg-lime-400/10 dark:text-lime-300 dark:ring-lime-400/30",
+  "bg-cyan-600/10 text-cyan-700 ring-cyan-600/30 dark:bg-cyan-400/10 dark:text-cyan-300 dark:ring-cyan-400/30",
+]
+
+/** Fixed palette slot per well-known brand, matched by keyword. */
+const BRAND_FIXED_SLOTS: { keyword: string; slot: number }[] = [
+  { keyword: "jamuna", slot: 0 },
+  { keyword: "beximco", slot: 1 },
+  { keyword: "omera", slot: 2 },
+  { keyword: "bashundhara", slot: 3 },
+  { keyword: "laugfs", slot: 4 },
+  { keyword: "navana", slot: 5 },
+  { keyword: "total", slot: 7 },
+  { keyword: "fresh", slot: 8 },
+  { keyword: "petromax", slot: 9 },
+]
+
+function brandChipClass(brand: string) {
+  const name = brand.toLowerCase()
+  for (const { keyword, slot } of BRAND_FIXED_SLOTS) {
+    if (name.includes(keyword)) return BRAND_PALETTE[slot]
+  }
+  // "BM" (BM LP Gas / BM Energy) as a standalone word, not a substring.
+  if (/(^|[^a-z])bm([^a-z]|$)/.test(name)) return BRAND_PALETTE[6]
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return BRAND_PALETTE[hash % BRAND_PALETTE.length]
+}
+
+/** Product name with the brand as a coloured chip: "Brand · 12 kg". */
+function BrandLabel({ product, chipClassName }: { product: Product; chipClassName?: string }) {
+  if (!product.brand) return <>{productLabel(product)}</>
+  const brand = product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      <span
+        className={cn(
+          "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-black ring-1 ring-inset",
+          brandChipClass(brand),
+          chipClassName
+        )}
+      >
+        {brand}
+      </span>
+      <span>· {product.cylinderSizeKg} kg</span>
+    </span>
+  )
+}
+
+/** One bucket row: colour badge + count + growing bar. */
+function BucketRow({
+  bucketKey,
+  label,
+  value,
+  max,
+}: {
+  bucketKey: string
+  label: string
+  value: number
+  max: number
+}) {
+  const style = BUCKET_STYLE[bucketKey]
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span
+          className={cn(
+            "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-black",
+            style?.badge
+          )}
+        >
+          {label}
+        </span>
+        <span className={cn("text-base font-black tabular-nums", style?.text)}>
+          <BucketCount value={value} />
+        </span>
+      </div>
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_2px_rgb(12_53_39/0.12)] dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]">
+        <div
+          className={cn("ghd-stock-bar h-full rounded-full", style?.bar)}
+          style={{ width: `${Math.max(value > 0 ? 3 : 0, (value / max) * 100)}%` }}
+        />
+      </div>
+    </div>
+  )
 }
 
 const BUCKETS = [
@@ -145,9 +293,89 @@ export function StockPage() {
     newQty: 0,
   })
 
+  // Display-only sums of the totals the report already returned — the
+  // same values the page already showed, grouped for the summary band.
+  const grandTotal = data ? BUCKETS.reduce((sum, b) => sum + data.totals[b.key], 0) : 0
+  const oldTotal = data ? grandTotal - data.totals.newQty : 0
+
   return (
     <div className="space-y-6">
-      <PageHeader title={t.pages.stock.heading} sub={t.pages.stock.sub} />
+      <PageHeader
+        title={t.pages.stock.heading}
+        sub={t.pages.stock.sub}
+        action={
+          <Link href="/dashboard/purchases" className={BTN_PRIMARY}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t.pages.stock.addNewStockButton}
+          </Link>
+        }
+      />
+
+      {data && data.products.length > 0 && (
+        <section
+          className={cn(
+            "ghd-rise ghd-sidebar-texture relative overflow-hidden rounded-2xl bg-[#0c3527] px-5 py-4 text-[#f3efe6]",
+            CARD_SHADOW
+          )}
+          aria-label={t.pages.stock.totalLabel}
+        >
+          <div className="relative space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <p className="text-sm font-bold">{t.pages.stock.totalLabel}</p>
+              <p className="text-3xl leading-none font-black text-[#e9a13b] tabular-nums">
+                <BucketCount value={grandTotal} />
+              </p>
+            </div>
+            {grandTotal > 0 && (
+              <div
+                className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10"
+                aria-hidden="true"
+              >
+                {BUCKETS.map(
+                  (bucket) =>
+                    data.totals[bucket.key] > 0 && (
+                      <div
+                        key={bucket.key}
+                        className={cn("h-full", BUCKET_BAR_BRIGHT[bucket.key])}
+                        style={{ width: `${(data.totals[bucket.key] / grandTotal) * 100}%` }}
+                      />
+                    )
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-inset ring-white/15">
+                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                {t.pages.stock.newSectionTitle}:{" "}
+                <strong className="tabular-nums">
+                  <BucketCount value={data.totals.newQty} />
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-inset ring-white/15">
+                <span className="size-1.5 shrink-0 rounded-full bg-[#e9a13b]" aria-hidden="true" />
+                {t.pages.stock.oldSectionTitle}:{" "}
+                <strong className="tabular-nums">
+                  <BucketCount value={oldTotal} />
+                </strong>
+              </span>
+            </div>
+            <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+              {BUCKETS.map((bucket) => (
+                <span key={bucket.key} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn("size-1.5 shrink-0 rounded-full", BUCKET_BAR_BRIGHT[bucket.key])}
+                    aria-hidden="true"
+                  />
+                  {t.common.buckets[bucket.labelKey]}:{" "}
+                  <strong className="text-[#e9a13b]">
+                    <BucketCount value={data.totals[bucket.key]} />
+                  </strong>
+                </span>
+              ))}
+            </p>
+          </div>
+        </section>
+      )}
 
       <section className="space-y-4">
         <h2 className="ghd-rise text-lg font-bold tracking-tight">{t.pages.stock.currentTitle}</h2>
@@ -173,17 +401,24 @@ export function StockPage() {
                 const row = stockByProduct.get(product._id) ?? zeroRow(product._id)
                 const total = BUCKETS.reduce((sum, b) => sum + row[b.key], 0)
                 const max = Math.max(1, ...BUCKETS.map((b) => row[b.key]))
-                const refillBucketsEmpty =
-                  row.fullQty + row.emptyQty + row.damagedQty + row.rejectedQty === 0
+                const refillTotal = row.fullQty + row.emptyQty + row.damagedQty + row.rejectedQty
+                const refillBucketsEmpty = refillTotal === 0
                 return (
                   <article
                     key={product._id}
-                    className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}
+                    className={cn(
+                      "ghd-rise ghd-stock-card rounded-2xl border border-border/70 bg-card p-5",
+                      CARD_SHADOW
+                    )}
                     style={{ animationDelay: `${Math.min(i, 6) * 70}ms` }}
                   >
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="truncate text-[15px] font-bold">
-                        {product.brand ? productLabel(product) : t.pages.stock.unknownProduct}
+                      <h3 className="min-w-0 text-[15px] font-bold">
+                        {product.brand ? (
+                          <BrandLabel product={product} chipClassName="text-[13px]" />
+                        ) : (
+                          t.pages.stock.unknownProduct
+                        )}
                       </h3>
                       <p className="shrink-0 text-sm text-muted-foreground">
                         {t.pages.stock.totalLabel}:{" "}
@@ -192,32 +427,61 @@ export function StockPage() {
                         </strong>
                       </p>
                     </div>
-                    <div className="mt-4 space-y-3.5">
-                      {BUCKETS.map((bucket) => (
-                        <div key={bucket.key}>
-                          <div className="flex items-baseline justify-between text-sm">
-                            <span className="font-medium text-foreground/85">
-                              {t.common.buckets[bucket.labelKey]}
-                            </span>
-                            <span className={cn("text-base font-black tabular-nums", BUCKET_STYLE[bucket.key]?.text)}>
-                              <BucketCount value={row[bucket.key]} />
-                            </span>
-                          </div>
-                          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_2px_rgb(12_53_39/0.12)] dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]">
-                            <div
-                              className={cn("h-full rounded-full", BUCKET_STYLE[bucket.key]?.bar)}
-                              style={{ width: `${Math.max(row[bucket.key] > 0 ? 3 : 0, (row[bucket.key] / max) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
+                    <div className="mt-4 rounded-xl bg-emerald-600/[0.05] p-3 ring-1 ring-emerald-600/15 dark:bg-emerald-400/[0.05] dark:ring-emerald-400/15">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 text-[13px] font-black text-emerald-800 dark:text-emerald-300">
+                          <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+                          {t.pages.stock.newSectionTitle}
+                        </p>
+                        <p className="shrink-0 text-xs font-bold text-muted-foreground">
+                          {t.common.total}:{" "}
+                          <span className="text-sm font-black text-foreground tabular-nums">
+                            <BucketCount value={row.newQty} />
+                          </span>
+                        </p>
+                      </div>
+                      <div className="mt-2.5">
+                        <BucketRow
+                          bucketKey="newQty"
+                          label={t.common.buckets.new}
+                          value={row.newQty}
+                          max={max}
+                        />
+                      </div>
                     </div>
+
+                    <div className="mt-3 rounded-xl bg-[#e9a13b]/[0.06] p-3 ring-1 ring-[#e9a13b]/20 dark:bg-amber-400/[0.04] dark:ring-amber-400/15">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 text-[13px] font-black text-[#9a6a14] dark:text-amber-300">
+                          <RefreshCcw className="size-4 shrink-0" aria-hidden="true" />
+                          {t.pages.stock.oldSectionTitle}
+                        </p>
+                        <p className="shrink-0 text-xs font-bold text-muted-foreground">
+                          {t.common.total}:{" "}
+                          <span className="text-sm font-black text-foreground tabular-nums">
+                            <BucketCount value={refillTotal} />
+                          </span>
+                        </p>
+                      </div>
+                      <div className="mt-2.5 space-y-3.5">
+                        {BUCKETS.slice(1).map((bucket) => (
+                          <BucketRow
+                            key={bucket.key}
+                            bucketKey={bucket.key}
+                            label={t.common.buckets[bucket.labelKey]}
+                            value={row[bucket.key]}
+                            max={max}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                       {refillBucketsEmpty && (
                         <button
                           type="button"
                           onClick={() => setOpeningFor(product)}
-                          className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+                          className={BTN_GHOST}
                         >
                           {t.pages.stock.openingButton}
                         </button>
@@ -225,7 +489,7 @@ export function StockPage() {
                       <button
                         type="button"
                         onClick={() => setAdjustFor({ product, row })}
-                        className={BTN_GHOST}
+                        className={BTN_SECONDARY}
                       >
                         {t.pages.stock.adjustButton}
                       </button>
@@ -233,26 +497,6 @@ export function StockPage() {
                   </article>
                 )
               })}
-            </div>
-            <div
-              className={cn(
-                "ghd-sidebar-texture relative overflow-hidden rounded-2xl bg-[#0c3527] px-5 py-4 text-[#f3efe6]",
-                CARD_SHADOW
-              )}
-            >
-              <div className="relative flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm font-bold">{t.pages.stock.totalLabel}</p>
-                <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
-                  {BUCKETS.map((bucket) => (
-                    <span key={bucket.key}>
-                      {t.common.buckets[bucket.labelKey]}:{" "}
-                      <strong className="text-[#e9a13b]">
-                        <BucketCount value={data.totals[bucket.key]} />
-                      </strong>
-                    </span>
-                  ))}
-                </p>
-              </div>
             </div>
           </>
         )}
@@ -385,7 +629,15 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
         <p className="truncate text-sm font-bold">
           {typeLabel}
           <span className="ml-2 font-medium text-muted-foreground">
-            {product ? productLabel(product) : "—"} · {t.common.buckets[movement.stockBucket]}
+            {product ? <BrandLabel product={product} /> : "—"} ·{" "}
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full px-1.5 py-px align-middle text-[11px] font-black",
+                BUCKET_BADGE_BY_LABEL[movement.stockBucket]
+              )}
+            >
+              {t.common.buckets[movement.stockBucket]}
+            </span>
           </span>
         </p>
         <p className="truncate text-xs text-muted-foreground">
@@ -481,7 +733,10 @@ function OpeningStockForm({ product, onDone }: { product: Product; onDone: () =>
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
-        <strong className="text-foreground">{productLabel(product)}</strong> — {t.pages.stock.openingBody}
+        <strong className="text-foreground">
+          <BrandLabel product={product} />
+        </strong>{" "}
+        — {t.pages.stock.openingBody}
       </p>
       <div className="grid grid-cols-2 gap-3">
         {(["full", "empty", "damaged", "rejected"] as const).map((bucket) => (
@@ -580,7 +835,10 @@ function AdjustStockForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
-        <strong className="text-foreground">{productLabel(product)}</strong> — {t.pages.stock.adjustBody}
+        <strong className="text-foreground">
+          <BrandLabel product={product} />
+        </strong>{" "}
+        — {t.pages.stock.adjustBody}
       </p>
 
       <Field label={t.pages.stock.adjustBucketLabel}>
