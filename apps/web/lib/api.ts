@@ -600,6 +600,47 @@ export async function fetchCustomerDue(customerId: string, signal?: AbortSignal)
   return tenantRequest<CustomerDue>("GET", `/api/customers/${customerId}/due`, undefined, signal)
 }
 
+export interface CustodyBreakdownEntry {
+  brand: string
+  cylinderSizeKg: number
+  count: number
+}
+
+export interface CustomerCustody {
+  customerId: string
+  totalOut: number
+  breakdown: CustodyBreakdownEntry[]
+  oldestOutDate: string | null
+}
+
+export interface BottlesOutRow {
+  customerId: string
+  name: string
+  phone: string | null
+  status: string
+  totalOut: number
+  breakdown: CustodyBreakdownEntry[]
+  oldestOutDate: string | null
+}
+
+export async function fetchCustomerCustody(
+  customerId: string,
+  signal?: AbortSignal
+): Promise<CustomerCustody> {
+  return tenantRequest<CustomerCustody>(
+    "GET",
+    `/api/customers/${customerId}/custody`,
+    undefined,
+    signal
+  )
+}
+
+export async function fetchBottlesOut(
+  signal?: AbortSignal
+): Promise<{ customers: BottlesOutRow[]; totalBottlesOut: number }> {
+  return tenantRequest("GET", "/api/customers/custody/bottles-out", undefined, signal)
+}
+
 export async function fetchCustomerSales(
   customerId: string,
   signal?: AbortSignal

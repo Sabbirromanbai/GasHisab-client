@@ -1,12 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { Plus, Search, UserRound, X } from "lucide-react"
+import { MessageCircle, Phone, Plus, Search, Send, UserRound, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
   createCustomer,
   deactivateCustomer,
+  fetchBottlesOut,
+  fetchCustomerCustody,
   fetchCustomerDue,
   fetchCustomerPayments,
   fetchCustomerSales,
@@ -16,7 +18,9 @@ import {
   newIdempotencyKey,
   recordSalePayment,
   updateCustomer,
+  type BottlesOutRow,
   type Customer,
+  type CustomerCustody,
   type CustomerDue,
   type PaymentMethod,
   type Sale,
@@ -49,6 +53,119 @@ import {
  * payments live on sales in this backend; there is no free-floating
  * customer payment, so collection always targets a real sale).
  */
+/** BD numbers are usually stored as 01XXXXXXXXX; wa.me / tel: want the
+ * international form. Returns null when there is no usable number. */
+function intlPhone(raw?: string | null): string | null {
+  if (!raw) return null
+  const digits = raw.replace(/\D/g, "")
+  if (!digits) return null
+  if (digits.startsWith("880")) return digits
+  if (digits.startsWith("0")) return `880${digits.slice(1)}`
+  return digits
+}
+
+/**
+ * One-tap due reminder: call, WhatsApp (with a polite pre-written
+ * message), or SMS. Renders nothing without a phone number. Used on the
+ * customer row and in the detail view.
+ */
+function ReminderButtons({
+  phone,
+  duePoisha,
+  size = "row",
+}: {
+  phone?: string | null
+  duePoisha: number
+  size?: "row" | "detail"
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const intl = intlPhone(phone)
+  if (!intl || duePoisha <= 0) return null
+  const message = t.pages.customers.reminderMessage(formatTaka(duePoisha, lang))
+  const linkClass =
+    size === "detail"
+      ? "inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold shadow-sm transition-transform hover:-translate-y-0.5"
+      : "flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition-transform hover:-translate-y-0.5"
+  return (
+    <>
+      <a
+        href={`tel:+${intl}`}
+        aria-label={t.pages.customers.remindCall}
+        title={t.pages.customers.remindCall}
+        className={cn(linkClass, "bg-[#175c3a] text-white")}
+      >
+        <Phone className="size-4" aria-hidden="true" />
+        {size === "detail" && t.pages.customers.remindCall}
+      </a>
+      <a
+        href={`https://wa.me/${intl}?text=${encodeURIComponent(message)}`}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={t.pages.customers.remindWhatsApp}
+        title={t.pages.customers.remindWhatsApp}
+        className={cn(linkClass, "bg-[#25d366] text-[#0b3d20]")}
+      >
+        <MessageCircle className="size-4" aria-hidden="true" />
+        {size === "detail" && t.pages.customers.remindWhatsApp}
+      </a>
+      {size === "detail" && (
+        <a
+          href={`sms:+${intl}?&body=${encodeURIComponent(message)}`}
+          aria-label={t.pages.customers.remindSms}
+          title={t.pages.customers.remindSms}
+          className={cn(linkClass, "border border-border bg-card text-foreground")}
+        >
+          <Send className="size-4" aria-hidden="true" />
+          {t.pages.customers.remindSms}
+        </a>
+      )}
+    </>
+  )
+}
+
+/**
+ * Customer statement over WhatsApp: the money side (sold / paid / due)
+ * and the bottle side (how many cylinders are still with the customer) in
+ * one short message — a statement that shows only money is half a
+ * statement. Renders nothing without a phone number.
+ */
+function StatementButton({
+  customer,
+  due,
+  custody,
+}: {
+  customer: Customer
+  due: CustomerDue
+  custody: CustomerCustody | null
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const intl = intlPhone(customer.mobile || customer.phone)
+  if (!intl) return null
+  const lines = [
+    t.pages.customers.statementHeading,
+    `${t.pages.customers.totalSold}: ${formatTaka(due.totalSoldPoisha, lang)}`,
+    `${t.pages.customers.totalPaid}: ${formatTaka(due.totalPaidPoisha, lang)}`,
+    `${t.pages.customers.outstanding}: ${formatTaka(due.outstandingDuePoisha, lang)}`,
+  ]
+  if (custody && custody.totalOut > 0) {
+    lines.push(t.pages.customers.statementBottles(formatCount(custody.totalOut, lang)))
+    for (const entry of custody.breakdown) {
+      lines.push(`• ${entry.brand} ${entry.cylinderSizeKg}kg ×${formatCount(entry.count, lang)}`)
+    }
+  }
+  return (
+    <a
+      href={`https://wa.me/${intl}?text=${encodeURIComponent(lines.join("\n"))}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold shadow-sm transition-transform hover:-translate-y-0.5"
+    >
+      <Send className="size-4" aria-hidden="true" />
+      {t.pages.customers.sendStatement}
+    </a>
+  )
+}
+
 export function CustomersPage() {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -107,6 +224,19 @@ export function CustomersPage() {
     return () => controller.abort()
   }, [customers])
 
+  // Cylinder custody: which customers still hold the shop's bottles.
+  // Refetched whenever the customer list reloads; failure just hides the
+  // section (the list itself must never break over it).
+  const [bottlesOut, setBottlesOut] = React.useState<BottlesOutRow[]>([])
+  React.useEffect(() => {
+    if (!data) return
+    const controller = new AbortController()
+    fetchBottlesOut(controller.signal)
+      .then((result) => setBottlesOut(result.customers))
+      .catch(() => setBottlesOut([]))
+    return () => controller.abort()
+  }, [data])
+
   const selected = customers?.find((c) => c._id === selectedId) ?? null
 
   return (
@@ -154,50 +284,102 @@ export function CustomersPage() {
         />
       )}
 
+      {bottlesOut.length > 0 && (
+        <section
+          className={cn("ghd-rise rounded-3xl border border-amber-600/30 bg-amber-50 p-5 dark:bg-amber-950/20", CARD_SHADOW)}
+          aria-label={t.pages.customers.bottlesOutTitle}
+        >
+          <h2 className="text-base font-black tracking-tight">{t.pages.customers.bottlesOutTitle}</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t.pages.customers.bottlesOutSub}</p>
+          <ul className="mt-3 space-y-2" role="list">
+            {bottlesOut.map((row) => (
+              <li key={row.customerId}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(row.customerId)}
+                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-amber-600/20 bg-card px-4 py-3 text-left transition-all hover:-translate-y-0.5"
+                >
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold">{row.name}</span>
+                  <span className="text-sm font-black text-amber-700 tabular-nums dark:text-amber-300">
+                    {t.pages.customers.bottlesOutCount(formatCount(row.totalOut, lang))}
+                  </span>
+                  <span className="w-full truncate text-xs text-muted-foreground">
+                    {row.breakdown
+                      .map((entry) => `${entry.brand} ${entry.cylinderSizeKg}kg ×${formatCount(entry.count, lang)}`)
+                      .join(" · ")}
+                    {row.oldestOutDate
+                      ? ` · ${t.pages.customers.bottlesOutSince(formatDate(row.oldestOutDate, lang))}`
+                      : ""}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {data && data.customers.length > 0 && (
         <ul className="space-y-3" role="list">
           {data.customers.map((customer, i) => {
             const due = dues[customer._id]
             const isSelected = customer._id === selectedId
+            const custody = bottlesOut.find((row) => row.customerId === customer._id)
             return (
               <li
                 key={customer._id}
                 className="ghd-rise"
                 style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(isSelected ? null : customer._id)}
-                  aria-expanded={isSelected}
+                <div
                   className={cn(
-                    "w-full rounded-2xl border bg-card p-4 text-left transition-all duration-300 hover:-translate-y-0.5 sm:p-5",
+                    "flex items-stretch gap-2 rounded-2xl border bg-card p-4 transition-all duration-300 sm:p-5",
                     CARD_SHADOW,
                     isSelected ? "border-[#175c3a]/50 ring-1 ring-[#175c3a]/30" : "border-border/70"
                   )}
                 >
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-bold">{customer.name}</span>
-                      <span className="mt-0.5 block truncate text-sm text-muted-foreground">
-                        {customer.mobile || customer.phone || "—"}
-                        {customer.address ? ` · ${customer.address}` : ""}
-                      </span>
-                      {due && (
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          {t.pages.customers.salesCount(formatCount(due.salesCount, lang))}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(isSelected ? null : customer._id)}
+                    aria-expanded={isSelected}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-bold">{customer.name}</span>
+                        <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                          {customer.mobile || customer.phone || "—"}
+                          {customer.address ? ` · ${customer.address}` : ""}
                         </span>
-                      )}
+                        {due && (
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {t.pages.customers.salesCount(formatCount(due.salesCount, lang))}
+                          </span>
+                        )}
+                        {custody && custody.totalOut > 0 && (
+                          <span className="mt-1 block text-xs font-semibold text-amber-700 dark:text-amber-300">
+                            {t.pages.customers.bottlesOutCount(formatCount(custody.totalOut, lang))}
+                          </span>
+                        )}
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1.5">
+                        {due ? (
+                          <DueBadge poisha={due.outstandingDuePoisha} />
+                        ) : (
+                          <span className="ghd-shimmer h-6 w-16 rounded-full bg-muted/70" aria-hidden="true" />
+                        )}
+                        {customer.status !== "active" && <StatusBadge status={customer.status} />}
+                      </span>
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1.5">
-                      {due ? (
-                        <DueBadge poisha={due.outstandingDuePoisha} />
-                      ) : (
-                        <span className="ghd-shimmer h-6 w-16 rounded-full bg-muted/70" aria-hidden="true" />
-                      )}
-                      {customer.status !== "active" && <StatusBadge status={customer.status} />}
+                  </button>
+                  {due && due.outstandingDuePoisha > 0 && (
+                    <span className="flex shrink-0 flex-col justify-center gap-2">
+                      <ReminderButtons
+                        phone={customer.mobile || customer.phone}
+                        duePoisha={due.outstandingDuePoisha}
+                      />
                     </span>
-                  </span>
-                </button>
+                  )}
+                </div>
               </li>
             )
           })}
@@ -345,10 +527,11 @@ function CustomerDetail({
       // Partial-load resilience: due / sales / payments degrade
       // independently — one failure shows the rest under a notice
       // instead of replacing the whole detail with an error card.
-      const [dueResult, salesResult, paymentsResult] = await Promise.allSettled([
+      const [dueResult, salesResult, paymentsResult, custodyResult] = await Promise.allSettled([
         fetchCustomerDue(customer._id, signal),
         fetchCustomerSales(customer._id, signal),
         fetchCustomerPayments(customer._id, signal),
+        fetchCustomerCustody(customer._id, signal),
       ])
       if (
         dueResult.status === "rejected" &&
@@ -371,6 +554,9 @@ function CustomerDetail({
               },
         sales: salesResult.status === "fulfilled" ? salesResult.value.sales : [],
         payments: paymentsResult.status === "fulfilled" ? paymentsResult.value.payments : [],
+        custody: (custodyResult.status === "fulfilled" ? custodyResult.value : null) as
+          | CustomerCustody
+          | null,
         partial:
           dueResult.status === "rejected" ||
           salesResult.status === "rejected" ||
@@ -458,6 +644,42 @@ function CustomerDetail({
               </div>
             ))}
           </dl>
+
+          {data.custody && data.custody.totalOut > 0 && (
+            <div className="mt-4 rounded-2xl border border-amber-600/30 bg-amber-50 px-4 py-3 dark:bg-amber-950/20">
+              <p className="text-sm font-black text-amber-800 dark:text-amber-200">
+                {t.pages.customers.bottlesOut}:{" "}
+                {t.pages.customers.bottlesOutCount(formatCount(data.custody.totalOut, lang))}
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {data.custody.breakdown
+                  .map(
+                    (entry) =>
+                      `${entry.brand} ${entry.cylinderSizeKg}kg ×${formatCount(entry.count, lang)}`
+                  )
+                  .join(" · ")}
+                {data.custody.oldestOutDate
+                  ? ` · ${t.pages.customers.bottlesOutSince(formatDate(data.custody.oldestOutDate, lang))}`
+                  : ""}
+              </p>
+            </div>
+          )}
+
+          {data.due.outstandingDuePoisha > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                {t.pages.customers.remindTitle}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <ReminderButtons
+                  phone={customer.mobile || customer.phone}
+                  duePoisha={data.due.outstandingDuePoisha}
+                  size="detail"
+                />
+                <StatementButton customer={customer} due={data.due} custody={data.custody} />
+              </div>
+            </div>
+          )}
 
           <h3 className="mt-6 text-sm font-bold tracking-wide">{t.pages.customers.detailSales}</h3>
           {data.sales.length === 0 ? (
