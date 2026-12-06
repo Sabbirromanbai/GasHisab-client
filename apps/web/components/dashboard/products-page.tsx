@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Package, Plus } from "lucide-react"
+import { Package, Pencil, Plus, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -13,15 +13,20 @@ import {
   fetchCylinderSizes,
   fetchProducts,
   formatTaka,
+  poishaToTakaInput,
   takaToPoisha,
+  updateProduct,
   type CatalogBrand,
   type CylinderSize,
   type Product,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage, type Lang } from "./language"
+import { ConfirmDialog } from "./admin-bits"
 import {
+  BTN_DANGER,
   BTN_PRIMARY,
+  BTN_SECONDARY,
   CARD_SHADOW,
   EmptyState,
   ErrorState,
@@ -61,6 +66,51 @@ function sizeDisplayLabel(size: CylinderSize, lang: Lang): string {
 }
 
 /**
+ * Brand colours — the SAME fixed palette as the Stock page (kept in sync
+ * by hand): well-known Bangladesh LPG brands get a fixed distinct colour
+ * each; any other brand falls back to a stable hash of its code, so the
+ * same brand shows the same colour on both pages. Keyed on the product's
+ * brand code — the string the Stock page keys on too. Presentation only.
+ */
+const BRAND_PALETTE = [
+  "bg-emerald-600/10 text-emerald-700 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/30",
+  "bg-amber-500/15 text-amber-800 ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
+  "bg-sky-600/10 text-sky-700 ring-sky-600/30 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/30",
+  "bg-rose-600/10 text-rose-700 ring-rose-600/30 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/30",
+  "bg-violet-600/10 text-violet-700 ring-violet-600/30 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/30",
+  "bg-teal-600/10 text-teal-700 ring-teal-600/30 dark:bg-teal-400/10 dark:text-teal-300 dark:ring-teal-400/30",
+  "bg-orange-600/10 text-orange-700 ring-orange-600/30 dark:bg-orange-400/10 dark:text-orange-300 dark:ring-orange-400/30",
+  "bg-indigo-600/10 text-indigo-700 ring-indigo-600/30 dark:bg-indigo-400/10 dark:text-indigo-300 dark:ring-indigo-400/30",
+  "bg-lime-600/10 text-lime-700 ring-lime-600/30 dark:bg-lime-400/10 dark:text-lime-300 dark:ring-lime-400/30",
+  "bg-cyan-600/10 text-cyan-700 ring-cyan-600/30 dark:bg-cyan-400/10 dark:text-cyan-300 dark:ring-cyan-400/30",
+]
+
+/** Fixed palette slot per well-known brand, matched by keyword. */
+const BRAND_FIXED_SLOTS: { keyword: string; slot: number }[] = [
+  { keyword: "jamuna", slot: 0 },
+  { keyword: "beximco", slot: 1 },
+  { keyword: "omera", slot: 2 },
+  { keyword: "bashundhara", slot: 3 },
+  { keyword: "laugfs", slot: 4 },
+  { keyword: "navana", slot: 5 },
+  { keyword: "total", slot: 7 },
+  { keyword: "fresh", slot: 8 },
+  { keyword: "petromax", slot: 9 },
+]
+
+function brandChipClass(brand: string) {
+  const name = brand.toLowerCase()
+  for (const { keyword, slot } of BRAND_FIXED_SLOTS) {
+    if (name.includes(keyword)) return BRAND_PALETTE[slot]
+  }
+  // "BM" (BM LP Gas / BM Energy) as a standalone word, not a substring.
+  if (/(^|[^a-z])bm([^a-z]|$)/.test(name)) return BRAND_PALETTE[6]
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return BRAND_PALETTE[hash % BRAND_PALETTE.length]
+}
+
+/**
  * Products — the dealer's catalog setup. A product is a brand + a
  * cylinder size + the dealer's own prices; brands and sizes are picked
  * from the shared + own lists, or created inline (the backend forces
@@ -68,8 +118,12 @@ function sizeDisplayLabel(size: CylinderSize, lang: Lang): string {
  * and refill all read this list, so a fresh business starts here.
  */
 export function ProductsPage() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
   const [formOpen, setFormOpen] = React.useState(false)
+  const [editing, setEditing] = React.useState<Product | null>(null)
+  const [deleting, setDeleting] = React.useState<Product | null>(null)
+  const [deleteBusy, setDeleteBusy] = React.useState(false)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -104,6 +158,39 @@ export function ProductsPage() {
     return map
   }, [data])
 
+  // Deleted products are PATCHed to "inactive" (the catalog has no hard
+  // delete) — the catalog list shows active products only, matching the
+  // sales / purchases / refill pickers, which all filter to active too.
+  const visibleProducts = React.useMemo(
+    () => (data?.products ?? []).filter((product) => product.status === "active"),
+    [data]
+  )
+
+  const displayName = (product: Product): string => {
+    const brand = product.brandId ? brandById.get(product.brandId) : undefined
+    const size = product.cylinderSizeId ? sizeById.get(product.cylinderSizeId) : undefined
+    const brandName = brand
+      ? brandDisplayName(brand, lang)
+      : product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+    const sizeLabel = size ? sizeDisplayLabel(size, lang) : `${product.cylinderSizeKg} kg`
+    return `${brandName} · ${sizeLabel}`
+  }
+
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setDeleteBusy(true)
+    try {
+      await updateProduct(deleting._id, { status: "inactive" })
+      toast.success(t.pages.products.deletedToast)
+      setDeleting(null)
+      reload()
+    } catch {
+      toast.error(t.pages.products.deleteFailedToast)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -123,7 +210,7 @@ export function ProductsPage() {
       {error && <ErrorState onRetry={reload} />}
       {data && data.partial && <PartialNotice onRetry={reload} />}
 
-      {data && data.products.length === 0 && (
+      {data && visibleProducts.length === 0 && (
         <EmptyState
           icon={Package}
           title={t.pages.products.emptyTitle}
@@ -137,15 +224,17 @@ export function ProductsPage() {
         />
       )}
 
-      {data && data.products.length > 0 && (
+      {data && visibleProducts.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
-          {data.products.map((product, i) => (
+          {visibleProducts.map((product, i) => (
             <ProductCard
               key={product._id}
               product={product}
               index={i}
               brand={product.brandId ? brandById.get(product.brandId) : undefined}
               size={product.cylinderSizeId ? sizeById.get(product.cylinderSizeId) : undefined}
+              onEdit={() => setEditing(product)}
+              onDelete={() => setDeleting(product)}
             />
           ))}
         </div>
@@ -164,6 +253,36 @@ export function ProductsPage() {
           />
         </Sheet>
       )}
+
+      {editing && (
+        <Sheet
+          open
+          title={t.pages.products.editTitle}
+          onClose={() => setEditing(null)}
+        >
+          <ProductEditForm
+            key={editing._id}
+            product={editing}
+            brand={editing.brandId ? brandById.get(editing.brandId) : undefined}
+            size={editing.cylinderSizeId ? sizeById.get(editing.cylinderSizeId) : undefined}
+            onDone={() => {
+              setEditing(null)
+              reload()
+            }}
+          />
+        </Sheet>
+      )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t.pages.products.deleteConfirmTitle}
+        body={deleting ? t.pages.products.deleteConfirmBody(displayName(deleting)) : undefined}
+        confirmLabel={t.pages.products.deleteButton}
+        danger
+        busy={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   )
 }
@@ -173,11 +292,15 @@ function ProductCard({
   index,
   brand,
   size,
+  onEdit,
+  onDelete,
 }: {
   product: Product
   index: number
   brand?: CatalogBrand
   size?: CylinderSize
+  onEdit: () => void
+  onDelete: () => void
 }) {
   const { lang, t } = useDashboardLanguage()
   const brandName = brand
@@ -187,34 +310,48 @@ function ProductCard({
   const margin = product.sellingPrice - product.purchasePrice
   return (
     <article
-      className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}
+      className={cn(
+        "ghd-rise ghd-product-card rounded-2xl border border-border/70 bg-card p-5",
+        CARD_SHADOW
+      )}
       style={{ animationDelay: `${Math.min(index, 6) * 70}ms` }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-bold">
-            {brandName} · {sizeLabel}
-          </h3>
-          {product.sku && (
-            <p className="mt-0.5 truncate text-xs font-semibold tracking-wide text-muted-foreground">
-              {product.sku}
-            </p>
-          )}
-        </div>
-        <StatusBadge status={product.status} />
+      {/* Brand band — the brand's own colour (same system as Stock). */}
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-inset",
+          brandChipClass(product.brand)
+        )}
+      >
+        <h3 className="min-w-0 truncate text-[15px] font-black">{brandName}</h3>
+        <span className="shrink-0 text-xs font-bold opacity-80">· {sizeLabel}</span>
+        {product.status !== "active" && (
+          <span className="ml-auto shrink-0">
+            <StatusBadge status={product.status} />
+          </span>
+        )}
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+      {product.sku && (
+        <p className="mt-2 truncate text-xs font-semibold tracking-wide text-muted-foreground">
+          {product.sku}
+        </p>
+      )}
+
+      {/* Sell price is the number a dealer quotes all day — it leads. */}
+      <div className="mt-4">
+        <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+          {t.pages.products.sellPriceShort}
+        </p>
+        <p className="mt-0.5 text-[26px] leading-8 font-black tabular-nums text-[#175c3a] dark:text-green-300">
+          {formatTaka(product.sellingPrice, lang)}
+        </p>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
             {t.pages.products.buyPriceShort}
           </dt>
           <dd className="mt-0.5 font-black tabular-nums">{formatTaka(product.purchasePrice, lang)}</dd>
-        </div>
-        <div>
-          <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-            {t.pages.products.sellPriceShort}
-          </dt>
-          <dd className="mt-0.5 font-black tabular-nums">{formatTaka(product.sellingPrice, lang)}</dd>
         </div>
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
@@ -230,7 +367,130 @@ function ProductCard({
           </dd>
         </div>
       </dl>
+
+      {/* Actions — always visible (never hover-only), big touch targets. */}
+      <div className="mt-5 flex gap-2 border-t border-dashed border-border pt-4">
+        <button type="button" onClick={onEdit} className={cn(BTN_SECONDARY, "flex-1")}>
+          <Pencil className="size-4" aria-hidden="true" />
+          {t.common.edit}
+        </button>
+        <button type="button" onClick={onDelete} className={cn(BTN_DANGER, "flex-1")}>
+          <Trash2 className="size-4" aria-hidden="true" />
+          {t.pages.products.deleteButton}
+        </button>
+      </div>
     </article>
+  )
+}
+
+/**
+ * Edit mode — prices + SKU only. Brand and size are the product's
+ * identity (stock and refill history hang off them), so they are shown
+ * as a fixed summary, exactly like the backend's PATCH keeps them
+ * unless new references are sent. Prices go through the same
+ * takaToPoisha validation as the create form.
+ */
+function ProductEditForm({
+  product,
+  brand,
+  size,
+  onDone,
+}: {
+  product: Product
+  brand?: CatalogBrand
+  size?: CylinderSize
+  onDone: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+
+  const brandName = brand
+    ? brandDisplayName(brand, lang)
+    : product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+  const sizeLabel = size ? sizeDisplayLabel(size, lang) : `${product.cylinderSizeKg} kg`
+
+  const [sku, setSku] = React.useState(product.sku ?? "")
+  const [purchaseTaka, setPurchaseTaka] = React.useState(poishaToTakaInput(product.purchasePrice))
+  const [sellingTaka, setSellingTaka] = React.useState(poishaToTakaInput(product.sellingPrice))
+  const [busy, setBusy] = React.useState(false)
+  const [formError, setFormError] = React.useState<string | null>(null)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const purchasePrice = takaToPoisha(purchaseTaka)
+    const sellingPrice = takaToPoisha(sellingTaka)
+    if (purchasePrice === null || sellingPrice === null) {
+      setFormError(t.pages.products.formErrorFallback)
+      return
+    }
+    setFormError(null)
+    setBusy(true)
+    try {
+      await updateProduct(product._id, {
+        purchasePrice,
+        sellingPrice,
+        sku: sku.trim(),
+      })
+      toast.success(t.pages.products.updatedToast)
+      onDone()
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : t.pages.products.formErrorFallback
+      setFormError(message)
+      toast.error(message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-inset",
+          brandChipClass(product.brand)
+        )}
+      >
+        <span className="min-w-0 truncate text-sm font-black">{brandName}</span>
+        <span className="shrink-0 text-xs font-bold opacity-80">· {sizeLabel}</span>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t.pages.products.editFixedNote}</p>
+
+      <Field label={t.pages.products.skuLabel} hint={t.pages.products.skuHint}>
+        <input
+          className={INPUT_CLASS}
+          value={sku}
+          onChange={(event) => setSku(event.target.value)}
+          placeholder="BEXIMCO-12KG"
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.products.purchasePriceLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={purchaseTaka}
+            onChange={(event) => setPurchaseTaka(event.target.value)}
+            placeholder="1250"
+          />
+        </Field>
+        <Field label={t.pages.products.sellingPriceLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={sellingTaka}
+            onChange={(event) => setSellingTaka(event.target.value)}
+            placeholder="1450"
+          />
+        </Field>
+      </div>
+
+      {formError && (
+        <p className="text-sm font-semibold text-[#b3271e] dark:text-red-300">{formError}</p>
+      )}
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
   )
 }
 

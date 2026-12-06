@@ -585,6 +585,16 @@ export const en = {
       marginLabel: "Margin",
       createdToast: "Product added.",
       formErrorFallback: "Could not save. Check the fields and try again.",
+      editTitle: "Edit product",
+      updatedToast: "Product updated.",
+      editFixedNote:
+        "Brand and size stay as they are — here you can change the SKU and the prices.",
+      deleteButton: "Delete",
+      deleteConfirmTitle: "Delete this product?",
+      deleteConfirmBody: (name: string) =>
+        `“${name}” will be removed from your product list and can no longer be picked for sales, purchases or stock. Records you already made with it stay as they are.`,
+      deletedToast: "Product deleted.",
+      deleteFailedToast: "Could not delete the product. Please try again.",
     },
     purchases: {
       heading: "Purchases",
@@ -1513,6 +1523,15 @@ export const bn: DashboardDictionary = {
       marginLabel: "লাভ",
       createdToast: "পণ্য যোগ হয়েছে।",
       formErrorFallback: "সেভ করা যায়নি। তথ্যগুলো দেখে আবার চেষ্টা করুন।",
+      editTitle: "পণ্য এডিট করুন",
+      updatedToast: "পণ্য আপডেট হয়েছে।",
+      editFixedNote: "ব্র্যান্ড আর সাইজ আগের মতোই থাকবে — এখানে SKU আর দাম বদলাতে পারবেন।",
+      deleteButton: "মুছুন",
+      deleteConfirmTitle: "এই পণ্যটি মুছবেন?",
+      deleteConfirmBody: (name: string) =>
+        `“${name}” আপনার পণ্যের তালিকা থেকে সরে যাবে এবং বিক্রি, কেনা বা স্টকের জন্য আর বাছাই করা যাবে না। এটা দিয়ে আগের করা হিসাবগুলো যেমন আছে তেমনই থাকবে।`,
+      deletedToast: "পণ্য মোছা হয়েছে।",
+      deleteFailedToast: "পণ্যটি মোছা যায়নি। আবার চেষ্টা করুন।",
     },
     purchases: {
       heading: "কেনা",

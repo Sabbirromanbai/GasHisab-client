@@ -503,6 +503,30 @@ export async function createProduct(input: {
   return data.product
 }
 
+/**
+ * Update a product (PATCH /api/catalog/products/:id — the backend keeps
+ * every field that is not sent). Prices are integer poisha, same as
+ * create. Sending `status: "inactive"` is the catalog's removal path:
+ * sales, purchases and refill all pick active products only, so an
+ * inactive product drops out of every flow while its history stays.
+ */
+export async function updateProduct(
+  productId: string,
+  input: {
+    purchasePrice?: number
+    sellingPrice?: number
+    sku?: string
+    status?: string
+  }
+): Promise<Product> {
+  const data = await tenantRequest<{ product: Product }>(
+    "PATCH",
+    `/api/catalog/products/${productId}`,
+    input
+  )
+  return data.product
+}
+
 // ---------- customers ----------
 
 export interface Customer {

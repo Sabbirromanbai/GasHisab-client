@@ -34,6 +34,11 @@ export const BTN_GHOST =
 export const BTN_SECONDARY =
   "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#e9a13b] px-4 text-sm font-semibold text-[#221a08] shadow-[0_10px_24px_-10px_rgb(233_161_59/0.7)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#d98f24] hover:shadow-[0_16px_30px_-10px_rgb(233_161_59/0.75)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:pointer-events-none disabled:opacity-60 dark:bg-amber-500 dark:text-[#221a08] dark:hover:bg-amber-400"
 
+/* Filled danger-red companion to BTN_PRIMARY — same shape and motion,
+   for destructive actions (e.g. Products' "Delete"). */
+export const BTN_DANGER =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#b3271e] px-4 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgb(179_39_30/0.65)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#9c211a] hover:shadow-[0_16px_30px_-10px_rgb(179_39_30/0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 disabled:pointer-events-none disabled:opacity-60"
+
 export const INPUT_CLASS =
   "flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 
