@@ -13,8 +13,10 @@ import "./toast.css"
  *
  *   const { success, error, info } = useToast()
  *
- * Toasts stack top-centre on mobile, top-right on desktop, dismiss
- * themselves after ~4s, and are announced through an aria-live region.
+ * Toasts stack top-centre on mobile, top-right on desktop — offset
+ * below the dashboard's sticky topbar (4rem + safe-area inset) so they
+ * never cover it — dismiss themselves after ~4s, and are announced
+ * through an aria-live region.
  *
  * Cross-page messages: the auth forms and the dashboard sign-out navigate
  * with a full page load, which would unmount any toast mid-flight. For
@@ -154,7 +156,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-4 z-[120] flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:top-5 sm:right-5 sm:items-end sm:px-0"
+        className="pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top)+0.5rem)] z-[120] flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:right-5 sm:items-end sm:px-0"
       >
         {toasts.map((item) => {
           const { classes, Icon, iconClass } = VARIANT_STYLES[item.variant]

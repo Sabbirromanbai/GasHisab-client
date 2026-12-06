@@ -21,7 +21,9 @@ import {
   type Product,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
+import { apiErrorMessage } from "@/lib/errors"
 import { useDashboardLanguage, type Lang } from "./language"
+import type { DashboardDictionary } from "./i18n"
 import { ConfirmDialog } from "./admin-bits"
 import {
   BTN_DANGER,
@@ -63,6 +65,25 @@ function brandDisplayName(brand: CatalogBrand, lang: Lang): string {
 
 function sizeDisplayLabel(size: CylinderSize, lang: Lang): string {
   return lang === "bn" && size.labelBn ? size.labelBn : size.labelEn
+}
+
+/**
+ * The one message a failed product save shows — INLINE in the form,
+ * never also as a toast (the old code did both, so one failed save
+ * appeared two or three times at once, in raw backend English).
+ * Duplicate writes get the product-specific wording: the backend
+ * answers them either as DUPLICATE_PRODUCT (its own catalog guard) or
+ * as CONFLICT (HTTP 409 — a unique index rejected the write). Every
+ * other error goes through the shared localizer (apiErrorMessage).
+ */
+function productFormErrorMessage(error: unknown, t: DashboardDictionary): string {
+  if (
+    error instanceof ApiError &&
+    (error.code === "DUPLICATE_PRODUCT" || error.code === "CONFLICT")
+  ) {
+    return t.pages.products.duplicateError
+  }
+  return apiErrorMessage(error, t, t.pages.products.formErrorFallback)
 }
 
 /**
@@ -434,9 +455,8 @@ function ProductEditForm({
       toast.success(t.pages.products.updatedToast)
       onDone()
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : t.pages.products.formErrorFallback
-      setFormError(message)
-      toast.error(message)
+      // Inline only, localized — same rule as the create form.
+      setFormError(productFormErrorMessage(error, t))
       setBusy(false)
     }
   }
@@ -596,9 +616,9 @@ function ProductForm({
       toast.success(t.pages.products.createdToast)
       onDone()
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : t.pages.products.formErrorFallback
-      setFormError(message)
-      toast.error(message)
+      // Inline only, localized — no toast on top of it (see
+      // productFormErrorMessage: one failed save, one message).
+      setFormError(productFormErrorMessage(error, t))
       // A brand/size created before the failure is real server state —
       // refresh the lists so a retry picks it instead of duplicating it.
       onListsChanged()

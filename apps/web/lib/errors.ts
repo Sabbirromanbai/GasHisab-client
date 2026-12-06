@@ -19,6 +19,9 @@ const CODE_TO_KEY: Record<string, keyof ApiErrorStrings> = {
   INVALID_BUCKET: "invalidBucket",
   CLAIM_DUPLICATE: "duplicate",
   DUPLICATE_PRODUCT: "duplicate",
+  // The backend's generic Mongo 11000 shape (HTTP 409): a unique index
+  // rejected the write — for a dealer that always means "already exists".
+  CONFLICT: "duplicate",
   DUPLICATE_MOBILE: "duplicate",
   DUPLICATE_EXPENSE_CATEGORY: "duplicate",
   IDEMPOTENCY_CONFLICT: "duplicate",
