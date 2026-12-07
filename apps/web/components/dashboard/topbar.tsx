@@ -10,7 +10,11 @@ import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
-import { fetchLowStock, formatCount, type LowStockItem } from "@/lib/api"
+import {
+  fetchNotifications,
+  formatCount,
+  type AutomationNotification,
+} from "@/lib/api"
 import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
 import { PlanChip, PremiumCrown } from "./premium-badge"
 import { setPendingToast } from "@/components/toast"
@@ -31,21 +35,38 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const { resolvedTheme, setTheme } = useTheme()
   const { lang, t } = useDashboardLanguage()
 
-  // The bell carries ONE job: low-stock warnings. Refetched on every
-  // navigation; any failure leaves the bell quiet (no badge, "all fine"
-  // is never claimed on a guess — the dropdown then just links to the
-  // stock page).
-  const [lowStock, setLowStock] = React.useState<LowStockItem[] | null>(null)
+  // The bell is the Automation Center's face: its badge is the unread
+  // alert count from GET /api/automation/notifications (low stock, due
+  // reminders, daily/monthly reports). Refetched on every navigation
+  // and whenever the window regains focus; any failure leaves the bell
+  // quiet (no badge — a count is never claimed on a guess) and the
+  // dropdown then just links to the alerts page.
+  const [alertFeed, setAlertFeed] = React.useState<{
+    unreadCount: number
+    items: AutomationNotification[]
+  } | null>(null)
   React.useEffect(() => {
     const controller = new AbortController()
-    fetchLowStock(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted) setLowStock(items)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setLowStock(null)
-      })
-    return () => controller.abort()
+    const load = () => {
+      fetchNotifications({ limit: 5, signal: controller.signal })
+        .then((data) => {
+          if (!controller.signal.aborted) {
+            setAlertFeed({
+              unreadCount: data.unreadCount ?? 0,
+              items: Array.isArray(data.notifications) ? data.notifications : [],
+            })
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setAlertFeed(null)
+        })
+    }
+    load()
+    window.addEventListener("focus", load)
+    return () => {
+      controller.abort()
+      window.removeEventListener("focus", load)
+    }
   }, [pathname])
 
   // Get user initials for avatar fallback
@@ -111,42 +132,59 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
 
       {/* Right side actions */}
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        {/* Notification bell — low-stock warnings only. Badge counts
-            the products at or below the low-stock threshold; the
-            dropdown lists them in the dealer's own words, each one a
-            link straight to the stock page. */}
+        {/* Notification bell — the Automation Center in miniature.
+            The red badge is the UNREAD alert count; the dropdown
+            previews the newest alerts (unread in bold, coloured dot
+            per kind) and every row lands on the alerts page, where
+            each action finishes. */}
         <DropdownMenu>
           <DropdownMenuTrigger
             className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={t.topbar.notifications}
           >
             <Bell className="h-5 w-5" aria-hidden="true" />
-            {lowStock && lowStock.length > 0 && (
+            {alertFeed && alertFeed.unreadCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b3271e] px-1 text-[10px] font-black text-white">
-                {formatCount(lowStock.length, lang)}
+                {formatCount(alertFeed.unreadCount, lang)}
               </span>
             )}
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-72">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>{t.topbar.lowStockTitle}</DropdownMenuLabel>
+              <DropdownMenuLabel>{t.topbar.alertsTitle}</DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            {lowStock === null || lowStock.length === 0 ? (
+            {alertFeed === null || alertFeed.items.length === 0 ? (
               <p className="px-2 py-2 text-sm text-muted-foreground">
-                {lowStock === null ? t.topbar.lowStockOpen : t.topbar.lowStockAllOk}
+                {t.topbar.alertsEmpty}
               </p>
             ) : (
-              lowStock.map((item) => (
-                <DropdownMenuItem key={item.productId}>
-                  <Link href="/dashboard/stock" className="flex w-full items-center gap-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate">
-                      {item.sellable <= 0
-                        ? t.overview.lowStock.out(`${item.brand} ${item.cylinderSizeKg}kg`)
-                        : t.overview.lowStock.line(
-                            `${item.brand} ${item.cylinderSizeKg}kg`,
-                            formatCount(item.sellable, lang)
-                          )}
+              alertFeed.items.map((item) => (
+                <DropdownMenuItem key={item._id}>
+                  <Link
+                    href="/dashboard/alerts"
+                    className="flex w-full items-center gap-2 text-sm"
+                  >
+                    <span
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        item.level === "urgent"
+                          ? "bg-[#b3271e]"
+                          : item.type === "low_stock" || item.type === "due_reminder"
+                            ? "bg-[#e9a13b]"
+                            : item.type === "monthly_report"
+                              ? "bg-[#175c3a]"
+                              : "bg-sky-500"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        !item.isRead && "font-bold"
+                      )}
+                    >
+                      {item.title}
                     </span>
                   </Link>
                 </DropdownMenuItem>
@@ -154,8 +192,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              <Link href="/dashboard/stock" className="flex w-full items-center gap-2 text-sm font-semibold">
-                {t.topbar.lowStockOpen}
+              <Link href="/dashboard/alerts" className="flex w-full items-center gap-2 text-sm font-semibold">
+                {t.topbar.alertsOpen}
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -248,6 +286,7 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard/products": t.nav.products,
     "/dashboard/expenses": t.nav.expenses,
     "/dashboard/reports": t.nav.reports,
+    "/dashboard/alerts": t.nav.alerts,
     "/dashboard/billing": t.nav.billing,
     "/dashboard/settings": t.nav.settings,
     "/admin": t.nav.adminPanel,

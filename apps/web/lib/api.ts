@@ -1558,6 +1558,133 @@ export async function withdrawSubscriptionCancellation(): Promise<Subscription> 
   return data.subscription
 }
 
+// ---------- automation center (alerts & auto reports) ----------
+
+export type AutomationNotificationType =
+  | "low_stock"
+  | "due_reminder"
+  | "daily_report"
+  | "monthly_report"
+
+export type AutomationLevel = "info" | "warning" | "urgent"
+
+export interface AutomationComparison {
+  previousMonth?: string
+  saleTotalPoisha?: number
+  estimatedProfitPoisha?: number
+  /** Percent change vs the previous month; null when there is no base. */
+  saleChangePct: number | null
+  profitChangePct: number | null
+}
+
+/**
+ * Rule payload of an automation notification. Every field is optional —
+ * each rule fills only its own: due reminders carry the customer + the
+ * ready-to-open WhatsApp link, low stock carries the product + counts,
+ * and the daily / monthly reports carry their summary flat (money is
+ * integer poisha, as everywhere in this client).
+ */
+export interface AutomationNotificationData {
+  // due reminder
+  customerId?: string
+  customerName?: string
+  phone?: string | null
+  waLink?: string | null
+  duePoisha?: number
+  ageDays?: number
+  // low stock
+  productId?: string
+  brand?: string | null
+  cylinderSizeKg?: number | null
+  fullQty?: number
+  newQty?: number
+  totalQty?: number
+  threshold?: number
+  // report summaries (daily keyed by `date`, monthly by `month`)
+  date?: string
+  month?: string
+  salesCount?: number
+  saleTotalPoisha?: number
+  cashCollectedPoisha?: number
+  newDuePoisha?: number
+  expenseTotalPoisha?: number
+  estimatedProfitPoisha?: number
+  totalQuantitySold?: number
+  comparison?: AutomationComparison
+}
+
+export interface AutomationNotification {
+  _id: string
+  type: AutomationNotificationType
+  level: AutomationLevel
+  title: string
+  body: string
+  data: AutomationNotificationData
+  isRead: boolean
+  createdAt: string
+  updatedAt?: string
+}
+
+/**
+ * Alerts for the caller's business, newest first
+ * (GET /api/automation/notifications). `unreadCount` drives the topbar
+ * bell badge; the list itself drives the Automation Center page.
+ */
+export async function fetchNotifications(params?: {
+  page?: number
+  limit?: number
+  signal?: AbortSignal
+}): Promise<
+  Paged<AutomationNotification> & {
+    notifications: AutomationNotification[]
+    unreadCount: number
+  }
+> {
+  const query = new URLSearchParams()
+  query.set("page", String(params?.page ?? 1))
+  query.set("limit", String(params?.limit ?? 50))
+  return tenantRequest(
+    "GET",
+    `/api/automation/notifications?${query}`,
+    undefined,
+    params?.signal
+  )
+}
+
+/** Mark one alert read (PATCH /api/automation/notifications/:id/read). */
+export async function markNotificationRead(
+  notificationId: string
+): Promise<AutomationNotification> {
+  const data = await tenantRequest<{ notification: AutomationNotification }>(
+    "PATCH",
+    `/api/automation/notifications/${notificationId}/read`,
+    {}
+  )
+  return data.notification
+}
+
+export interface AutomationRunCounts {
+  lowStock: number
+  dueReminders: number
+  dailyReport: number
+  monthlyReport: number
+  total: number
+}
+
+/**
+ * Run every automation rule for the caller's business right now
+ * (POST /api/automation/run-now) — the Automation Center's "Check now"
+ * button. Returns how many NEW notifications each rule created.
+ */
+export async function runAutomationsNow(): Promise<AutomationRunCounts> {
+  const data = await tenantRequest<{ counts: AutomationRunCounts }>(
+    "POST",
+    "/api/automation/run-now",
+    {}
+  )
+  return data.counts
+}
+
 // =====================================================================
 // Platform admin APIs — a different world from the tenant calls above:
 // the caller is the GasHisab platform owner (backend platformRole

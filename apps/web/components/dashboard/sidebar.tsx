@@ -18,6 +18,7 @@ import {
   ReceiptText,
   CreditCard,
   Settings,
+  Bell,
   Shield,
   Store,
   ClipboardCheck,
@@ -51,6 +52,7 @@ const navigation = [
   { key: "products", href: "/dashboard/products", icon: Boxes },
   { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
   { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
+  { key: "alerts", href: "/dashboard/alerts", icon: Bell },
   { key: "billing", href: "/dashboard/billing", icon: CreditCard },
   { key: "settings", href: "/dashboard/settings", icon: Settings },
 ] as const
