@@ -63,6 +63,7 @@ const STAFF_ALLOWED_ROUTES = [
   "/dashboard/sales",
   "/dashboard/customers",
   "/dashboard/stock",
+  "/dashboard/van",
 ]
 
 export function isStaffAllowedRoute(pathname: string): boolean {

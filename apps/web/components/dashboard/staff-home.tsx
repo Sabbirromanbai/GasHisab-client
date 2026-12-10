@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { HandCoins, Plus, ShoppingCart, Users, Wallet } from "lucide-react"
+import { HandCoins, Plus, ShoppingCart, Truck, Users, Wallet } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import { fetchMyToday, formatCount, formatTaka } from "@/lib/api"
@@ -65,6 +65,7 @@ export function StaffHome() {
     { href: "/dashboard/sales", label: t.staff.newSaleButton, icon: Plus, primary: true },
     { href: "/dashboard/customers", label: t.staff.collectDueButton, icon: HandCoins, primary: false },
     { href: "/dashboard/customers", label: t.staff.customersButton, icon: Users, primary: false },
+    { href: "/dashboard/van", label: t.van.staffButton, icon: Truck, primary: false },
   ]
 
   return (
@@ -102,7 +103,7 @@ export function StaffHome() {
         </section>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2">
         {actions.map((action) => (
           <Link
             key={action.label}

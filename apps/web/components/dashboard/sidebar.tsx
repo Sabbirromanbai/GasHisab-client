@@ -51,6 +51,7 @@ const navigation = [
   { key: "sales", href: "/dashboard/sales", icon: ShoppingCart },
   { key: "purchases", href: "/dashboard/purchases", icon: Truck },
   { key: "refill", href: "/dashboard/refill", icon: Repeat },
+  { key: "van", href: "/dashboard/van", icon: Truck },
   { key: "stock", href: "/dashboard/stock", icon: Package },
   { key: "products", href: "/dashboard/products", icon: Boxes },
   { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
@@ -64,7 +65,7 @@ const navigation = [
 // আজকের হিসাব, বিক্রি, কাস্টমার, স্টক. Everything owner-only
 // (purchases, refill, products, expenses, reports, alerts, billing,
 // settings) is absent, and the layout's route guard backs this up.
-const staffNavigationKeys = ["overview", "sales", "customers", "stock"] as const
+const staffNavigationKeys = ["overview", "sales", "van", "customers", "stock"] as const
 
 // Platform-admin entries — rendered ONLY when the backend probe
 // (useAdminAccess) confirms this account is the super admin. The

@@ -290,6 +290,7 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard/sales": t.nav.sales,
     "/dashboard/purchases": t.nav.purchases,
     "/dashboard/refill": t.nav.refill,
+    "/dashboard/van": t.nav.van,
     "/dashboard/stock": t.nav.stock,
     "/dashboard/products": t.nav.products,
     "/dashboard/expenses": t.nav.expenses,
