@@ -293,7 +293,19 @@ export function StockPage() {
         throw stockResult.reason
       }
       const stockReport = stockResult.status === "fulfilled" ? stockResult.value : null
-      const rows = stockReport?.items ?? []
+      // Older stock rows may be missing a bucket field entirely
+      // (e.g. an accessory row created before newQty was set on
+      // insert) — fill missing quantities with 0 so rendering
+      // never sees undefined.
+      const rows = (stockReport?.items ?? []).map((row) => ({
+        ...row,
+        fullQty: row.fullQty ?? 0,
+        emptyQty: row.emptyQty ?? 0,
+        damagedQty: row.damagedQty ?? 0,
+        rejectedQty: row.rejectedQty ?? 0,
+        newQty: row.newQty ?? 0,
+        accessoryQty: row.accessoryQty ?? 0,
+      }))
       // Products failed but stock loaded: synthesize minimal cards from
       // the stock rows (title falls back to "Unknown product").
       const products: Product[] =
@@ -475,6 +487,9 @@ export function StockPage() {
               product: productById.get(row.productId),
               sellable: row.newQty + row.fullQty,
             }))
+            // Accessories have no cylinder buckets — their sellable
+            // count here would always read 0 and warn falsely.
+            .filter((item) => item.product?.kind !== "accessory")
             .filter((item) => item.sellable <= LOW_STOCK_THRESHOLD)
             .sort((a, b) => a.sellable - b.sellable)
           if (lowItems.length === 0) return null
@@ -573,6 +588,40 @@ export function StockPage() {
             <div className="grid gap-4 md:grid-cols-2">
               {data.products.map((product, i) => {
                 const row = stockByProduct.get(product._id) ?? zeroRow(product._id)
+                // Accessories are ordinary stock: one on-hand count,
+                // no cylinder buckets, no opening/adjust forms.
+                if (product.kind === "accessory") {
+                  return (
+                    <article
+                      key={product._id}
+                      className={cn(
+                        "ghd-rise ghd-stock-card rounded-2xl border border-border/70 bg-card p-5",
+                        CARD_SHADOW
+                      )}
+                      style={{ animationDelay: `${Math.min(i, 6) * 70}ms` }}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h3 className="min-w-0 text-[15px] font-bold">
+                          {productLabel(product, lang)}
+                          <span
+                            className={cn(
+                              "ml-2 inline-flex items-center rounded-full px-1.5 py-px align-middle text-[11px] font-black",
+                              BUCKET_BADGE_BY_LABEL.accessory
+                            )}
+                          >
+                            {t.common.buckets.accessory}
+                          </span>
+                        </h3>
+                        <p className="shrink-0 text-sm text-muted-foreground">
+                          {t.pages.stock.totalLabel}:{" "}
+                          <strong className="text-base font-black text-foreground tabular-nums">
+                            <BucketCount value={row.accessoryQty ?? 0} />
+                          </strong>
+                        </p>
+                      </div>
+                    </article>
+                  )
+                }
                 const total = BUCKETS.reduce((sum, b) => sum + row[b.key], 0)
                 const max = Math.max(1, ...BUCKETS.map((b) => row[b.key]))
                 const refillTotal = row.fullQty + row.emptyQty + row.damagedQty + row.rejectedQty

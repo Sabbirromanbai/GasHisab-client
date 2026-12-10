@@ -714,7 +714,8 @@ function DispatchSection({
 }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
-  const activeProducts = products.filter((p) => p.status === "active")
+  // Refill is cylinders only — accessories never go to the plant.
+  const activeProducts = products.filter((p) => p.status === "active" && p.kind !== "accessory")
   const [supplierId, setSupplierId] = React.useState("")
   const [dispatchNumber, setDispatchNumber] = React.useState(() => {
     const today = todayInputValue().replaceAll("-", "")
