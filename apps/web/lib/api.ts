@@ -389,8 +389,9 @@ export const PAYMENT_METHODS: PaymentMethod[] = ["cash", "bkash", "nagad", "bank
 
 export interface Product {
   _id: string
-  brand: string
-  cylinderSizeKg: number
+  /** Legacy cylinder identity — absent on accessories. */
+  brand?: string
+  cylinderSizeKg?: number
   purchasePrice: number
   sellingPrice: number
   status: string
@@ -490,13 +491,15 @@ export async function createCylinderSize(input: {
  */
 export async function createProduct(input: {
   kind?: string
-  brandId: string
-  cylinderSizeId: string
-  brand: string
-  cylinderSizeKg: number
+  brandId?: string
+  cylinderSizeId?: string
+  brand?: string
+  cylinderSizeKg?: number
   purchasePrice: number
   sellingPrice: number
   sku?: string
+  nameEn?: string
+  nameBn?: string
   status?: string
 }): Promise<Product> {
   const data = await tenantRequest<{ product: Product }>("POST", "/api/catalog/products", input)
@@ -516,6 +519,8 @@ export async function updateProduct(
     purchasePrice?: number
     sellingPrice?: number
     sku?: string
+    nameEn?: string
+    nameBn?: string
     status?: string
   }
 ): Promise<Product> {
@@ -529,6 +534,12 @@ export async function updateProduct(
 
 // ---------- customers ----------
 
+export interface CustomerLocation {
+  lat?: number
+  lng?: number
+  mapsUrl?: string
+}
+
 export interface Customer {
   _id: string
   name: string
@@ -536,8 +547,20 @@ export interface Customer {
   mobile?: string
   address?: string
   notes?: string
+  location?: CustomerLocation
   status: string
   createdAt: string
+}
+
+/** The one Maps link for a customer pin — pasted link wins, else coordinates. */
+export function customerMapsUrl(customer: Customer): string | null {
+  const loc = customer.location
+  if (!loc) return null
+  if (loc.mapsUrl) return loc.mapsUrl
+  if (typeof loc.lat === "number" && typeof loc.lng === "number") {
+    return `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`
+  }
+  return null
 }
 
 export interface CustomerDue {
@@ -574,6 +597,7 @@ export async function createCustomer(input: {
   mobile?: string
   address?: string
   notes?: string
+  location?: CustomerLocation | null
 }): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("POST", "/api/customers", input)
   return data.customer
@@ -581,7 +605,13 @@ export async function createCustomer(input: {
 
 export async function updateCustomer(
   customerId: string,
-  input: { name: string; mobile?: string; address?: string; notes?: string }
+  input: {
+    name: string
+    mobile?: string
+    address?: string
+    notes?: string
+    location?: CustomerLocation | null
+  }
 ): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("PATCH", `/api/customers/${customerId}`, input)
   return data.customer
@@ -664,8 +694,10 @@ export interface SaleItem {
   _id?: string
   productId: string
   kind: string
-  brand: string
-  cylinderSizeKg: number
+  /** Cylinder snapshot — absent on accessory lines (they carry `name`). */
+  brand?: string
+  cylinderSizeKg?: number
+  name?: string
   quantity: number
   source?: SaleLineSource
   returnedEmptyQty?: number
@@ -735,7 +767,8 @@ export interface SaleItemInput {
 
 export async function createSale(input: {
   customerId?: string
-  invoiceNumber: string
+  /** Omit it — the server auto-generates the invoice number. */
+  invoiceNumber?: string
   saleDate?: string
   items: SaleItemInput[]
   note?: string
@@ -956,6 +989,7 @@ export interface StockRow {
   damagedQty: number
   rejectedQty: number
   newQty: number
+  accessoryQty?: number
 }
 
 export interface StockTotals {
@@ -964,6 +998,7 @@ export interface StockTotals {
   damagedQty: number
   rejectedQty: number
   newQty: number
+  accessoryQty?: number
 }
 
 export interface LowStockItem {
@@ -990,6 +1025,7 @@ export async function fetchLowStock(signal?: AbortSignal): Promise<LowStockItem[
   ])
   const byId = new Map(products.map((product) => [product._id, product]))
   return (report.items ?? [])
+    .filter((row) => byId.get(row.productId)?.kind !== "accessory")
     .map((row) => {
       const product = byId.get(row.productId)
       return {
@@ -1008,7 +1044,7 @@ export interface StockMovementRow {
   productId: string
   movementType: string
   quantity: number
-  stockBucket: "full" | "empty" | "damaged" | "rejected" | "new"
+  stockBucket: "full" | "empty" | "damaged" | "rejected" | "new" | "accessory"
   direction: "in" | "out"
   sourceType?: string
   reference?: string
@@ -1028,7 +1064,7 @@ export async function recordOpeningStock(input: {
 }
 
 /** Buckets a manual adjustment may touch — "new" is purchase-only by design. */
-export type StockAdjustmentBucket = "full" | "empty" | "damaged" | "rejected"
+export type StockAdjustmentBucket = "full" | "empty" | "damaged" | "rejected" | "accessory"
 
 /**
  * Manual stock correction for ONE refill bucket: `delta` is a signed
