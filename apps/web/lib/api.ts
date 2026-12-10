@@ -60,6 +60,15 @@ export interface DashboardData {
       totalPoisha: number
       paidPoisha: number
       duePoisha: number
+      // Optional cylinder/accessory split (server is adding these).
+      // Absent on older payloads — every reader must treat them as
+      // possibly-undefined and fall back to the combined count.
+      cylinderCount?: number
+      accessoryCount?: number
+      cylinderQuantity?: number
+      accessoryQuantity?: number
+      cylinderTotalPoisha?: number
+      accessoryTotalPoisha?: number
     }
     refill: {
       receiptCount: number
@@ -260,14 +269,16 @@ export async function fetchSalesTrend(
 
 /**
  * Format integer poisha as taka with lakh-style grouping (en-IN / bn-BD),
- * matching the landing page's formatNumber. Whole taka show no decimals;
- * a poisha remainder shows exactly two.
+ * matching the landing page's formatNumber. Money NEVER shows decimals
+ * in the UI — a poisha remainder rounds to the nearest taka for display
+ * (the stored poisha value itself is untouched; editable inputs still
+ * use poishaToTakaInput, which keeps the exact remainder).
  */
 export function formatTaka(poisha: number, lang: "en" | "bn" = "en"): string {
-  const taka = poisha / 100
+  const taka = Math.round((poisha ?? 0) / 100)
   const formatted = taka.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN", {
-    minimumFractionDigits: Number.isInteger(taka) ? 0 : 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })
   return `৳${formatted}`
 }
@@ -549,6 +560,10 @@ export interface Customer {
   address?: string
   notes?: string
   location?: CustomerLocation
+  /** আগের বাকি — due carried over from before GasHisab (poisha). */
+  openingDuePoisha?: number
+  openingDueRemainingPoisha?: number
+  outstandingDuePoisha?: number
   status: string
   createdAt: string
 }
@@ -571,6 +586,9 @@ export interface CustomerDue {
   totalSoldPoisha: number
   totalPaidPoisha: number
   outstandingDuePoisha: number
+  openingDuePoisha?: number
+  openingDuePaidPoisha?: number
+  openingDueRemainingPoisha?: number
 }
 
 export interface Paged<T> {
@@ -599,6 +617,8 @@ export async function createCustomer(input: {
   address?: string
   notes?: string
   location?: CustomerLocation | null
+  /** আগের বাকি in integer poisha (optional). */
+  openingDuePoisha?: number
 }): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("POST", "/api/customers", input)
   return data.customer
@@ -616,6 +636,14 @@ export async function updateCustomer(
 ): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("PATCH", `/api/customers/${customerId}`, input)
   return data.customer
+}
+
+/** Collect আগের বাকি (opening due) payment for a customer. */
+export async function recordOpeningDuePayment(
+  customerId: string,
+  input: { amountPoisha: number; method: PaymentMethod; idempotencyKey: string }
+): Promise<void> {
+  await tenantRequest("POST", `/api/customers/${customerId}/opening-due/payments`, input)
 }
 
 export async function deactivateCustomer(customerId: string): Promise<Customer> {
@@ -709,6 +737,8 @@ export interface SaleItem {
 export interface Sale {
   _id: string
   customerId?: string | null
+  customerName?: string | null
+  customerPhone?: string | null
   invoiceNumber: string
   saleDate: string
   items: SaleItem[]
@@ -1631,6 +1661,9 @@ export interface AutomationNotificationData {
   ageDays?: number
   // low stock
   productId?: string
+  productName?: string
+  kind?: string
+  accessoryQty?: number
   brand?: string | null
   cylinderSizeKg?: number | null
   fullQty?: number
@@ -1647,6 +1680,8 @@ export interface AutomationNotificationData {
   expenseTotalPoisha?: number
   estimatedProfitPoisha?: number
   totalQuantitySold?: number
+  cylinderQuantitySold?: number
+  accessoryQuantitySold?: number
   comparison?: AutomationComparison
 }
 
