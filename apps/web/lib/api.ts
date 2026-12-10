@@ -30,11 +30,15 @@ const API_BASE =
         "http://localhost:3001"
       ).replace(/\/+$/, "")
 
+/** The caller's role inside one business (GET /api/businesses). */
+export type BusinessRole = "owner" | "admin" | "staff"
+
 export interface BusinessSummary {
   _id: string
   name: string
   slug?: string
-  role?: string
+  /** Caller's own role in THIS business — drives the staff dashboard. */
+  role?: BusinessRole
   status?: string
   contact?: { email?: string; phone?: string }
   address?: {
@@ -323,7 +327,7 @@ function tenantBusiness(): Promise<BusinessSummary> {
 }
 
 async function tenantRequest<T>(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal
@@ -350,6 +354,10 @@ async function tenantRequest<T>(
     // only useful screen is Billing — send them there once.
     if (
       data?.code === "SUBSCRIPTION_INACTIVE" &&
+      // Staff never see Billing — sending a salesman there would only
+      // bounce him off the staff route guard. The error itself still
+      // surfaces on his page; renewing is the owner's job.
+      business.role !== "staff" &&
       typeof window !== "undefined" &&
       window.location.pathname.startsWith("/dashboard") &&
       window.location.pathname !== "/dashboard/billing"
@@ -749,6 +757,8 @@ export interface Sale {
   dueAmount: number
   status: "unpaid" | "partially_paid" | "paid" | "cancelled"
   note?: string
+  /** Who made this sale (owner or staff name) — absent on older rows. */
+  soldByName?: string | null
   createdAt: string
 }
 
@@ -761,6 +771,8 @@ export interface SalePayment {
   paidAt?: string
   reference?: string
   note?: string
+  /** Who collected this payment (owner or staff name) — absent on older rows. */
+  receivedByName?: string | null
   createdAt: string
 }
 
@@ -2064,4 +2076,147 @@ export async function adminPermanentDeleteDealer(
   businessId: string
 ): Promise<{ deleted: boolean; removedDocuments: number; removedUsers: number }> {
   return adminRequest("DELETE", `/api/admin/dealers/${businessId}/permanent`)
+}
+
+// ---------- staff (salesman) accounts ----------
+
+/**
+ * Staff accounts: the owner creates a login for his salesman, who then
+ * gets a small dashboard (today's hisab, sales, customers, stock).
+ * Every call rides the same tenant flow as the modules above — session
+ * cookie + X-Business-Id of the caller's first active business — and
+ * the backend enforces owner-only on the management routes. Money is
+ * integer poisha, as everywhere in this client.
+ */
+export interface StaffMember {
+  userId: string
+  name: string
+  email: string
+  phone?: string | null
+  /** "active" can log in; "suspended" is turned off by the owner. */
+  status: string
+  createdAt: string
+  todaySalesCount: number
+  todaySalesAmountPoisha: number
+  todayCollectedPoisha: number
+}
+
+/** One recent thing a staff member did — a sale or a due collection. */
+export interface StaffActivityItem {
+  type: "sale" | "collection"
+  staffName: string
+  amountPoisha: number
+  customerName?: string | null
+  invoiceNumber?: string | null
+  createdAt: string
+}
+
+/** The signed-in staff member's own numbers for today. */
+export interface MyTodaySummary {
+  salesCount: number
+  salesAmountPoisha: number
+  collectedPoisha: number
+}
+
+/**
+ * The staff endpoints answer with a bare list/object in the contract;
+ * older module endpoints wrap theirs ({ sales: [...] }). Accept both
+ * shapes so a wrapper added server-side never breaks this screen.
+ */
+function unwrapList<T>(data: unknown, keys: string[]): T[] {
+  if (Array.isArray(data)) return data as T[]
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>
+    for (const key of keys) {
+      if (Array.isArray(record[key])) return record[key] as T[]
+    }
+  }
+  return []
+}
+
+function unwrapObject<T>(data: unknown, keys: string[]): T {
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>
+    for (const key of keys) {
+      const value = record[key]
+      if (value && typeof value === "object") return value as T
+    }
+  }
+  return data as T
+}
+
+/** All staff of the business with each one's today numbers (owner). */
+export async function fetchStaff(signal?: AbortSignal): Promise<StaffMember[]> {
+  const data = await tenantRequest<unknown>("GET", "/api/businesses/staff", undefined, signal)
+  return unwrapList<StaffMember>(data, ["staff", "members", "items"])
+}
+
+/**
+ * Create a staff login (owner). A duplicate email comes back as an
+ * ApiError (409) — the settings screen turns that into plain words.
+ */
+export async function createStaff(input: {
+  name: string
+  email: string
+  password: string
+  phone?: string
+}): Promise<void> {
+  await tenantRequest("POST", "/api/businesses/staff", input)
+}
+
+/** Turn a staff member on/off (owner) — suspended staff cannot log in. */
+export async function setStaffStatus(
+  userId: string,
+  status: "active" | "suspended"
+): Promise<void> {
+  await tenantRequest("PATCH", `/api/businesses/members/${userId}`, { status })
+}
+
+/** Remove a staff member from the business (owner). Past sales stay. */
+export async function removeStaff(userId: string): Promise<void> {
+  await tenantRequest("DELETE", `/api/businesses/members/${userId}`)
+}
+
+/** Set a fresh password for a staff member (owner). */
+export async function resetStaffPassword(userId: string, password: string): Promise<void> {
+  await tenantRequest("POST", `/api/businesses/staff/${userId}/reset-password`, { password })
+}
+
+/** Recent sales + collections by staff, newest first (owner). */
+export async function fetchStaffActivity(
+  userId?: string,
+  signal?: AbortSignal
+): Promise<StaffActivityItem[]> {
+  const suffix = userId ? `?userId=${encodeURIComponent(userId)}` : ""
+  const data = await tenantRequest<unknown>(
+    "GET",
+    `/api/businesses/staff/activity${suffix}`,
+    undefined,
+    signal
+  )
+  return unwrapList<StaffActivityItem>(data, ["activity", "items"])
+}
+
+/** My own today numbers — the staff home screen's three figures. */
+export async function fetchMyToday(signal?: AbortSignal): Promise<MyTodaySummary> {
+  const data = await tenantRequest<unknown>(
+    "GET",
+    "/api/businesses/staff/me/today",
+    undefined,
+    signal
+  )
+  const summary = unwrapObject<
+    Partial<MyTodaySummary> & {
+      todaySalesCount?: number
+      todaySalesAmountPoisha?: number
+      todayCollectedPoisha?: number
+    }
+  >(data, ["today", "summary"])
+  return {
+    salesCount: summary?.salesCount ?? summary?.todaySalesCount ?? 0,
+    salesAmountPoisha:
+      summary?.salesAmountPoisha ?? summary?.todaySalesAmountPoisha ?? 0,
+    collectedPoisha:
+      summary?.collectedPoisha ?? summary?.todayCollectedPoisha ?? 0,
+  }
 }
