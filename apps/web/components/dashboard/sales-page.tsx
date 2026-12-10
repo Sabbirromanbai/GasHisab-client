@@ -29,6 +29,7 @@ import {
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
@@ -62,6 +63,7 @@ import {
  */
 export function SalesPage() {
   const { lang, t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
   const [search, setSearch] = React.useState("")
   const [dueOnly, setDueOnly] = React.useState(false)
   const [refreshing, setRefreshing] = React.useState(false)
@@ -196,9 +198,13 @@ export function SalesPage() {
           title={t.pages.sales.noProductsTitle}
           body={t.pages.sales.noProductsBody}
           action={
-            <Link href="/dashboard/products" className={BTN_PRIMARY}>
-              {t.pages.sales.setupProductsButton}
-            </Link>
+            // Products is owner-only — staff never get a button that
+            // would bounce them off the route guard.
+            isStaff ? undefined : (
+              <Link href="/dashboard/products" className={BTN_PRIMARY}>
+                {t.pages.sales.setupProductsButton}
+              </Link>
+            )
           }
         />
       )}
@@ -528,6 +534,11 @@ function SaleRow({
             <StatusBadge status={sale.status} />
           </span>
           <span className="mt-1 block truncate text-sm text-muted-foreground">{itemSummary}</span>
+          {sale.soldByName && (
+            <span className="mt-1 block text-[13px] font-semibold text-muted-foreground">
+              {t.staff.soldBy(sale.soldByName)}
+            </span>
+          )}
           <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
             <span>
               {t.common.total}: <strong>{formatTaka(sale.total, lang)}</strong>
@@ -560,6 +571,9 @@ function SaleRow({
                   <li key={payment._id} className="flex items-center justify-between gap-3 py-2 text-sm">
                     <span className="text-muted-foreground">
                       {formatDate(payment.paidAt ?? payment.createdAt, lang)} · {t.common.methods[payment.method]}
+                      {payment.receivedByName
+                        ? ` · ${t.staff.receivedBy(payment.receivedByName)}`
+                        : ""}
                     </span>
                     <span className="font-bold tabular-nums">{formatTaka(payment.amount, lang)}</span>
                   </li>
@@ -587,12 +601,23 @@ function SaleRow({
  * Stock hint that always says WHICH pool and, at zero, WHY and what to
  * do — never a bare "In stock: 0" that leaves the dealer guessing.
  */
-function stockHint(line: SaleLine, available: number, lang: "en" | "bn", accessory = false): string {
+function stockHint(
+  line: SaleLine,
+  available: number,
+  lang: "en" | "bn",
+  accessory = false,
+  isStaff = false
+): string {
   const count = formatCount(available, lang)
   if (available > 0) {
     if (accessory) return `মজুদ আছে: ${count}টা (In stock)`
     const pool = line.source === "refill" ? "ভরা বোতল" : "নতুন বোতল"
     return `মজুদ আছে: ${count}টা (${pool} · In stock)`
+  }
+  if (isStaff) {
+    // Purchases / refill / products are owner-only screens — the
+    // salesman's next step is simply to tell the owner.
+    return "স্টক নেই — মালিককে জানান। (Out of stock — please tell the owner.)"
   }
   if (accessory) {
     return "স্টক নেই — Products পেজ থেকে এই জিনিসের স্টক যোগ করুন। (Out of stock.)"
@@ -627,6 +652,7 @@ function SaleForm({
   onCreated?: (sale: Sale) => void
 }) {
   const { lang, t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
   const toast = useToast()
   const activeProducts = products.filter((p) => p.status === "active")
   const [customerId, setCustomerId] = React.useState("")
@@ -801,9 +827,11 @@ function SaleForm({
         <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
           {t.pages.sales.noProductsFormNote}
         </p>
-        <Link href="/dashboard/products" className={cn(BTN_PRIMARY, "w-full")}>
-          {t.pages.sales.setupProductsButton}
-        </Link>
+        {!isStaff && (
+          <Link href="/dashboard/products" className={cn(BTN_PRIMARY, "w-full")}>
+            {t.pages.sales.setupProductsButton}
+          </Link>
+        )}
       </div>
     )
   }
@@ -943,7 +971,7 @@ function SaleForm({
                     )}
                   >
                     {availableFor(line) !== null &&
-                      stockHint(line, availableFor(line)!, lang, isAccessory(line))}
+                      stockHint(line, availableFor(line)!, lang, isAccessory(line), isStaff)}
                   </span>
                   {linePoisha(line) > 0 && (
                     <span className="text-sm font-bold tabular-nums">

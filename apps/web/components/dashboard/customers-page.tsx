@@ -32,6 +32,7 @@ import {
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
@@ -502,6 +503,7 @@ function CustomerForm({
   onDone: () => void
 }) {
   const { t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
   const toast = useToast()
   const [name, setName] = React.useState(initial?.name ?? "")
   const [phone, setPhone] = React.useState(initial?.mobile ?? initial?.phone ?? "")
@@ -613,7 +615,9 @@ function CustomerForm({
       <Field label={t.pages.customers.addressLabel}>
         <input className={INPUT_CLASS} value={address} onChange={(event) => setAddress(event.target.value)} />
       </Field>
-      {!initial && (
+      {/* আগের বাকি is the owner's old ledger — staff add the customer
+          only; the owner records any opening due himself. */}
+      {!initial && !isStaff && (
         <Field
           label="আগের বাকি (Opening due, optional)"
           hint="আগে থেকে এই কাস্টমারের বাকি থাকলে টাকাটা লিখুন — না থাকলে খালি রাখুন।"
@@ -724,6 +728,7 @@ function CustomerDetail({
   onDeactivated: () => void
 }) {
   const { lang, t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
   const toast = useToast()
   const [confirmingDeactivate, setConfirmingDeactivate] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -817,9 +822,11 @@ function CustomerDetail({
           )}
         </div>
         <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={onEdit} className={BTN_GHOST}>
-            {t.common.edit}
-          </button>
+          {!isStaff && (
+            <button type="button" onClick={onEdit} className={BTN_GHOST}>
+              {t.common.edit}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -941,6 +948,9 @@ function CustomerDetail({
                 <li key={payment._id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <span className="text-muted-foreground">
                     {formatDate(payment.paidAt ?? payment.createdAt, lang)} · {t.common.methods[payment.method]}
+                    {payment.receivedByName
+                      ? ` · ${t.staff.receivedBy(payment.receivedByName)}`
+                      : ""}
                   </span>
                   <span className="font-bold tabular-nums">{formatTaka(payment.amount, lang)}</span>
                 </li>
@@ -948,7 +958,7 @@ function CustomerDetail({
             </ul>
           )}
 
-          {customer.status === "active" && (
+          {!isStaff && customer.status === "active" && (
             <div className="mt-7 border-t border-dashed border-border pt-4">
               {confirmingDeactivate ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1083,6 +1093,11 @@ function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
         <StatusBadge status={sale.status} />
       </div>
       <p className="mt-1 truncate text-sm text-muted-foreground">{itemSummary}</p>
+      {sale.soldByName && (
+        <p className="mt-0.5 text-[13px] font-semibold text-muted-foreground">
+          {t.staff.soldBy(sale.soldByName)}
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
         <span>
           {t.common.total}: <strong>{formatTaka(sale.total, lang)}</strong>

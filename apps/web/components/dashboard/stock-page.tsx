@@ -32,6 +32,7 @@ import {
 import { apiErrorMessage } from "@/lib/errors"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
 import { SupplierForm } from "./supplier-form"
 import {
   BTN_GHOST,
@@ -239,6 +240,9 @@ function bucketLabel(
  */
 export function StockPage() {
   const { lang, t } = useDashboardLanguage()
+  // Staff see stock read-only: no add-stock, no opening stock, no
+  // adjustments — those change the owner's inventory and money.
+  const { isStaff } = useBusinessRole()
   const [addStockOpen, setAddStockOpen] = React.useState(false)
   const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
   // A supplier created from INSIDE the add-stock form: once the page
@@ -398,10 +402,12 @@ export function StockPage() {
         title={t.pages.stock.heading}
         sub={t.pages.stock.sub}
         action={
-          <button type="button" onClick={() => setAddStockOpen(true)} className={BTN_PRIMARY}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t.pages.stock.addNewStockButton}
-          </button>
+          isStaff ? undefined : (
+            <button type="button" onClick={() => setAddStockOpen(true)} className={BTN_PRIMARY}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t.pages.stock.addNewStockButton}
+            </button>
+          )
         }
       />
 
@@ -479,7 +485,7 @@ export function StockPage() {
           Both buttons open the simple form right here on this page —
           they used to send the dealer to the Purchases page, a page
           jump for the most basic stock task there is. */}
-      {data && data.products.length > 0 && (
+      {!isStaff && data && data.products.length > 0 && (
         <button
           type="button"
           onClick={() => setAddStockOpen(true)}
@@ -541,7 +547,7 @@ export function StockPage() {
           the supplier due and the new-cylinder stock stay one
           consistent story. The full Purchases page remains for
           multi-product buys, challan numbers and back-dated buys. */}
-      {addStockOpen && data && (
+      {!isStaff && addStockOpen && data && (
         <section
           ref={addStockPanelRef}
           className={cn(
@@ -594,9 +600,11 @@ export function StockPage() {
             title={t.pages.stock.emptyTitle}
             body={t.pages.stock.emptyBody}
             action={
-              <Link href="/dashboard/products" className={BTN_PRIMARY}>
-                {t.pages.stock.addProductsButton}
-              </Link>
+              isStaff ? undefined : (
+                <Link href="/dashboard/products" className={BTN_PRIMARY}>
+                  {t.pages.stock.addProductsButton}
+                </Link>
+              )
             }
           />
         )}
@@ -717,6 +725,7 @@ export function StockPage() {
                       </div>
                     </div>
 
+                    {!isStaff && (
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                       {refillBucketsEmpty && (
                         <button
@@ -735,13 +744,14 @@ export function StockPage() {
                         {t.pages.stock.adjustButton}
                       </button>
                     </div>
+                    )}
 
                     {/* Adjust form — INLINE, directly under the tapped
                         card's buttons, so it opens where the dealer is
                         already looking (the page-level effect scrolls
                         it into view). It used to open in a Sheet at the
                         page's top, away from the tap. */}
-                    {adjustFor?.product._id === product._id && (
+                    {!isStaff && adjustFor?.product._id === product._id && (
                       <div
                         ref={adjustPanelRef}
                         className="ghd-scroll-anchor mt-5 border-t border-dashed border-border pt-4"
@@ -834,7 +844,7 @@ export function StockPage() {
       </section>
 
       <Sheet
-        open={openingFor !== null}
+        open={!isStaff && openingFor !== null}
         title={t.pages.stock.openingTitle}
         onClose={() => setOpeningFor(null)}
       >
@@ -855,7 +865,7 @@ export function StockPage() {
           layering rule as the Purchases page. The saved supplier is
           auto-selected by the form once the reload lands. */}
       <Sheet
-        open={supplierSheetOpen}
+        open={!isStaff && supplierSheetOpen}
         elevated
         title={t.pages.purchases.supplierFormTitle}
         onClose={() => setSupplierSheetOpen(false)}

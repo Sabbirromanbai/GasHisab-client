@@ -16,6 +16,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { useDashboardLanguage } from "./language"
 import { useAdminAccess } from "./admin-access"
+import { useBusinessRole } from "./business-role"
 
 /**
  * Mobile bottom navigation — the dealer's thumb-reach shortcuts,
@@ -42,11 +43,12 @@ export function MobileBottomNav({
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
+  const { isStaff, status: roleStatus } = useBusinessRole()
 
   const inAdminSection = pathname === "/admin" || pathname.startsWith("/admin/")
-  const showClaims = isAdmin && inAdminSection
+  const showClaims = isAdmin && !isStaff && inAdminSection
 
-  const tabs = locked && !inAdminSection ? [
+  const tabs = roleStatus === "loading" ? [] : locked && !inAdminSection ? [
     {
       key: "billing",
       href: "/dashboard/billing",
@@ -59,7 +61,9 @@ export function MobileBottomNav({
       key: "overview",
       href: "/dashboard",
       icon: LayoutDashboard,
-      label: t.nav.overview,
+      // For staff the home tab is আজকের হিসাব, not Overview. The
+      // four tabs themselves are already exactly the staff screens.
+      label: isStaff ? t.staff.navToday : t.nav.overview,
       active: pathname === "/dashboard",
     },
     {

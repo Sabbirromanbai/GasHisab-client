@@ -37,6 +37,7 @@ import {
 } from "@/lib/api"
 import { useDashboardLanguage } from "./language"
 import { useAdminAccess } from "./admin-access"
+import { useBusinessRole } from "./business-role"
 import { PremiumCrown } from "./premium-badge"
 import { formatDate } from "./ui-bits"
 
@@ -58,6 +59,12 @@ const navigation = [
   { key: "billing", href: "/dashboard/billing", icon: CreditCard },
   { key: "settings", href: "/dashboard/settings", icon: Settings },
 ] as const
+
+// Staff (salesman) menu — only his four screens, in his order:
+// আজকের হিসাব, বিক্রি, কাস্টমার, স্টক. Everything owner-only
+// (purchases, refill, products, expenses, reports, alerts, billing,
+// settings) is absent, and the layout's route guard backs this up.
+const staffNavigationKeys = ["overview", "sales", "customers", "stock"] as const
 
 // Platform-admin entries — rendered ONLY when the backend probe
 // (useAdminAccess) confirms this account is the super admin. The
@@ -104,6 +111,8 @@ function getInitials(name?: string | null) {
 function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   const pathname = usePathname()
   const { lang, t } = useDashboardLanguage()
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  const hideOwnerChrome = isStaff || roleStatus === "loading"
   const { data: session } = useSession()
   const [subscription, setSubscription] = React.useState<Subscription | null>(null)
   const [businessName, setBusinessName] = React.useState<string | null>(null)
@@ -111,6 +120,8 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   // Re-checked on navigation, like the layout's lock check — a renewal
   // on the billing page is reflected the moment the dealer returns.
   React.useEffect(() => {
+    // Staff never see plan state — don't even ask for it.
+    if (isStaff) return
     const controller = new AbortController()
     fetchSubscription(controller.signal)
       .then((data) => {
@@ -120,7 +131,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         // No subscription yet / offline — the plan card stays hidden.
       })
     return () => controller.abort()
-  }, [pathname])
+  }, [pathname, isStaff])
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -155,25 +166,35 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   if (collapsed) {
     return (
       <div className="flex flex-col items-center gap-2 border-t border-sidebar-border p-2">
-        <Link
-          href="/dashboard/settings"
-          className="rounded-full transition-transform hover:scale-[1.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          aria-label={t.nav.settings}
-          title={t.nav.settings}
-        >
-          <span className="relative inline-flex">
-            <Avatar
-              key={userImage ?? "no-photo"}
-              className="h-9 w-9 bg-white/10 ring-1 ring-white/20 [&_span]:text-sidebar-foreground"
-              src={userImage || undefined}
-              fallback={getInitials(userName)}
-              alt={userName || t.topbar.avatarAlt}
-            />
-            {subscription?.status === "active" && (
-              <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
-            )}
-          </span>
-        </Link>
+        {hideOwnerChrome ? (
+          <Avatar
+            key={userImage ?? "no-photo"}
+            className="h-9 w-9 bg-white/10 ring-1 ring-white/20 [&_span]:text-sidebar-foreground"
+            src={userImage || undefined}
+            fallback={getInitials(userName)}
+            alt={userName || t.topbar.avatarAlt}
+          />
+        ) : (
+          <Link
+            href="/dashboard/settings"
+            className="rounded-full transition-transform hover:scale-[1.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+          >
+            <span className="relative inline-flex">
+              <Avatar
+                key={userImage ?? "no-photo"}
+                className="h-9 w-9 bg-white/10 ring-1 ring-white/20 [&_span]:text-sidebar-foreground"
+                src={userImage || undefined}
+                fallback={getInitials(userName)}
+                alt={userName || t.topbar.avatarAlt}
+              />
+              {subscription?.status === "active" && (
+                <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
+              )}
+            </span>
+          </Link>
+        )}
         <a
           href={SUPPORT_WHATSAPP_URL}
           target="_blank"
@@ -286,8 +307,8 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
 
   return (
     <div className="space-y-2.5 border-t border-sidebar-border p-3">
-      {/* 1 — Plan status */}
-      {subscription &&
+      {/* 1 — Plan status (owner only — staff never see billing) */}
+      {!hideOwnerChrome && subscription &&
         (showRenew ? (
           <div
             className={cn(
@@ -343,14 +364,16 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
             {businessName || userEmail || ""}
           </p>
         </div>
-        <Link
-          href="/dashboard/settings"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-white/10 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          aria-label={t.nav.settings}
-          title={t.nav.settings}
-        >
-          <Settings className="h-4.5 w-4.5" aria-hidden="true" />
-        </Link>
+        {!hideOwnerChrome && (
+          <Link
+            href="/dashboard/settings"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-white/10 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+          >
+            <Settings className="h-4.5 w-4.5" aria-hidden="true" />
+          </Link>
+        )}
         <button
           type="button"
           onClick={handleSignOut}
@@ -369,9 +392,19 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
-  const visibleNavigation = locked
-    ? navigation.filter((item) => item.key === "billing")
-    : navigation
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  // While the role loads, show NO menu rather than flashing the
+  // owner's full menu at a salesman for a split second.
+  const visibleNavigation =
+    roleStatus === "loading"
+      ? []
+      : locked
+        ? navigation.filter((item) => item.key === "billing")
+        : isStaff
+          ? staffNavigationKeys
+              .map((key) => navigation.find((item) => item.key === key))
+              .filter((item) => item !== undefined)
+          : navigation
 
   return (
     <aside
@@ -423,7 +456,9 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           )}
           <ul className="space-y-1" role="list">
             {visibleNavigation.map((item) => {
-              const label = t.nav[item.key]
+              // For staff the home screen is আজকের হিসাব, not Overview.
+              const label =
+                isStaff && item.key === "overview" ? t.staff.navToday : t.nav[item.key]
               const isActive =
                 "exact" in item && item.exact
                   ? pathname === item.href
@@ -465,7 +500,7 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           </ul>
 
           {/* Platform admin — visible only to the confirmed super admin */}
-          {isAdmin && (
+          {isAdmin && !isStaff && roleStatus !== "loading" && (
             <>
               {!collapsed ? (
                 <p className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">

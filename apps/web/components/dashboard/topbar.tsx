@@ -19,6 +19,7 @@ import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
 import { PlanChip, PremiumCrown } from "./premium-badge"
 import { setPendingToast } from "@/components/toast"
 import type { DashboardDictionary } from "./i18n"
+import { useBusinessRole } from "./business-role"
 
 interface TopbarProps {
   sidebarCollapsed: boolean
@@ -34,6 +35,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
   const { lang, t } = useDashboardLanguage()
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  const hideOwnerChrome = isStaff || roleStatus === "loading"
 
   // The bell is the Automation Center's face: its badge is the unread
   // alert count from GET /api/automation/notifications (low stock, due
@@ -46,6 +49,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
     items: AutomationNotification[]
   } | null>(null)
   React.useEffect(() => {
+    // Alerts are owner-only — staff never fetch or see the bell.
+    if (isStaff) return
     const controller = new AbortController()
     const load = () => {
       fetchNotifications({ limit: 5, signal: controller.signal })
@@ -67,7 +72,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
       controller.abort()
       window.removeEventListener("focus", load)
     }
-  }, [pathname])
+  }, [pathname, isStaff])
 
   // Get user initials for avatar fallback
   const getInitials = (name?: string | null) => {
@@ -83,7 +88,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
   const userImage = (session?.user as { image?: string | null } | undefined)?.image
-  const pageTitle = getPageTitle(pathname, t)
+  const pageTitle =
+    isStaff && pathname === "/dashboard" ? t.staff.navToday : getPageTitle(pathname, t)
   // The hamburger controls the mobile drawer; fall back to the rail
   // state only if a caller ever renders the topbar without it.
   const menuOpen = mobileSidebarOpen ?? !sidebarCollapsed
@@ -137,6 +143,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             previews the newest alerts (unread in bold, coloured dot
             per kind) and every row lands on the alerts page, where
             each action finishes. */}
+        {!hideOwnerChrome && (
         <DropdownMenu>
           <DropdownMenuTrigger
             className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -198,6 +205,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
 
         {/* Language toggle — EN | বাং, same choice as the landing page */}
         <DashboardLanguageToggle />
@@ -215,7 +223,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
         <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
 
         {/* Plan chip — Premium (gold) for a paid plan, Free Trial on trial */}
-        <PlanChip status={planStatus} className="hidden md:inline-flex" />
+        {!hideOwnerChrome && <PlanChip status={planStatus} className="hidden md:inline-flex" />}
 
         {/* User menu */}
         <DropdownMenu>
@@ -233,7 +241,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
                 alt={userName || t.topbar.avatarAlt}
               />
               {/* The Premium crown sits on the avatar, slightly tilted. */}
-              {planStatus === "active" && (
+              {!hideOwnerChrome && planStatus === "active" && (
                 <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
               )}
             </span>
@@ -247,7 +255,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
                 <div className="flex flex-col space-y-1">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <span className="truncate">{userName || t.topbar.userFallback}</span>
-                    <PlanChip status={planStatus} />
+                    {!hideOwnerChrome && <PlanChip status={planStatus} />}
                   </p>
                   <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
                 </div>

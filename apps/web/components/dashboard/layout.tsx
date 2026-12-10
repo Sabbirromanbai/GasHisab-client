@@ -7,9 +7,15 @@ import { Topbar } from "./topbar"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
 import { NoBusinessOnboarding } from "./no-business-onboarding"
+import {
+  BusinessRoleProvider,
+  isStaffAllowedRoute,
+  useBusinessRole,
+} from "./business-role"
+import { SkeletonRows } from "./ui-bits"
 import { DashboardLanguageProvider, useDashboardLanguage } from "./language"
 import { ToastProvider } from "@/components/toast"
-import { fetchBusinesses, fetchSubscription } from "@/lib/api"
+import { fetchSubscription } from "@/lib/api"
 import { cn } from "@workspace/ui/lib/utils"
 
 import "./dashboard.css"
@@ -26,7 +32,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             inventory verdict: EXTRA — pure decoration before the
             dashboard, no use to the dealer). The app now opens
             straight onto the work. */}
-        <DashboardShell>{children}</DashboardShell>
+        <BusinessRoleProvider>
+          <DashboardShell>{children}</DashboardShell>
+        </BusinessRoleProvider>
       </ToastProvider>
     </DashboardLanguageProvider>
   )
@@ -50,7 +58,13 @@ function DashboardShell({ children }: DashboardLayoutProps) {
   // /admin/* is never redirected: the platform panel must stay
   // reachable even when the admin's own business is locked.
   const [subscriptionStatus, setSubscriptionStatus] = React.useState<string | null>(null)
-  const locked = subscriptionStatus === "expired" || subscriptionStatus === "cancelled"
+  // The caller's role in the current business (owner / admin / staff),
+  // from GET /api/businesses via BusinessRoleProvider. Staff get the
+  // small dashboard: fewer nav items, a route guard below, and no
+  // billing lock — renewing is the owner's job, never the salesman's.
+  const { status: roleStatus, businesses, isStaff } = useBusinessRole()
+  const locked =
+    !isStaff && (subscriptionStatus === "expired" || subscriptionStatus === "cancelled")
 
   // No-business gate: sign-up creates the auth account first and the
   // business second — if the second step was interrupted, the account
@@ -62,23 +76,14 @@ function DashboardShell({ children }: DashboardLayoutProps) {
   // same "never lock on a guess" rule as the subscription check below.
   // /admin/* is exempt — the platform panel must stay reachable even
   // for an admin account that has no business of its own.
-  const [businessGate, setBusinessGate] = React.useState<"unknown" | "ready" | "empty">("unknown")
-  React.useEffect(() => {
-    const controller = new AbortController()
-    fetchBusinesses(controller.signal)
-      .then((businesses) => {
-        if (!controller.signal.aborted) {
-          setBusinessGate(businesses.length > 0 ? "ready" : "empty")
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setBusinessGate("ready")
-      })
-    return () => controller.abort()
-  }, [])
+  // Known-empty only: businesses is null while loading and after a
+  // failed fetch, and neither may gate. A staff member HAS a business
+  // (his membership), so he never sees the create-business form.
   const onAdminRoute = (pathname ?? "").startsWith("/admin")
-  const gateActive = businessGate === "empty" && !onAdminRoute
+  const gateActive = businesses !== null && businesses.length === 0 && !onAdminRoute
   React.useEffect(() => {
+    // Staff never see plan/billing state — don't even ask for it.
+    if (isStaff) return
     const controller = new AbortController()
     fetchSubscription(controller.signal)
       .then((subscription) => {
@@ -89,7 +94,16 @@ function DashboardShell({ children }: DashboardLayoutProps) {
         // rule applies: stay silent, never lock on a guess.
       })
     return () => controller.abort()
-  }, [pathname])
+  }, [pathname, isStaff])
+
+  // Staff route guard: a salesman opening a hidden route directly
+  // (purchases, reports, billing, settings, admin…) lands back on
+  // his own home — আজকের হিসাব — instead of an owner screen.
+  React.useEffect(() => {
+    if (isStaff && pathname && !isStaffAllowedRoute(pathname)) {
+      router.replace("/dashboard")
+    }
+  }, [isStaff, pathname, router])
 
   React.useEffect(() => {
     if (
@@ -209,7 +223,7 @@ function DashboardShell({ children }: DashboardLayoutProps) {
           sidebarCollapsed={sidebarCollapsed}
           mobileSidebarOpen={mobileSidebarOpen}
           onToggleSidebar={toggleMobileSidebar}
-          planStatus={subscriptionStatus}
+          planStatus={isStaff ? null : subscriptionStatus}
         />
 
         {/* Page content — keyed by route so each page settles in softly.
@@ -223,9 +237,13 @@ function DashboardShell({ children }: DashboardLayoutProps) {
         >
           {/* Subscription expiry nudge — every dashboard page, above the
               content; renders nothing outside the warning window. */}
-          <SubscriptionBanner />
+          {!isStaff && <SubscriptionBanner />}
           <div key={pathname} className="ghd-page-in">
-            {children}
+            {/* Hold the page until the role is known (one quick
+                businesses fetch): a staff member must never flash —
+                or fire the fetches of — an owner screen, and the
+                owner just sees the same skeleton his pages show. */}
+            {roleStatus === "loading" ? <SkeletonRows rows={3} /> : children}
           </div>
         </main>
       </div>

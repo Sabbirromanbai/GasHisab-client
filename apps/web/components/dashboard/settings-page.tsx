@@ -15,6 +15,8 @@ import { Avatar } from "@/components/ui/avatar"
 import { useTheme } from "@/components/theme-provider"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
+import { StaffSettingsSection } from "./staff-settings"
 import { DashboardLanguageToggle } from "./language"
 import {
   BTN_GHOST,
@@ -42,6 +44,7 @@ import {
  */
 export function SettingsPage() {
   const { t } = useDashboardLanguage()
+  const { isOwner } = useBusinessRole()
   const { resolvedTheme, setTheme } = useTheme()
 
   const { data: business, error, loading, reload } = useApiData(
@@ -130,6 +133,10 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {/* স্টাফ (Staff) — owner only. Staff accounts, today's numbers
+          per salesman, on/off, password reset and recent activity. */}
+      {(isOwner || business?.role === "owner") && <StaffSettingsSection />}
     </div>
   )
 }
