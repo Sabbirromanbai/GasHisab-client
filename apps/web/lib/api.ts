@@ -2220,3 +2220,112 @@ export async function fetchMyToday(signal?: AbortSignal): Promise<MyTodaySummary
       summary?.collectedPoisha ?? summary?.todayCollectedPoisha ?? 0,
   }
 }
+
+// ---------- van load / delivery trip (ভ্যান হিসাব) ----------
+
+export interface VanTripItem {
+  _id: string
+  productId: string
+  productLabel?: string
+  loadedQty: number
+  returnedFullQty: number
+  emptyReturnedQty: number
+  soldQty: number
+  unitSellingPricePoisha: number
+}
+
+export type VanExpenseKind = "transport" | "food" | "other"
+
+export interface VanTripExpense {
+  kind: VanExpenseKind
+  amountPoisha: number
+  note?: string
+}
+
+export interface VanTrip {
+  _id: string
+  staffUserId?: string | null
+  driverName: string
+  items: VanTripItem[]
+  status: "open" | "closed" | "cancelled"
+  openedAt: string
+  closedAt?: string
+  note?: string
+  expenses: VanTripExpense[]
+  totalExpensePoisha: number
+  expensePostedToMain: boolean
+  expectedDepositPoisha: number
+  cashCollectedPoisha: number
+  dueGivenPoisha: number
+  expectedAmountPoisha: number
+  cashDifferencePoisha: number
+  emptyDifferenceQty: number
+  summary: {
+    totalLoaded: number
+    totalReturnedFull: number
+    totalEmptyReturned: number
+    totalSold: number
+  }
+  recordedSales?: { count: number; amountPoisha: number }
+}
+
+export interface VanTodaySummary {
+  trips: number
+  open: number
+  loaded: number
+  sold: number
+  emptyBack: number
+  cashPoisha: number
+  expensePoisha: number
+}
+
+export async function fetchVanTrips(
+  signal?: AbortSignal
+): Promise<{ trips: VanTrip[]; today: VanTodaySummary }> {
+  const data = await tenantRequest<{ trips: VanTrip[]; today: VanTodaySummary }>(
+    "GET",
+    "/api/delivery-trips?limit=50",
+    undefined,
+    signal
+  )
+  return { trips: data.trips ?? [], today: data.today }
+}
+
+export async function startVanTrip(input: {
+  staffUserId?: string
+  driverName?: string
+  items: { productId: string; loadedQty: number }[]
+}): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>("POST", "/api/delivery-trips", {
+    ...input,
+    idempotencyKey: newIdempotencyKey("van-load"),
+  })
+  return data.trip
+}
+
+export async function closeVanTrip(
+  tripId: string,
+  input: {
+    items: { productId: string; returnedFullQty: number; emptyReturnedQty: number }[]
+    cashCollectedPoisha: number
+    dueGivenPoisha: number
+    expenses: VanTripExpense[]
+    addExpenseToMain: boolean
+  }
+): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>(
+    "POST",
+    `/api/delivery-trips/${tripId}/close`,
+    { ...input, idempotencyKey: newIdempotencyKey("van-close") }
+  )
+  return data.trip
+}
+
+export async function cancelVanTrip(tripId: string): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>(
+    "POST",
+    `/api/delivery-trips/${tripId}/cancel`,
+    {}
+  )
+  return data.trip
+}
