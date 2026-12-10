@@ -12,7 +12,7 @@ import { useLanguage } from "@/components/landing/language"
  * the live site), hosted as a GitHub Release asset on GasHisab-client.
  */
 export const APK_DOWNLOAD_URL =
-  "https://github.com/Sabbirromanbai/GasHisab-client/releases/download/apk-v1.0/GasHisab.apk"
+  "https://github.com/Sabbirromanbai/GasHisab-client/releases/download/apk-v1.1/GasHisab.apk"
 
 /** The part of the beforeinstallprompt event we actually use. */
 interface BeforeInstallPromptEvent extends Event {
