@@ -1747,6 +1747,11 @@ export async function markNotificationRead(
   return data.notification
 }
 
+/** Mark ALL alerts read — bell opened / alerts page checked, badge clears. */
+export async function markAllNotificationsRead(): Promise<{ markedRead: number; unreadCount: number }> {
+  return tenantRequest("PATCH", "/api/automation/notifications/read-all", {})
+}
+
 export interface AutomationRunCounts {
   lowStock: number
   dueReminders: number
