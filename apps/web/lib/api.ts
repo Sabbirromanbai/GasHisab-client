@@ -274,7 +274,8 @@ export function formatTaka(poisha: number, lang: "en" | "bn" = "en"): string {
 
 /** Plain grouped count (cylinders, customers) in the same style. */
 export function formatCount(value: number, lang: "en" | "bn" = "en"): string {
-  return value.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN")
+  // Defensive: a missing quantity from the API reads as 0, never crashes.
+  return (value ?? 0).toLocaleString(lang === "bn" ? "bn-BD" : "en-IN")
 }
 
 // =====================================================================
