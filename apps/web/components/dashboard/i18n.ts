@@ -67,6 +67,7 @@ export const en = {
     emptyBody:
       "When stock runs low, a due gets old, or a report is ready, it will appear here on its own.",
     newBadge: "New",
+    markAllRead: "Mark all as read",
     whatsapp: "Send reminder on WhatsApp",
     openStock: "Open stock page",
     loadMore: "Show more",
@@ -1267,6 +1268,7 @@ export const bn: DashboardDictionary = {
     emptyBody:
       "স্টক কমে গেলে, বাকি পুরনো হলে, বা রিপোর্ট তৈরি হলে এখানে নিজে নিজেই চলে আসবে।",
     newBadge: "নতুন",
+    markAllRead: "সব পড়া হয়েছে",
     whatsapp: "WhatsApp-এ রিমাইন্ডার পাঠান",
     openStock: "স্টক পেজ খুলুন",
     loadMore: "আরও দেখুন",

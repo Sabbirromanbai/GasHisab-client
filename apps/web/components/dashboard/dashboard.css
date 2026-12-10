@@ -826,5 +826,8 @@
     inset: 0 auto auto 0;
     width: 100%;
     border: none;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
   }
 }

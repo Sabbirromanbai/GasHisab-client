@@ -19,6 +19,7 @@ import {
   fetchNotifications,
   formatCount,
   formatTaka,
+  markAllNotificationsRead,
   markNotificationRead,
   runAutomationsNow,
   type AutomationNotification,
@@ -150,6 +151,10 @@ export function AlertsPage() {
       .then((data) => {
         if (controller.signal.aborted) return
         setItems(Array.isArray(data.notifications) ? data.notifications : [])
+        // Checking the alerts page = read: clear the bell badge on the
+        // server. Local cards keep their "New" badge for this visit so
+        // the dealer still sees what just came in.
+        if ((data.unreadCount ?? 0) > 0) markAllNotificationsRead().catch(() => {})
         setPage(Math.max(1, data.page ?? 1))
         setTotalPages(Math.max(1, data.totalPages ?? 1))
       })
@@ -224,6 +229,19 @@ export function AlertsPage() {
         title={t.alerts.heading}
         sub={t.alerts.sub}
         action={
+          <div className="flex flex-wrap gap-2">
+          {items?.some((i) => !i.isRead) && (
+            <button
+              type="button"
+              onClick={() => {
+                setItems((prev) => prev?.map((n) => ({ ...n, isRead: true })) ?? prev)
+                markAllNotificationsRead().catch(() => {})
+              }}
+              className={BTN_GHOST}
+            >
+              {t.alerts.markAllRead}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCheckNow}
@@ -236,6 +254,7 @@ export function AlertsPage() {
             />
             {running ? t.alerts.checking : t.alerts.checkNow}
           </button>
+          </div>
         }
       />
 

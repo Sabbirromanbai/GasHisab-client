@@ -374,69 +374,135 @@ function SaleReceipt({
     ? `https://wa.me/${intl}?text=${encodeURIComponent(lines.join("\n"))}`
     : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`
 
+
+  // Print: real browsers use window.print() with the print CSS (only
+  // the slip). Inside the Android APK WebView window.print() silently
+  // does nothing — there we render the slip to a PNG and open the
+  // share sheet (or download), so the button always does something.
+  const handlePrint = React.useCallback(async () => {
+    const w = window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean }
+    }
+    const isNative =
+      w.Capacitor?.isNativePlatform?.() === true ||
+      /; wv\)/.test(navigator.userAgent)
+    if (!isNative) {
+      window.print()
+      return
+    }
+    try {
+      const scale = 2
+      const width = 640
+      const lineH = 34
+      const pad = 36
+      const canvas = document.createElement("canvas")
+      canvas.width = width * scale
+      canvas.height = (pad * 2 + lines.length * lineH + 20) * scale
+      const ctx = canvas.getContext("2d")
+      if (!ctx) throw new Error("no canvas")
+      ctx.scale(scale, scale)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, width, canvas.height / scale)
+      ctx.fillStyle = "#000000"
+      ctx.textBaseline = "top"
+      lines.forEach((line, i) => {
+        ctx.font = i === 0 ? "bold 30px sans-serif" : "24px sans-serif"
+        ctx.textAlign = i === 0 ? "center" : "left"
+        ctx.fillText(line, i === 0 ? width / 2 : pad, pad + i * lineH, width - pad * 2)
+      })
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png")
+      )
+      if (!blob) throw new Error("no blob")
+      const file = new File([blob], `receipt-${sale.invoiceNumber}.png`, {
+        type: "image/png",
+      })
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: sale.invoiceNumber })
+      } else {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = file.name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 4000)
+      }
+    } catch {
+      window.print()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sale.invoiceNumber, lines.join("\n")])
+
   return (
     <div className="space-y-4">
-      <div id="gh-sale-receipt" className="rounded-2xl border border-border/70 bg-card px-5 py-4">
+      <div id="gh-sale-receipt" className="rounded-xl border border-neutral-300 bg-white px-5 py-5 text-black shadow-sm">
         {businessName && (
-          <p className="text-center text-lg font-black tracking-tight">{businessName}</p>
+          <p className="text-center text-[22px] leading-tight font-black tracking-tight">{businessName}</p>
         )}
-        <p className="mt-1 text-center text-sm text-muted-foreground">
+        <p className="mt-0.5 text-center text-sm font-bold">বিক্রির রসিদ</p>
+        <p className="mt-2 text-center text-[15px] font-semibold">
           {t.pages.customers.invoice} {sale.invoiceNumber} · {formatDate(sale.saleDate, lang)}
         </p>
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-[15px]">
           {customerName ?? t.common.walkIn}
           {customerPhone ? ` · ${customerPhone}` : ""}
         </p>
-        <ul className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-sm" role="list">
+        <ul className="mt-4 space-y-3 border-t-2 border-dashed border-neutral-400 pt-4 text-base" role="list">
           {sale.items.map((item) => (
             <li key={item._id ?? `${item.kind}-${saleItemLabel(item)}`} className="flex items-baseline justify-between gap-3">
               <span>
                 {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-sm text-neutral-600">
                   {formatTaka(item.unitPrice, lang)} · {t.pages.sales.receiptEach}
                   {item.returnedEmptyQty
                     ? ` · খালি বোতল ফেরত ${formatCount(item.returnedEmptyQty, lang)}টা`
                     : ""}
                 </span>
               </span>
-              <span className="font-bold tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
+              <span className="text-lg font-black tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
             </li>
           ))}
         </ul>
-        <dl className="mt-3 space-y-1 border-t border-dashed border-border pt-3 text-sm tabular-nums">
+        <dl className="mt-4 space-y-1.5 border-t-2 border-dashed border-neutral-400 pt-4 text-base tabular-nums">
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">{t.pages.sales.itemsLabel}</dt>
+            <dt>{t.pages.sales.itemsLabel}</dt>
             <dd>{formatTaka(sale.subtotal, lang)}</dd>
           </div>
           {sale.discount > 0 && (
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">{t.pages.sales.discountLabel}</dt>
+              <dt>{t.pages.sales.discountLabel}</dt>
               <dd>−{formatTaka(sale.discount, lang)}</dd>
             </div>
           )}
-          <div className="flex justify-between font-black">
+          <div className="flex justify-between border-t border-neutral-300 pt-2 text-xl font-black">
             <dt>{t.common.total}</dt>
             <dd>{formatTaka(sale.total, lang)}</dd>
           </div>
           {emptiesReturned > 0 && (
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">খালি বোতল ফেরত (Empties)</dt>
+              <dt>খালি বোতল ফেরত (Empties)</dt>
               <dd>{formatCount(emptiesReturned, lang)}টা</dd>
             </div>
           )}
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">
+            <dt>
               {t.common.paid}
               {methodLabel ? ` · ${methodLabel}` : ""}
             </dt>
             <dd>{formatTaka(sale.paidAmount, lang)}</dd>
           </div>
-          <div className="flex justify-between font-bold">
+          <div className="flex justify-between text-lg font-black">
             <dt>বাকি (Due)</dt>
             <dd>{formatTaka(sale.dueAmount, lang)}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-center text-xs text-muted-foreground">{t.pages.sales.receiptThanks}</p>
+        <p className="mt-3 border-t-2 border-dashed border-neutral-400 pt-3 text-center text-base font-black">
+          {sale.dueAmount > 0
+            ? `বাকি আছে: ${formatTaka(sale.dueAmount, lang)}`
+            : "পরিশোধিত ✓"}
+        </p>
+        <p className="mt-2 text-center text-sm">{t.pages.sales.receiptThanks}</p>
+        <p className="text-center text-xs text-neutral-500">GasHisab দিয়ে তৈরি</p>
       </div>
       <div className="flex gap-2">
         <a
@@ -450,7 +516,7 @@ function SaleReceipt({
         </a>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={handlePrint}
           className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold shadow-sm transition-transform hover:-translate-y-0.5"
         >
           <Printer className="size-4" aria-hidden="true" />

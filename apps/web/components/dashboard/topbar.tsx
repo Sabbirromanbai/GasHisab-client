@@ -12,6 +12,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
 import {
   fetchNotifications,
+  markAllNotificationsRead,
   formatCount,
   type AutomationNotification,
 } from "@/lib/api"
@@ -144,7 +145,19 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             per kind) and every row lands on the alerts page, where
             each action finishes. */}
         {!hideOwnerChrome && (
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            // Opening the bell = checked: clear the badge right away
+            // (optimistic), persist read-state on the server.
+            if (open && alertFeed && alertFeed.unreadCount > 0) {
+              setAlertFeed({
+                unreadCount: 0,
+                items: alertFeed.items.map((i) => ({ ...i, isRead: true })),
+              })
+              markAllNotificationsRead().catch(() => {})
+            }
+          }}
+        >
           <DropdownMenuTrigger
             className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={t.topbar.notifications}
