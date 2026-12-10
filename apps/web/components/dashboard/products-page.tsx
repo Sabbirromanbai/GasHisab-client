@@ -15,7 +15,9 @@ import {
   fetchReport,
   formatCount,
   formatTaka,
+  newIdempotencyKey,
   poishaToTakaInput,
+  recordOpeningStock,
   recordStockAdjustment,
   takaToPoisha,
   updateProduct,
@@ -50,6 +52,30 @@ import {
 } from "./ui-bits"
 
 const NEW_OPTION = "__new__"
+
+/**
+ * Common Bangladesh LPG brands, preloaded as one-tap chips so a dealer
+ * never has to type (or misspell) a brand he sells every day. A chip
+ * picks the matching catalog brand when it already exists, otherwise
+ * it prefills the "new brand" fields — a custom brand is still allowed.
+ */
+const COMMON_BRANDS: { nameEn: string; nameBn: string }[] = [
+  { nameEn: "Beximco", nameBn: "বেক্সিমকো" },
+  { nameEn: "Bashundhara", nameBn: "বসুন্ধরা" },
+  { nameEn: "Jamuna", nameBn: "যমুনা" },
+  { nameEn: "Omera", nameBn: "ওমেরা" },
+  { nameEn: "Totalgaz", nameBn: "টোটালগ্যাজ" },
+  { nameEn: "Petromax", nameBn: "পেট্রোম্যাক্স" },
+  { nameEn: "BM", nameBn: "বিএম" },
+  { nameEn: "Fresh", nameBn: "ফ্রেশ" },
+]
+
+/** Common cylinder sizes (kg) — 12kg first, it is the dealer's main size. */
+const COMMON_SIZES_KG = [12, 5.5, 15, 20, 25, 30, 33, 35, 45]
+
+/** Bangla-first price labels, English secondary — same in both UI languages. */
+const BUY_PRICE_LABEL = "কেনা দাম (Buy price, each)"
+const SELL_PRICE_LABEL = "বিক্রির দাম (Sell price, each)"
 
 /** "Jamuna LPG!" → "jamuna-lpg" — the stable lowercase code the API stores. */
 function slugifyCode(value: string): string {
@@ -153,7 +179,8 @@ export function ProductsPage() {
   const [deleting, setDeleting] = React.useState<Product | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
 
-  const { data, error, loading, reload } = useApiData(
+  const [refreshing, setRefreshing] = React.useState(false)
+  const { data, error, loading, reload: reloadRaw } = useApiData(
     async (signal) => {
       const [productsResult, brandsResult, sizesResult, stockResult] = await Promise.allSettled([
         fetchProducts(signal),
@@ -178,6 +205,17 @@ export function ProductsPage() {
     },
     []
   )
+
+  // After a save the old list stays on screen until the refetch lands
+  // (useApiData keeps previous data). Show a loading state instead of
+  // a stale/empty list so the dealer never thinks the save was lost.
+  React.useEffect(() => {
+    if (data || error) setRefreshing(false)
+  }, [data, error])
+  const reload = React.useCallback(() => {
+    setRefreshing(true)
+    reloadRaw()
+  }, [reloadRaw])
 
   const brandById = React.useMemo(() => {
     const map = new Map<string, CatalogBrand>()
@@ -253,7 +291,7 @@ export function ProductsPage() {
         }
       />
 
-      {loading && <SkeletonRows />}
+      {(loading || refreshing) && <SkeletonRows rows={2} />}
       {error && <ErrorState onRetry={reload} />}
       {data && data.partial && <PartialNotice onRetry={reload} />}
 
@@ -265,7 +303,7 @@ export function ProductsPage() {
             </span>
             {t.pages.products.cylindersTitle}
           </h2>
-          {cylinders.length === 0 ? (
+          {cylinders.length === 0 && !refreshing ? (
             <EmptyState
               icon={Package}
               title={t.pages.products.emptyTitle}
@@ -308,7 +346,7 @@ export function ProductsPage() {
               {t.pages.products.accessoriesSub}
             </p>
           </div>
-          {accessories.length === 0 ? (
+          {accessories.length === 0 && !refreshing ? (
             <EmptyState
               icon={Wrench}
               title={t.pages.products.accessoryEmptyTitle}
@@ -467,7 +505,7 @@ function ProductCard({
       {/* Sell price is the number a dealer quotes all day — it leads. */}
       <div className="mt-4">
         <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-          {t.pages.products.sellPriceShort}
+          {"বিক্রির দাম · Sell"}
         </p>
         <p className="mt-0.5 text-[26px] leading-8 font-black tabular-nums text-[#175c3a] dark:text-green-300">
           {formatTaka(product.sellingPrice, lang)}
@@ -476,13 +514,13 @@ function ProductCard({
       <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-            {t.pages.products.buyPriceShort}
+            {"কেনা দাম · Buy"}
           </dt>
           <dd className="mt-0.5 font-black tabular-nums">{formatTaka(product.purchasePrice, lang)}</dd>
         </div>
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-            {t.pages.products.marginLabel}
+            {"লাভ · Margin"}
           </dt>
           <dd
             className={cn(
@@ -581,7 +619,7 @@ function ProductEditForm({
       <p className="text-xs leading-relaxed text-muted-foreground">{t.pages.products.editFixedNote}</p>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.products.purchasePriceLabel}>
+        <Field label={BUY_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -590,7 +628,7 @@ function ProductEditForm({
             placeholder="1250"
           />
         </Field>
-        <Field label={t.pages.products.sellingPriceLabel}>
+        <Field label={SELL_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -629,10 +667,17 @@ function ProductForm({
     () => brands.filter((b) => b.status === "active"),
     [brands]
   )
-  const activeSizes = React.useMemo(
-    () => sizes.filter((s) => s.status === "active").sort((a, b) => a.capacityGrams - b.capacityGrams),
-    [sizes]
-  )
+  // 12kg first, then the other common sizes in their usual order,
+  // then anything custom by weight.
+  const activeSizes = React.useMemo(() => {
+    const rank = (grams: number) => {
+      const i = COMMON_SIZES_KG.indexOf(grams / 1000)
+      return i === -1 ? COMMON_SIZES_KG.length : i
+    }
+    return sizes
+      .filter((s) => s.status === "active")
+      .sort((a, b) => rank(a.capacityGrams) - rank(b.capacityGrams) || a.capacityGrams - b.capacityGrams)
+  }, [sizes])
 
   const [brandChoice, setBrandChoice] = React.useState("")
   const [newBrandName, setNewBrandName] = React.useState("")
@@ -641,6 +686,8 @@ function ProductForm({
   const [newSizeKg, setNewSizeKg] = React.useState("")
   const [purchaseTaka, setPurchaseTaka] = React.useState("")
   const [sellingTaka, setSellingTaka] = React.useState("")
+  const [openingFull, setOpeningFull] = React.useState("")
+  const [openingEmpty, setOpeningEmpty] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
@@ -658,17 +705,47 @@ function ProductForm({
         ? selectedSize.capacityGrams / 1000
         : null
 
+  const pickBrand = (common: { nameEn: string; nameBn: string }) => {
+    const existing = activeBrands.find(
+      (b) =>
+        b.code === slugifyCode(common.nameEn) ||
+        b.nameEn.trim().toLowerCase() === common.nameEn.toLowerCase()
+    )
+    if (existing) {
+      setBrandChoice(existing._id)
+    } else {
+      setBrandChoice(NEW_OPTION)
+      setNewBrandName(common.nameEn)
+      setNewBrandNameBn(common.nameBn)
+    }
+  }
+
+  const pickSize = (kg: number) => {
+    const existing = activeSizes.find((s) => s.capacityGrams === Math.round(kg * 1000))
+    if (existing) {
+      setSizeChoice(existing._id)
+    } else {
+      setSizeChoice(NEW_OPTION)
+      setNewSizeKg(String(kg))
+    }
+  }
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const purchasePrice = takaToPoisha(purchaseTaka)
     const sellingPrice = takaToPoisha(sellingTaka)
+    const openingFullQty = openingFull.trim() === "" ? 0 : Number(openingFull)
+    const openingEmptyQty = openingEmpty.trim() === "" ? 0 : Number(openingEmpty)
+    const openingValid =
+      Number.isInteger(openingFullQty) && openingFullQty >= 0 &&
+      Number.isInteger(openingEmptyQty) && openingEmptyQty >= 0
     const brandValid =
       brandChoice === NEW_OPTION ? brandCode !== "" && newBrandName.trim() !== "" : Boolean(selectedBrand)
     const sizeValid =
       sizeChoice === NEW_OPTION
         ? sizeKg !== null && sizeKg >= 0.01 && sizeKg <= 1000 && Number.isSafeInteger(Math.round(sizeKg * 1000))
         : Boolean(selectedSize)
-    if (!brandValid || !sizeValid || purchasePrice === null || sellingPrice === null) {
+    if (!brandValid || !sizeValid || !openingValid || purchasePrice === null || sellingPrice === null) {
       setFormError(t.pages.products.formErrorFallback)
       return
     }
@@ -691,7 +768,7 @@ function ProductForm({
               labelEn: `${kgText(Math.round(sizeKg! * 1000))} kg`,
             })
           : selectedSize!
-      await createProduct({
+      const created = await createProduct({
         kind: "lpg_cylinder",
         brandId: brand._id,
         cylinderSizeId: size._id,
@@ -701,6 +778,26 @@ function ProductForm({
         sellingPrice: sellingPrice!,
         status: "active",
       })
+      // শুরুর স্টক: bottles already in the shop when the product is
+      // first added, via the existing opening-stock endpoint. If this
+      // second call fails the product still exists — say so plainly
+      // instead of failing the whole form (a retry would duplicate).
+      if (openingFullQty > 0 || openingEmptyQty > 0) {
+        try {
+          await recordOpeningStock({
+            productId: created._id,
+            quantities: { full: openingFullQty, empty: openingEmptyQty, damaged: 0, rejected: 0 },
+            idempotencyKey: newIdempotencyKey("opening"),
+            note: "Opening stock from Products page",
+          })
+        } catch {
+          toast.error(
+            "পণ্য যোগ হয়েছে, কিন্তু শুরুর স্টক সেভ হয়নি — Stock পেজ থেকে শুরুর স্টক লিখুন। (Product added, opening stock not saved.)"
+          )
+          onDone()
+          return
+        }
+      }
       toast.success(t.pages.products.createdToast)
       onDone()
     } catch (error) {
@@ -716,6 +813,37 @@ function ProductForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <div>
+        <p className="mb-2 text-[13px] font-semibold text-foreground/85">
+          ব্র্যান্ড বেছে নিন (Brand)
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {COMMON_BRANDS.map((common) => {
+            const isPicked =
+              selectedBrand?.code === slugifyCode(common.nameEn) ||
+              (brandChoice === NEW_OPTION && newBrandName.trim().toLowerCase() === common.nameEn.toLowerCase())
+            return (
+              <button
+                key={common.nameEn}
+                type="button"
+                aria-pressed={isPicked}
+                onClick={() => pickBrand(common)}
+                className={cn(
+                  "min-h-11 rounded-full px-4 py-2 text-sm font-bold ring-1 ring-inset transition-all",
+                  isPicked
+                    ? "bg-[#175c3a] text-white ring-[#175c3a] dark:bg-green-700 dark:ring-green-700"
+                    : "bg-card text-foreground ring-border hover:bg-accent"
+                )}
+              >
+                {common.nameBn} · {common.nameEn}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          অন্য ব্র্যান্ড হলে নিচের তালিকা থেকে বাছুন বা নতুন ব্র্যান্ড লিখুন। (Custom brand allowed below.)
+        </p>
+      </div>
       <Field label={t.pages.products.brandLabel}>
         <select
           className={SELECT_CLASS}
@@ -758,6 +886,32 @@ function ProductForm({
         </div>
       )}
 
+      <div>
+        <p className="mb-2 text-[13px] font-semibold text-foreground/85">
+          সাইজ বেছে নিন (Size)
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {COMMON_SIZES_KG.map((kg) => {
+            const isPicked = sizeKg === kg
+            return (
+              <button
+                key={kg}
+                type="button"
+                aria-pressed={isPicked}
+                onClick={() => pickSize(kg)}
+                className={cn(
+                  "min-h-11 rounded-full px-4 py-2 text-sm font-bold tabular-nums ring-1 ring-inset transition-all",
+                  isPicked
+                    ? "bg-[#175c3a] text-white ring-[#175c3a] dark:bg-green-700 dark:ring-green-700"
+                    : "bg-card text-foreground ring-border hover:bg-accent"
+                )}
+              >
+                {kg} kg
+              </button>
+            )
+          })}
+        </div>
+      </div>
       <Field label={t.pages.products.sizeLabel}>
         <select
           className={SELECT_CLASS}
@@ -790,7 +944,7 @@ function ProductForm({
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.products.purchasePriceLabel}>
+        <Field label={BUY_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -799,7 +953,7 @@ function ProductForm({
             placeholder="1250"
           />
         </Field>
-        <Field label={t.pages.products.sellingPriceLabel}>
+        <Field label={SELL_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -808,6 +962,35 @@ function ProductForm({
             placeholder="1450"
           />
         </Field>
+      </div>
+
+      <div className="rounded-2xl border border-dashed border-border p-3.5">
+        <p className="text-[13px] font-semibold text-foreground/85">
+          শুরুর স্টক (Opening stock, optional)
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          দোকানে এখনই এই বোতল থাকলে লিখুন — না থাকলে খালি রাখুন, পরে কেনা/Refill থেকে স্টক আসবে।
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <Field label="ভরা বোতল (Full)">
+            <input
+              className={INPUT_CLASS}
+              inputMode="numeric"
+              value={openingFull}
+              onChange={(event) => setOpeningFull(event.target.value)}
+              placeholder="0"
+            />
+          </Field>
+          <Field label="খালি বোতল (Empty)">
+            <input
+              className={INPUT_CLASS}
+              inputMode="numeric"
+              value={openingEmpty}
+              onChange={(event) => setOpeningEmpty(event.target.value)}
+              placeholder="0"
+            />
+          </Field>
+        </div>
       </div>
 
       {formError && (
@@ -889,7 +1072,7 @@ function AccessoryCard({
 
       <div className="mt-4">
         <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-          {t.pages.products.sellPriceShort}
+          {"বিক্রির দাম · Sell"}
         </p>
         <p className="mt-0.5 text-[26px] leading-8 font-black tabular-nums text-[#175c3a] dark:text-green-300">
           {formatTaka(product.sellingPrice, lang)}
@@ -898,13 +1081,13 @@ function AccessoryCard({
       <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-            {t.pages.products.buyPriceShort}
+            {"কেনা দাম · Buy"}
           </dt>
           <dd className="mt-0.5 font-black tabular-nums">{formatTaka(product.purchasePrice, lang)}</dd>
         </div>
         <div>
           <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-            {t.pages.products.marginLabel}
+            {"লাভ · Margin"}
           </dt>
           <dd
             className={cn(
@@ -1057,7 +1240,7 @@ function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => v
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.products.purchasePriceLabel}>
+        <Field label={BUY_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -1066,7 +1249,7 @@ function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => v
             placeholder="350"
           />
         </Field>
-        <Field label={t.pages.products.sellingPriceLabel}>
+        <Field label={SELL_PRICE_LABEL}>
           <input
             className={INPUT_CLASS}
             inputMode="decimal"
@@ -1077,7 +1260,7 @@ function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => v
         </Field>
       </div>
       {!product && (
-        <Field label={t.pages.products.accessoryStockLabel}>
+        <Field label="শুরুর স্টক — এখন কয়টা আছে (Opening stock)">
           <input
             className={INPUT_CLASS}
             inputMode="numeric"

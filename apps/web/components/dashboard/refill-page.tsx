@@ -73,10 +73,61 @@ import {
  * account at GET /api/refills/suppliers/:id/account).
  */
 
-/** "beximco" + 12 → "Beximco · 12 kg" from a batch/rate snapshot. */
+/** "beximco" + 12 → "Beximco · 12 kg" from a batch/rate snapshot.
+ * Defensive: a missing brand/size from the server must never render
+ * the literal text "undefined" to the dealer. */
 function snapshotLabel(brand: string, cylinderSizeKg: number): string {
-  const name = brand ? brand.charAt(0).toUpperCase() + brand.slice(1) : brand
-  return `${name} · ${cylinderSizeKg} kg`
+  const cleanBrand = typeof brand === "string" ? brand.trim() : ""
+  const name = cleanBrand ? cleanBrand.charAt(0).toUpperCase() + cleanBrand.slice(1) : ""
+  const size =
+    typeof cylinderSizeKg === "number" && Number.isFinite(cylinderSizeKg) && cylinderSizeKg > 0
+      ? `${cylinderSizeKg} kg`
+      : ""
+  return [name, size].filter(Boolean).join(" · ") || "—"
+}
+
+/** Bangla-first label: Bangla in bn mode, English with the Bangla word
+ * kept beside it in en mode (the dealer's own word stays visible). */
+function pick(lang: string, bn: string, en: string): string {
+  return lang === "bn" ? bn : `${en} (${bn})`
+}
+
+/** Plain dealer words for the two defect kinds. */
+function conditionLabel(lang: string, condition: RefillIssueCondition): string {
+  return condition === "damaged"
+    ? pick(lang, "নষ্ট/ভাঙা", "Damaged")
+    : pick(lang, "কম পেয়েছি", "Short / rejected")
+}
+
+/** Field-level error under an input — never a generic toast for a
+ * blank field the dealer can fix right where he is looking. */
+function FieldError({ children }: { children: string }) {
+  return (
+    <span role="alert" className="mt-1.5 block text-[13px] font-semibold text-[#b3271e] dark:text-red-300">
+      {children}
+    </span>
+  )
+}
+
+/** True when the server refused because no refill rate is set yet.
+ * Matches the known codes and, defensively, any rate-missing wording
+ * the server sends — the dealer gets plain Bangla either way. */
+function isRateMissingError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  const code = (error.code ?? "").toUpperCase()
+  if (
+    code.includes("RATE") &&
+    (code.includes("NOT_FOUND") || code.includes("MISSING") || code.includes("NOT_SET") || code.includes("REQUIRED"))
+  ) {
+    return true
+  }
+  return /rate/i.test(error.message) && /(not found|missing|no .*rate|set .*rate|rate .*first)/i.test(error.message)
+}
+
+function rateMissingMessage(lang: string): string {
+  return lang === "bn"
+    ? "এই সিলিন্ডারের রিফিল রেট এখনো বসানো হয়নি। আগে রেট বসান, তারপর খালি পাঠান।"
+    : "No refill rate is set for this cylinder yet. Set the rate first, then send the empties. (রেট বসান)"
 }
 
 /** An ISO timestamp as a yyyy-mm-dd day in Asia/Dhaka — the same day reckoning as todayInputValue(), so "dispatched today" matches the date the dealer sees. */
@@ -171,11 +222,16 @@ function BrandAuthNotice({
 }
 
 export function RefillPage() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
   const [receiptFor, setReceiptFor] = React.useState<RefillBatchListItem | null>(null)
   const [expandedId, setExpandedId] = React.useState<string | null>(null)
   const [version, setVersion] = React.useState(0)
   const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
+  const [moreOpen, setMoreOpen] = React.useState(false)
+  // True between a save and the refetched list landing, so the page
+  // shows loading — never a stale list or a false "nothing here".
+  const [refreshing, setRefreshing] = React.useState(false)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -206,9 +262,48 @@ export function RefillPage() {
   )
 
   const refreshAll = React.useCallback(() => {
+    setRefreshing(true)
     batchesState.reload()
     setVersion((v) => v + 1)
   }, [batchesState])
+
+  // The refetch landed (new list identity) or failed — stop loading.
+  React.useEffect(() => {
+    if (refreshing && (batchesState.data !== null || batchesState.error)) {
+      setRefreshing(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchesState.data, batchesState.error])
+
+  const scrollToId = React.useCallback((id: string) => {
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }, 60)
+  }, [])
+
+  const openRates = React.useCallback(() => {
+    setMoreOpen(true)
+    scrollToId("refill-rates")
+  }, [scrollToId])
+
+  const pendingBatches = (batchesState.data ?? []).filter((b) => b.status !== "received")
+
+  /** ভরা ফেরত: one waiting challan opens straight away; several go to
+   * the list so the dealer picks; none explains what to do first. */
+  const receiveFilled = () => {
+    if (pendingBatches.length === 1 && pendingBatches[0]) {
+      setReceiptFor(pendingBatches[0])
+    } else if (pendingBatches.length > 1) {
+      scrollToId("refill-batches")
+    } else {
+      toast.info(
+        lang === "bn"
+          ? "এখনো কোনো চালান পাঠানো হয়নি — আগে খালি পাঠান।"
+          : "No challan sent yet — send empties first. (আগে খালি পাঠান)"
+      )
+      scrollToId("refill-send")
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -228,18 +323,47 @@ export function RefillPage() {
       {data && data.partial && <PartialNotice onRetry={reload} />}
       {data && (
         <>
-          <AccountSection suppliers={data.suppliers} batches={batchesState.data ?? []} />
-          <RatesSection suppliers={data.suppliers} products={data.products} onSuppliersChanged={reload} />
+          {/* The two jobs of this page, big and first. */}
+          <div className="ghd-rise grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => scrollToId("refill-send")}
+              className="rounded-2xl bg-[#175c3a] px-4 py-5 text-left text-white shadow-[0_14px_30px_-12px_rgb(23_92_58/0.8)] transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 dark:bg-green-700"
+            >
+              <span className="block text-lg font-black">{pick(lang, "খালি পাঠান", "Send empties")}</span>
+              <span className="mt-0.5 block text-[13px] font-medium text-white/85">
+                {lang === "bn" ? "প্ল্যান্টে খালি সিলিন্ডার পাঠান" : "Empties to the plant"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={receiveFilled}
+              className="rounded-2xl border-2 border-[#175c3a] bg-card px-4 py-5 text-left text-[#175c3a] transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0 dark:border-green-400/60 dark:text-green-300"
+            >
+              <span className="block text-lg font-black">{pick(lang, "ভরা ফেরত", "Receive filled")}</span>
+              <span className="mt-0.5 block text-[13px] font-medium text-muted-foreground">
+                {pendingBatches.length > 0
+                  ? lang === "bn"
+                    ? `${formatCount(pendingBatches.length, lang)}টি চালান বাকি আছে`
+                    : `${formatCount(pendingBatches.length, lang)} ${pendingBatches.length === 1 ? "challan" : "challans"} waiting`
+                  : lang === "bn"
+                    ? "ভরা সিলিন্ডার ফেরত লিখুন"
+                    : "Filled cylinders back"}
+              </span>
+            </button>
+          </div>
+
           <DispatchSection
             suppliers={data.suppliers}
             products={data.products}
             batches={batchesState.data ?? []}
             onDispatched={refreshAll}
             onSuppliersChanged={reload}
+            onRateMissing={openRates}
           />
           <BatchesSection
             batches={batchesState.data}
-            loading={batchesState.loading}
+            loading={batchesState.loading || refreshing}
             error={batchesState.error}
             onRetry={batchesState.reload}
             expandedId={expandedId}
@@ -248,6 +372,39 @@ export function RefillPage() {
             onChanged={refreshAll}
             version={version}
           />
+
+          {/* Secondary work — rates and the plant account — stays out
+              of the way until the dealer asks for it. Kept mounted so
+              typed values survive opening/closing. */}
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((open) => !open)}
+              aria-expanded={moreOpen}
+              className="flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card px-5 py-4 text-left font-bold transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span>
+                {pick(lang, "আরো", "More")}
+                <span className="ml-2 text-sm font-medium text-muted-foreground">
+                  {lang === "bn" ? "রেট · প্ল্যান্টের হিসাব" : "Rates · plant account"}
+                </span>
+              </span>
+              {moreOpen ? (
+                <ChevronUp className="size-5 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-5 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+            <div hidden={!moreOpen} className="space-y-6">
+              <RatesSection
+                suppliers={data.suppliers}
+                products={data.products}
+                onSuppliersChanged={reload}
+                version={version}
+              />
+              <AccountSection suppliers={data.suppliers} batches={batchesState.data ?? []} version={version} />
+            </div>
+          </div>
         </>
       )}
 
@@ -293,9 +450,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function AccountSection({
   suppliers,
   batches,
+  version,
 }: {
   suppliers: Supplier[]
   batches: RefillBatchListItem[]
+  version: number
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -308,12 +467,17 @@ function AccountSection({
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
 
+  const [amountError, setAmountError] = React.useState("")
+  const [batchError, setBatchError] = React.useState("")
+
+  // `version` bumps after every refill save on the page, so the plant
+  // balance never sits stale after a receipt/payment elsewhere.
   const { data: account, error, loading, reload } = useApiData(
     async (signal) => {
       if (!supplierId) return null
       return fetchRefillAccount(supplierId, signal)
     },
-    [supplierId]
+    [supplierId, version]
   )
 
   const supplierBatches = batches.filter((b) => b.supplierId === supplierId)
@@ -326,8 +490,22 @@ function AccountSection({
     // Batch payments are always against a batch — without one the API
     // can only refuse, so the form requires a batch in batch mode.
     // Advance payments carry no batch/receipt and are always "later".
+    // Each missing piece is named under its own field, in Bangla.
+    setAmountError(
+      poisha === null || poisha <= 0
+        ? lang === "bn"
+          ? "টাকার পরিমাণ দিন"
+          : "Enter the amount (টাকার পরিমাণ দিন)"
+        : ""
+    )
+    setBatchError(
+      !isAdvance && !batchId
+        ? lang === "bn"
+          ? "কোন চালানের টাকা, সেটা বাছুন"
+          : "Pick the challan (চালান বাছুন)"
+        : ""
+    )
     if (!supplierId || (!isAdvance && !batchId) || poisha === null || poisha <= 0) {
-      toast.error(t.common.somethingWrong)
       return
     }
     setBusy(true)
@@ -441,7 +619,9 @@ function AccountSection({
                         : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
                     )}
                   >
-                    {mode === "batch" ? t.pages.refill.paymentModeBatch : t.pages.refill.paymentModeAdvance}
+                    {mode === "batch"
+                      ? pick(lang, "চালানের বিপরীতে", "Against a challan")
+                      : pick(lang, "অগ্রিম (চালান ছাড়া)", "Advance (no challan)")}
                   </button>
                 ))}
               </div>
@@ -450,7 +630,8 @@ function AccountSection({
               )}
               <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Field label={t.common.amount}>
-                  <input className={INPUT_CLASS} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                  <input className={INPUT_CLASS} inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setAmountError("") }} aria-invalid={amountError ? true : undefined} />
+                  {amountError && <FieldError>{amountError}</FieldError>}
                 </Field>
                 <Field label={t.common.method}>
                   <select className={SELECT_CLASS} value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>
@@ -470,8 +651,8 @@ function AccountSection({
                   </Field>
                 )}
                 {!isAdvance && (
-                  <Field label={t.pages.refill.batchesTitle}>
-                    <select className={SELECT_CLASS} value={batchId} onChange={(event) => setBatchId(event.target.value)}>
+                  <Field label={pick(lang, "চালান", "Challan")}>
+                    <select className={SELECT_CLASS} value={batchId} onChange={(event) => { setBatchId(event.target.value); setBatchError("") }} aria-invalid={batchError ? true : undefined}>
                       <option value="">—</option>
                       {supplierBatches.map((batch) => (
                         <option key={batch._id} value={batch._id}>
@@ -479,6 +660,7 @@ function AccountSection({
                         </option>
                       ))}
                     </select>
+                    {batchError && <FieldError>{batchError}</FieldError>}
                   </Field>
                 )}
                 <Field label={t.common.note}>
@@ -490,7 +672,7 @@ function AccountSection({
                   {t.pages.refill.paymentNoBatchHint}
                 </p>
               )}
-              <button type="submit" disabled={busy || (!isAdvance && !batchId)} className={cn(BTN_PRIMARY, "mt-4")}>
+              <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "mt-4")}>
                 {busy ? t.common.saving : t.pages.refill.payPlant}
               </button>
             </form>
@@ -505,10 +687,12 @@ function RatesSection({
   suppliers,
   products,
   onSuppliersChanged,
+  version,
 }: {
   suppliers: Supplier[]
   products: Product[]
   onSuppliersChanged: () => void
+  version: number
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -519,11 +703,23 @@ function RatesSection({
   const [busy, setBusy] = React.useState(false)
   const [authPrompt, setAuthPrompt] = React.useState<Product | null>(null)
   const [authorizing, setAuthorizing] = React.useState(false)
+  const [formError, setFormError] = React.useState("")
+  // Between a rate save and the refetched list landing: show loading,
+  // never the old list as if nothing changed (and never "no rates").
+  const [refreshing, setRefreshing] = React.useState(false)
+  // Rates the dealer typed by hand, remembered per plant + product so
+  // switching the pickers never eats his typing.
+  const typedRates = React.useRef<Record<string, string>>({})
 
   const ratesState = useApiData(
     async (signal) => (await fetchRefillRates({ signal })).rates,
-    []
+    [version]
   )
+
+  React.useEffect(() => {
+    if (refreshing && (ratesState.data !== null || ratesState.error)) setRefreshing(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ratesState.data, ratesState.error])
 
   const saveRate = async (poisha: number) => {
     await createRefillRate({
@@ -533,7 +729,10 @@ function RatesSection({
       effectiveFrom: effective || undefined,
     })
     toast.success(t.pages.refill.rateSaved)
-    setRateTaka("")
+    // Keep the just-saved rate in the box (it is the current rate now)
+    // and refetch the list immediately.
+    typedRates.current[`${supplierId}|${productId}`] = String(poisha / 100)
+    setRefreshing(true)
     ratesState.reload()
   }
 
@@ -549,10 +748,17 @@ function RatesSection({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const poisha = takaToPoisha(rateTaka)
-    if (!supplierId || !productId || poisha === null) {
-      toast.error(t.common.somethingWrong)
+    if (!supplierId || !productId || poisha === null || poisha <= 0) {
+      setFormError(
+        !supplierId
+          ? lang === "bn" ? "প্ল্যান্ট বাছুন" : "Pick the plant (প্ল্যান্ট বাছুন)"
+          : !productId
+            ? lang === "bn" ? "সিলিন্ডার বাছুন" : "Pick the cylinder (সিলিন্ডার বাছুন)"
+            : lang === "bn" ? "রেটের টাকার পরিমাণ দিন" : "Enter the rate amount (রেটের টাকা দিন)"
+      )
       return
     }
+    setFormError("")
     setBusy(true)
     try {
       await saveRate(poisha)
@@ -592,11 +798,18 @@ function RatesSection({
 
   const supplierName = (id: string) => suppliers.find((s) => s._id === id)?.name ?? "—"
 
-  // The list is newest-version-first: the first rate of each
-  // supplier + product group is the current one, the rest are history.
+  // Current rate per plant + product. Sorted newest-first HERE (by
+  // effective date, then created time) instead of trusting the
+  // server's order — trusting it is how a just-saved rate could sit
+  // hidden behind the old one and the list looked stale.
   const currentRates = React.useMemo(() => {
+    const sorted = [...(ratesState.data ?? [])].sort((a, b) => {
+      const byEffective = String(b.effectiveFrom ?? "").localeCompare(String(a.effectiveFrom ?? ""))
+      if (byEffective !== 0) return byEffective
+      return String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))
+    })
     const groups = new Map<string, { rate: RefillRate; versions: number }>()
-    for (const rate of ratesState.data ?? []) {
+    for (const rate of sorted) {
       const key = `${rate.supplierId}|${rate.productId}`
       const group = groups.get(key)
       if (group) group.versions += 1
@@ -605,8 +818,25 @@ function RatesSection({
     return [...groups.values()]
   }, [ratesState.data])
 
+  // Remembered rate: picking a plant + cylinder fills the last rate
+  // for that pair (or what the dealer typed for it) — he only changes
+  // it when the plant actually changes the price.
+  React.useEffect(() => {
+    if (!supplierId || !productId) return
+    const key = `${supplierId}|${productId}`
+    const typed = typedRates.current[key]
+    if (typed !== undefined) {
+      setRateTaka(typed)
+      return
+    }
+    const current = currentRates.find(
+      ({ rate }) => rate.supplierId === supplierId && rate.productId === productId
+    )
+    setRateTaka(current ? String(current.rate.unitRatePoisha / 100) : "")
+  }, [supplierId, productId, currentRates])
+
   return (
-    <section className="space-y-4">
+    <section id="refill-rates" className="scroll-mt-24 space-y-4">
       <SectionTitle>{t.pages.refill.ratesTitle}</SectionTitle>
       <div className={cn("rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}>
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -624,7 +854,9 @@ function RatesSection({
             <select className={SELECT_CLASS} value={productId} onChange={(event) => setProductId(event.target.value)}>
               <option value="">—</option>
               {products
-                .filter((p) => p.status === "active")
+                // Refill rates are cylinders only — accessories never
+                // go to the plant (same filter as send-empties).
+                .filter((p) => p.status === "active" && p.kind !== "accessory")
                 .map((product) => (
                   <option key={product._id} value={product._id}>
                     {productLabel(product)}
@@ -633,7 +865,17 @@ function RatesSection({
             </select>
           </Field>
           <Field label={t.pages.refill.rateLabel}>
-            <input className={INPUT_CLASS} inputMode="decimal" value={rateTaka} onChange={(event) => setRateTaka(event.target.value)} />
+            <input
+              className={INPUT_CLASS}
+              inputMode="decimal"
+              value={rateTaka}
+              onChange={(event) => {
+                setRateTaka(event.target.value)
+                if (supplierId && productId) {
+                  typedRates.current[`${supplierId}|${productId}`] = event.target.value
+                }
+              }}
+            />
           </Field>
           <Field label={t.pages.refill.effectiveLabel}>
             <input type="date" className={INPUT_CLASS} value={effective} onChange={(event) => setEffective(event.target.value)} />
@@ -642,6 +884,7 @@ function RatesSection({
             <button type="submit" disabled={busy} className={BTN_PRIMARY}>
               {busy ? t.common.saving : t.pages.refill.rateFormTitle}
             </button>
+            {formError && <FieldError>{formError}</FieldError>}
           </div>
         </form>
         {authPrompt && (
@@ -661,13 +904,15 @@ function RatesSection({
           <p className="mb-2 text-[13px] font-semibold text-foreground/85">
             {t.pages.refill.currentRatesTitle}
           </p>
-          {ratesState.loading && (
-            <p className="text-sm text-muted-foreground">{t.common.loading}</p>
+          {(ratesState.loading || refreshing) && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {lang === "bn" ? "আপডেট হচ্ছে…" : "Updating…"}
+            </p>
           )}
-          {ratesState.error && (
+          {ratesState.error && !refreshing && (
             <p className="text-sm text-muted-foreground">{t.common.loadFailed}</p>
           )}
-          {ratesState.data && currentRates.length === 0 && (
+          {ratesState.data && currentRates.length === 0 && !refreshing && (
             <p className="text-sm text-muted-foreground">{t.pages.refill.noRates}</p>
           )}
           {currentRates.length > 0 && (
@@ -705,14 +950,16 @@ function DispatchSection({
   batches,
   onDispatched,
   onSuppliersChanged,
+  onRateMissing,
 }: {
   suppliers: Supplier[]
   products: Product[]
   batches: RefillBatchListItem[]
   onDispatched: () => void
   onSuppliersChanged: () => void
+  onRateMissing: () => void
 }) {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   // Refill is cylinders only — accessories never go to the plant.
   const activeProducts = products.filter((p) => p.status === "active" && p.kind !== "accessory")
@@ -744,6 +991,8 @@ function DispatchSection({
   const [busy, setBusy] = React.useState(false)
   const [authPrompt, setAuthPrompt] = React.useState<Product | null>(null)
   const [authorizing, setAuthorizing] = React.useState(false)
+  const [formError, setFormError] = React.useState("")
+  const [rateMissing, setRateMissing] = React.useState(false)
 
   // One brand per batch (plant rule): once a product is picked, other
   // lines can only pick products of the same brand.
@@ -772,8 +1021,13 @@ function DispatchSection({
     onDispatched()
   }
 
-  /** Reusing a challan number with different data is an IDEMPOTENCY_CONFLICT from the API — name the real problem, not the generic string. */
+  /** Reusing a challan number with different data is an IDEMPOTENCY_CONFLICT from the API — name the real problem, not the generic string. A missing rate gets plain Bangla plus a guide button to set the rate — whichever wording the server sends. */
   const showDispatchError = (error: unknown) => {
+    if (isRateMissingError(error)) {
+      setRateMissing(true)
+      toast.error(rateMissingMessage(lang))
+      return
+    }
     if (error instanceof ApiError && error.code === "IDEMPOTENCY_CONFLICT") {
       toast.error(t.common.errors.duplicateDispatchNumber)
       return
@@ -785,9 +1039,19 @@ function DispatchSection({
     event.preventDefault()
     const items = buildItems()
     if (!supplierId || !dispatchNumber.trim() || items.length === 0) {
-      toast.error(t.common.somethingWrong)
+      setFormError(
+        !supplierId
+          ? lang === "bn" ? "প্ল্যান্ট বাছুন" : "Pick the plant (প্ল্যান্ট বাছুন)"
+          : items.length === 0
+            ? lang === "bn"
+              ? "সিলিন্ডার বেছে সংখ্যা দিন"
+              : "Pick a cylinder and enter how many (সংখ্যা দিন)"
+            : lang === "bn" ? "চালান নম্বর দিন" : "Enter the challan number (চালান নম্বর দিন)"
+      )
       return
     }
+    setFormError("")
+    setRateMissing(false)
     setBusy(true)
     try {
       await sendDispatch(items)
@@ -827,8 +1091,8 @@ function DispatchSection({
   }
 
   return (
-    <section className="space-y-4">
-      <SectionTitle>{t.pages.refill.dispatchTitle}</SectionTitle>
+    <section id="refill-send" className="scroll-mt-24 space-y-4">
+      <SectionTitle>{pick(lang, "খালি পাঠান", "Send empties")}</SectionTitle>
       <form
         onSubmit={submit}
         className={cn("space-y-4 rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}
@@ -924,7 +1188,24 @@ function DispatchSection({
           </button>
         </div>
 
-        <p className="text-xs text-muted-foreground">{t.pages.refill.sameBrandNote}</p>
+        <p className="text-xs text-muted-foreground">
+          {lang === "bn"
+            ? "এক চালানে একটাই ব্র্যান্ড যায় — এটাই প্ল্যান্টের নিয়ম।"
+            : "One challan carries one brand only — the plant rule. (এক চালানে এক ব্র্যান্ড)"}
+        </p>
+        {rateMissing && (
+          <div
+            className="ghd-rise flex flex-wrap items-center gap-3 rounded-2xl border border-[#e9a13b]/40 bg-[#e9a13b]/10 px-4 py-3"
+            role="alert"
+          >
+            <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground/85">
+              {rateMissingMessage(lang)}
+            </p>
+            <button type="button" onClick={onRateMissing} className={cn(BTN_PRIMARY, "shrink-0")}>
+              {pick(lang, "রেট বসান", "Set rate")}
+            </button>
+          </div>
+        )}
         {authPrompt && (
           <BrandAuthNotice
             supplierName={suppliers.find((s) => s._id === supplierId)?.name ?? "—"}
@@ -936,8 +1217,9 @@ function DispatchSection({
         )}
         <button type="submit" disabled={busy} className={BTN_PRIMARY}>
           <Repeat className="size-4" aria-hidden="true" />
-          {busy ? t.common.saving : t.pages.refill.dispatchButton}
+          {busy ? t.common.saving : pick(lang, "খালি পাঠান", "Send empties")}
         </button>
+        {formError && <FieldError>{formError}</FieldError>}
       </form>
     </section>
   )
@@ -966,14 +1248,23 @@ function BatchesSection({
 }) {
   const { lang, t } = useDashboardLanguage()
   return (
-    <section className="space-y-4">
-      <SectionTitle>{t.pages.refill.batchesTitle}</SectionTitle>
-      <p className="text-sm text-muted-foreground">{t.pages.refill.batchesNote}</p>
-      {loading && <SkeletonRows rows={2} />}
-      {error && <ErrorState onRetry={onRetry} />}
-      {batches && batches.length === 0 && (
+    <section id="refill-batches" className="scroll-mt-24 space-y-4">
+      <SectionTitle>{pick(lang, "চালানসমূহ", "Challans")}</SectionTitle>
+      <p className="text-sm text-muted-foreground">
+        {lang === "bn"
+          ? "আপনার পাঠানো প্রতিটি চালান। ভরা ফেরত এলে সেই চালান থেকে ফেরত লিখুন।"
+          : "Every challan you have sent. When filled cylinders come back, record them on that challan. (চালান)"}
+      </p>
+      {loading && (!batches || batches.length === 0) && <SkeletonRows rows={2} />}
+      {loading && batches && batches.length > 0 && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {lang === "bn" ? "আপডেট হচ্ছে…" : "Updating…"}
+        </p>
+      )}
+      {error && !loading && <ErrorState onRetry={onRetry} />}
+      {batches && batches.length === 0 && !loading && (
         <p className="rounded-2xl border border-dashed border-border bg-card/60 px-5 py-8 text-center text-sm text-muted-foreground">
-          {t.pages.refill.noBatches}
+          {lang === "bn" ? "এখনো কোনো চালান পাঠানো হয়নি।" : "No challan sent yet. (চালান)"}
         </p>
       )}
       {batches && batches.length > 0 && (
@@ -1019,7 +1310,7 @@ function BatchesSection({
                         onClick={() => onRecordReceipt(batch)}
                         className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
                       >
-                        {t.pages.refill.recordReceipt}
+                        {pick(lang, "ভরা ফেরত", "Receive filled")}
                       </button>
                     )}
                     <button
@@ -1128,6 +1419,9 @@ function BatchDetail({
     remaining: number
     label: string
   } | null>(null)
+  // Shortage / damaged settlements are secondary — folded away until
+  // asked for, with a count badge so open ones are never lost.
+  const [issuesOpen, setIssuesOpen] = React.useState(false)
 
   const { data: detail, error, loading, reload } = useApiData(
     (signal) => fetchRefillBatch(batchId, signal),
@@ -1189,8 +1483,8 @@ function BatchDetail({
                         <span>{snapshotLabel(item.brand, item.cylinderSizeKg)}</span>
                         <span className="tabular-nums">
                           {t.pages.refill.fullLabel} {formatCount(item.fullQty, lang)} ·{" "}
-                          {t.pages.refill.rejectedLabel} {formatCount(item.rejectedQty, lang)} ·{" "}
-                          {t.pages.refill.damagedLabel} {formatCount(item.damagedQty, lang)}
+                          {conditionLabel(lang, "rejected")} {formatCount(item.rejectedQty, lang)} ·{" "}
+                          {conditionLabel(lang, "damaged")} {formatCount(item.damagedQty, lang)}
                         </span>
                       </li>
                     ))}
@@ -1203,15 +1497,37 @@ function BatchDetail({
         )}
       </div>
 
-      {/* Issue settlements */}
+      {/* Issue settlements — behind আরো / More. */}
       <div>
-        <h3 className="text-[13px] font-bold tracking-wide text-foreground/85 uppercase">
-          {t.pages.refill.issuesTitle}
-        </h3>
-        {lines.length === 0 && detail.issues.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">{t.pages.refill.noIssues}</p>
-        ) : (
-          <>
+        <button
+          type="button"
+          onClick={() => setIssuesOpen((open) => !open)}
+          aria-expanded={issuesOpen}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2.5 text-left text-sm font-bold transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span>
+            {pick(lang, "আরো", "More")} · {conditionLabel(lang, "rejected")} / {conditionLabel(lang, "damaged")}
+            {openLines.length > 0 && (
+              <span className="ml-2 rounded-full bg-[#b3271e] px-2 py-0.5 text-[11px] font-black text-white">
+                {formatCount(openLines.reduce((sum, line) => sum + line.openQty, 0), lang)}
+              </span>
+            )}
+          </span>
+          {issuesOpen ? (
+            <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+          )}
+        </button>
+        {issuesOpen &&
+          (lines.length === 0 && detail.issues.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {lang === "bn"
+                ? "এই চালানে কম পাওয়া বা নষ্ট/ভাঙা সিলিন্ডার নেই।"
+                : "No short or damaged cylinders in this challan. (কম পেয়েছি / নষ্ট-ভাঙা)"}
+            </p>
+          ) : (
+            <>
             {openLines.length > 0 && (
               <ul className="mt-2 space-y-2" role="list">
                 {openLines.map((line) => (
@@ -1220,7 +1536,7 @@ function BatchDetail({
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b3271e]/25 bg-[#b3271e]/[0.05] px-3.5 py-2.5 text-sm dark:border-red-400/20 dark:bg-red-400/[0.06]"
                   >
                     <span>
-                      {line.label} · {t.pages.refill.conditions[line.condition]} ·{" "}
+                      {line.label} · {conditionLabel(lang, line.condition)} ·{" "}
                       {t.pages.refill.toSettle(formatCount(line.openQty, lang))}
                     </span>
                     <button
@@ -1253,7 +1569,7 @@ function BatchDetail({
                     <li key={issue._id} className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-sm dark:bg-white/[0.03]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>
-                          {labelForProduct(issue.productId)} · {t.pages.refill.conditions[issue.condition]} ·{" "}
+                          {labelForProduct(issue.productId)} · {conditionLabel(lang, issue.condition)} ·{" "}
                           {t.pages.refill.actions[issue.action]} · {formatCount(issue.quantity, lang)}
                         </span>
                         <span className="text-xs text-muted-foreground">{formatDate(issue.createdAt, lang)}</span>
@@ -1319,7 +1635,7 @@ function BatchDetail({
                   {detail.replacementReceipts.map((rr) => (
                     <li key={rr._id} className="flex flex-wrap justify-between gap-2">
                       <span>
-                        {labelForProduct(rr.productId)} · {t.pages.refill.conditions[rr.condition]} ·{" "}
+                        {labelForProduct(rr.productId)} · {conditionLabel(lang, rr.condition)} ·{" "}
                         {formatDate(rr.receivedAt, lang)}
                       </span>
                       <span className="tabular-nums">
@@ -1331,14 +1647,14 @@ function BatchDetail({
                 </ul>
               </div>
             )}
-          </>
-        )}
+            </>
+          ))}
       </div>
 
       {/* Payments */}
       <div>
         <h3 className="text-[13px] font-bold tracking-wide text-foreground/85 uppercase">
-          {t.pages.refill.paymentsListTitle}
+          {pick(lang, "এই চালানের পেমেন্ট", "Payments on this challan")}
         </h3>
         {detail.payments.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{t.pages.refill.noPayments}</p>
@@ -1409,24 +1725,30 @@ function ResolveForm({ target, onDone }: { target: ResolveTarget; onDone: () => 
   const [action, setAction] = React.useState<RefillIssueAction>("replace")
   const [chargeTaka, setChargeTaka] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const [formError, setFormError] = React.useState("")
   const keyRef = React.useRef(newIdempotencyKey("issue"))
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const quantity = Number(qty)
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > target.maxQty) {
-      toast.error(t.common.somethingWrong)
+      setFormError(
+        lang === "bn"
+          ? `সংখ্যা দিন — সর্বোচ্চ ${formatCount(target.maxQty, lang)}টি`
+          : `Enter how many — at most ${formatCount(target.maxQty, lang)} (সংখ্যা দিন)`
+      )
       return
     }
     let replacementChargePoisha: number | undefined
     if (action === "replace" && chargeTaka.trim()) {
       const parsed = takaToPoisha(chargeTaka)
       if (parsed === null) {
-        toast.error(t.common.somethingWrong)
+        setFormError(lang === "bn" ? "টাকার পরিমাণ ঠিক করে দিন" : "Enter a correct amount (টাকার পরিমাণ দিন)")
         return
       }
       replacementChargePoisha = parsed
     }
+    setFormError("")
     setBusy(true)
     try {
       await resolveRefillIssue(target.receiptId, {
@@ -1449,7 +1771,7 @@ function ResolveForm({ target, onDone }: { target: ResolveTarget; onDone: () => 
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        {target.label} · {t.pages.refill.conditions[target.condition]} ·{" "}
+        {target.label} · {conditionLabel(lang, target.condition)} ·{" "}
         {t.pages.refill.toSettle(formatCount(target.maxQty, lang))}
       </p>
       <Field label={t.common.quantity}>
@@ -1483,6 +1805,7 @@ function ResolveForm({ target, onDone }: { target: ResolveTarget; onDone: () => 
           />
         </Field>
       )}
+      {formError && <FieldError>{formError}</FieldError>}
       <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
         {busy ? t.common.saving : t.common.save}
       </button>
@@ -1508,21 +1831,26 @@ function ReplacementForm({
   const [date, setDate] = React.useState(todayInputValue())
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const [formError, setFormError] = React.useState("")
   const keyRef = React.useRef(newIdempotencyKey("replreceipt"))
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const quantity = Number(qty)
     const chargePoisha = chargeTaka.trim() ? takaToPoisha(chargeTaka) : 0
-    if (
-      !Number.isSafeInteger(quantity) ||
-      quantity < 1 ||
-      quantity > remaining ||
-      chargePoisha === null
-    ) {
-      toast.error(t.common.somethingWrong)
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > remaining) {
+      setFormError(
+        lang === "bn"
+          ? `সংখ্যা দিন — সর্বোচ্চ ${formatCount(remaining, lang)}টি`
+          : `Enter how many — at most ${formatCount(remaining, lang)} (সংখ্যা দিন)`
+      )
       return
     }
+    if (chargePoisha === null) {
+      setFormError(lang === "bn" ? "টাকার পরিমাণ ঠিক করে দিন" : "Enter a correct amount (টাকার পরিমাণ দিন)")
+      return
+    }
+    setFormError("")
     setBusy(true)
     try {
       await recordReplacementReceipt(resolution._id, {
@@ -1543,7 +1871,7 @@ function ReplacementForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        {label} · {t.pages.refill.conditions[resolution.condition]} ·{" "}
+        {label} · {conditionLabel(lang, resolution.condition)} ·{" "}
         {t.pages.refill.toCome(formatCount(remaining, lang))}
       </p>
       <Field label={t.common.quantity}>
@@ -1568,6 +1896,7 @@ function ReplacementForm({
       <Field label={t.common.note}>
         <input className={INPUT_CLASS} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
+      {formError && <FieldError>{formError}</FieldError>}
       <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
         {busy ? t.common.saving : t.common.save}
       </button>
@@ -1596,8 +1925,13 @@ function ReceiptForm({
   const [note, setNote] = React.useState("")
   const [payNow, setPayNow] = React.useState(false)
   const [payAmount, setPayAmount] = React.useState("")
+  // Once the dealer types his own amount, auto-fill stops touching it.
+  const [payAmountEdited, setPayAmountEdited] = React.useState(false)
   const [payMethod, setPayMethod] = React.useState<PaymentMethod>("cash")
   const [busy, setBusy] = React.useState(false)
+  const [amountError, setAmountError] = React.useState("")
+  const [qtyError, setQtyError] = React.useState("")
+  const [defectsOpen, setDefectsOpen] = React.useState(false)
   const receiptKeyRef = React.useRef(newIdempotencyKey("receipt"))
 
   const setRow = (index: number, field: "full" | "rejected" | "damaged", value: string) => {
@@ -1608,6 +1942,14 @@ function ReceiptForm({
     const full = Number(rows[i]?.full || "0")
     return sum + (Number.isSafeInteger(full) && full > 0 ? full * item.unitRatePoisha : 0)
   }, 0)
+
+  // Amount auto-fill: ভরা সংখ্যা × রেট. Follows the quantity until the
+  // dealer edits the amount himself — then his number wins.
+  React.useEffect(() => {
+    if (payNow && !payAmountEdited) {
+      setPayAmount(expectedCharge > 0 ? String(expectedCharge / 100) : "")
+    }
+  }, [payNow, payAmountEdited, expectedCharge])
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -1634,6 +1976,13 @@ function ReceiptForm({
       }
     })
     const payPoisha = payNow ? takaToPoisha(payAmount) : 0
+    if (payNow && (payPoisha === null || payPoisha <= 0)) {
+      // Blank amount is named under the amount field itself, in
+      // Bangla — never the generic "something went wrong".
+      setAmountError(lang === "bn" ? "টাকার পরিমাণ দিন" : "Enter the amount (টাকার পরিমাণ দিন)")
+      return
+    }
+    setAmountError("")
     if (exceeds) {
       // The Dec 3 case: ভরা + রিজেক্ট + নষ্ট যোগ করে পাঠানোর চেয়ে বেশি
       // হলে আগে generic "কিছু একটা সমস্যা হয়েছে" আসত — এখন আসল কারণটাই
@@ -1641,10 +1990,15 @@ function ReceiptForm({
       toast.error(t.common.errors.receiptExceedsDispatch)
       return
     }
-    if (!valid || items.length === 0 || (payNow && (payPoisha === null || payPoisha <= 0))) {
-      toast.error(t.common.somethingWrong)
+    if (!valid || items.length === 0) {
+      setQtyError(
+        lang === "bn"
+          ? "ভরা সিলিন্ডারের সংখ্যা দিন"
+          : "Enter how many filled cylinders came back (ভরা সংখ্যা দিন)"
+      )
       return
     }
+    setQtyError("")
     setBusy(true)
     try {
       const receipt = await recordRefillReceipt(batch._id, {
@@ -1692,20 +2046,51 @@ function ReceiptForm({
                 {t.pages.refill.remaining(formatCount(item.dispatchedQty - item.receivedQty, lang))}
               </span>
             </p>
-            <div className="mt-2.5 grid grid-cols-3 gap-2.5">
-              <Field label={t.pages.refill.fullLabel}>
-                <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.full ?? "0"} onChange={(event) => setRow(i, "full", event.target.value)} />
-              </Field>
-              <Field label={t.pages.refill.rejectedLabel}>
-                <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.rejected ?? "0"} onChange={(event) => setRow(i, "rejected", event.target.value)} />
-              </Field>
-              <Field label={t.pages.refill.damagedLabel}>
-                <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.damaged ?? "0"} onChange={(event) => setRow(i, "damaged", event.target.value)} />
+            <div className="mt-2.5">
+              <Field label={pick(lang, "ভরা ফেরত এসেছে", "Filled back")}>
+                <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.full ?? "0"} onChange={(event) => { setRow(i, "full", event.target.value); setQtyError("") }} />
               </Field>
             </div>
           </div>
         ))}
       </div>
+
+      {/* কম পেয়েছি / নষ্ট-ভাঙা — only when it actually happened. */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setDefectsOpen((open) => !open)}
+          aria-expanded={defectsOpen}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2.5 text-left text-sm font-bold transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span>
+            {pick(lang, "আরো", "More")} · {conditionLabel(lang, "rejected")} / {conditionLabel(lang, "damaged")}?
+          </span>
+          {defectsOpen ? (
+            <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+          )}
+        </button>
+        {defectsOpen && (
+          <div className="mt-3 space-y-3">
+            {batch.items.map((item, i) => (
+              <div key={item._id} className="rounded-2xl border border-border/70 p-3.5">
+                <p className="text-sm font-bold">{snapshotLabel(item.brand, item.cylinderSizeKg)}</p>
+                <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                  <Field label={conditionLabel(lang, "rejected")}>
+                    <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.rejected ?? "0"} onChange={(event) => setRow(i, "rejected", event.target.value)} />
+                  </Field>
+                  <Field label={conditionLabel(lang, "damaged")}>
+                    <input className={INPUT_CLASS} inputMode="numeric" value={rows[i]?.damaged ?? "0"} onChange={(event) => setRow(i, "damaged", event.target.value)} />
+                  </Field>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {qtyError && <FieldError>{qtyError}</FieldError>}
 
       <div className="flex items-baseline justify-between border-t border-dashed border-border pt-3">
         <span className="text-sm font-bold">{t.pages.refill.charges}</span>
@@ -1731,7 +2116,18 @@ function ReceiptForm({
       {payNow && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.common.amount}>
-            <input className={INPUT_CLASS} inputMode="decimal" value={payAmount} onChange={(event) => setPayAmount(event.target.value)} />
+            <input
+              className={INPUT_CLASS}
+              inputMode="decimal"
+              value={payAmount}
+              onChange={(event) => {
+                setPayAmount(event.target.value)
+                setPayAmountEdited(true)
+                setAmountError("")
+              }}
+              aria-invalid={amountError ? true : undefined}
+            />
+            {amountError && <FieldError>{amountError}</FieldError>}
           </Field>
           <Field label={t.common.method}>
             <select className={SELECT_CLASS} value={payMethod} onChange={(event) => setPayMethod(event.target.value as PaymentMethod)}>

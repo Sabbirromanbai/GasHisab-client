@@ -44,6 +44,94 @@ import {
  * filter). Corrections are voids only — the backend has no delete,
  * and a voided row leaves every total but stays in history.
  */
+/**
+ * Stale-UI guard for saves. useApiData's reload() is fire-and-forget
+ * and its `loading` is only true before the FIRST data lands, so after
+ * a save the success toast used to appear over the old (or empty) list
+ * for seconds. This tracks a post-save refetch: `refreshing` hides the
+ * empty state behind skeletons, and reloadAndWait() resolves when the
+ * fresh data (or an error) lands so forms toast only after the list
+ * is current. TODO(ui-bits): fold this into useApiData itself
+ * (`refreshing` + `reload(): Promise<void>`) so customers/sales/refill
+ * get the same behaviour without copying this hook.
+ */
+function useRefreshingReload(data: unknown, error: boolean, reload: () => void) {
+  const [refreshing, setRefreshing] = React.useState(false)
+  const waitersRef = React.useRef<Array<() => void>>([])
+
+  React.useEffect(() => {
+    setRefreshing(false)
+    const waiters = waitersRef.current
+    waitersRef.current = []
+    waiters.forEach((resolve) => resolve())
+  }, [data, error])
+
+  const reloadAndWait = React.useCallback(() => {
+    setRefreshing(true)
+    reload()
+    return new Promise<void>((resolve) => {
+      waitersRef.current.push(resolve)
+      // Never hang a form if the refetch fails without changing
+      // data/error — the list then shows its error/partial state.
+      window.setTimeout(resolve, 10000)
+    })
+  }, [reload])
+
+  const beginRefresh = React.useCallback(() => setRefreshing(true), [])
+  return { refreshing, reloadAndWait, beginRefresh }
+}
+
+
+/**
+ * Bangla-first display names for the common expense categories.
+ * Categories are dealer-created rows, so this only relabels known
+ * English names for display — the saved value/name never changes,
+ * and an unknown (or already-Bangla) name shows exactly as saved.
+ */
+const CATEGORY_BANGLA: Record<string, string> = {
+  rent: "ভাড়া",
+  "shop rent": "দোকান ভাড়া",
+  "godown rent": "গোডাউন ভাড়া",
+  transport: "পরিবহন",
+  transportation: "পরিবহন",
+  fuel: "জ্বালানি",
+  salary: "বেতন",
+  salaries: "বেতন",
+  wages: "মজুরি",
+  electricity: "বিদ্যুৎ",
+  "electric bill": "বিদ্যুৎ বিল",
+  gas: "গ্যাস",
+  water: "পানি",
+  maintenance: "মেরামত",
+  repair: "মেরামত",
+  repairs: "মেরামত",
+  food: "খাবার",
+  loading: "লোডিং",
+  unloading: "আনলোডিং",
+  "loading unloading": "লোডিং-আনলোডিং",
+  labour: "শ্রমিক",
+  labor: "শ্রমিক",
+  mobile: "মোবাইল",
+  internet: "ইন্টারনেট",
+  office: "অফিস",
+  stationery: "স্টেশনারি",
+  tax: "কর",
+  license: "লাইসেন্স",
+  licence: "লাইসেন্স",
+  marketing: "মার্কেটিং",
+  advertisement: "বিজ্ঞাপন",
+  tea: "চা-নাস্তা",
+  misc: "অন্যান্য",
+  miscellaneous: "অন্যান্য",
+  other: "অন্যান্য",
+  others: "অন্যান্য",
+}
+
+function categoryLabel(name: string): string {
+  const bangla = CATEGORY_BANGLA[name.trim().toLowerCase()]
+  return bangla ? `${bangla} / ${name.trim()}` : name
+}
+
 export function ExpensesPage() {
   const { lang, t } = useDashboardLanguage()
   const [month, setMonth] = React.useState(currentMonthValue())
@@ -54,6 +142,7 @@ export function ExpensesPage() {
   const [selected, setSelected] = React.useState<Expense | null>(null)
 
   const categories = useApiData((signal) => fetchExpenseCategories(signal), [])
+  const categoriesRefresh = useRefreshingReload(categories.data, categories.error, categories.reload)
   const { data, error, loading, reload } = useApiData(
     (signal) =>
       fetchExpenses({
@@ -64,6 +153,18 @@ export function ExpensesPage() {
       }),
     [month, categoryId, status]
   )
+  const { refreshing, reloadAndWait, beginRefresh } = useRefreshingReload(data, error, reload)
+
+  // Filter changes refetch too — mark refreshing so the previous
+  // month's list/total is not read as the new month's while it loads.
+  const firstFilterRef = React.useRef(true)
+  React.useEffect(() => {
+    if (firstFilterRef.current) {
+      firstFilterRef.current = false
+      return
+    }
+    beginRefresh()
+  }, [month, categoryId, status, beginRefresh])
 
   return (
     <div className="space-y-6">
@@ -92,7 +193,7 @@ export function ExpensesPage() {
             <option value="">{t.pages.expenses.statusFilter.all}</option>
             {(categories.data ?? []).map((category) => (
               <option key={category._id} value={category._id}>
-                {category.name}
+                {categoryLabel(category.name)}
               </option>
             ))}
           </select>
@@ -116,16 +217,25 @@ export function ExpensesPage() {
           ))}
         </div>
         {data && (
-          <p className="ml-auto text-sm tabular-nums">
+          <p className="ml-auto text-sm tabular-nums" aria-busy={refreshing}>
             {t.pages.expenses.totalForPeriod}:{" "}
-            <strong className="text-lg font-black">{formatTaka(data.totalAmountPoisha, lang)}</strong>
+            {refreshing ? (
+              <span className="text-muted-foreground">{t.common.loading}</span>
+            ) : (
+              <strong className="text-lg font-black">{formatTaka(data.totalAmountPoisha, lang)}</strong>
+            )}
           </p>
         )}
       </div>
 
-      {loading && <SkeletonRows />}
+      {(loading || (refreshing && data?.expenses.length === 0)) && <SkeletonRows />}
       {error && <ErrorState onRetry={reload} />}
-      {data && data.expenses.length === 0 && (
+      {refreshing && data && data.expenses.length > 0 && (
+        <p className="text-sm text-muted-foreground" aria-busy="true">
+          {t.common.loading}
+        </p>
+      )}
+      {data && !refreshing && data.expenses.length === 0 && (
         <EmptyState
           icon={ReceiptText}
           title={t.pages.expenses.emptyTitle}
@@ -154,7 +264,7 @@ export function ExpensesPage() {
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold">
-                  {expense.category}
+                  {categoryLabel(expense.category)}
                   <span className="ml-2 font-medium text-muted-foreground">
                     {expense.expenseNumber} · {formatDate(expense.expenseDate, lang)}
                   </span>
@@ -190,10 +300,10 @@ export function ExpensesPage() {
       <Sheet open={formOpen} title={t.pages.expenses.formTitle} onClose={() => setFormOpen(false)}>
         <ExpenseForm
           categories={categories.data ?? []}
-          onCategoryAdded={() => categories.reload()}
-          onDone={() => {
+          onCategoryAdded={() => categoriesRefresh.reloadAndWait()}
+          onDone={async () => {
+            await reloadAndWait()
             setFormOpen(false)
-            reload()
           }}
         />
       </Sheet>
@@ -214,9 +324,9 @@ export function ExpensesPage() {
         {voiding && (
           <VoidForm
             expense={voiding}
-            onDone={() => {
+            onDone={async () => {
+              await reloadAndWait()
               setVoiding(null)
-              reload()
             }}
           />
         )}
@@ -231,8 +341,8 @@ function ExpenseForm({
   onDone,
 }: {
   categories: { _id: string; name: string; status: string }[]
-  onCategoryAdded: () => void
-  onDone: () => void
+  onCategoryAdded: () => Promise<void>
+  onDone: () => Promise<void>
 }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
@@ -259,8 +369,8 @@ function ExpenseForm({
       if (newCategory.trim()) {
         const created = await createExpenseCategory(newCategory.trim())
         finalCategoryId = created._id
+        await onCategoryAdded()
         toast.success(t.pages.expenses.categoryAdded)
-        onCategoryAdded()
       }
       await createExpense({
         categoryId: finalCategoryId,
@@ -271,8 +381,8 @@ function ExpenseForm({
         reference: reference.trim() || undefined,
         idempotencyKey: keyRef.current,
       })
+      await onDone()
       toast.success(t.pages.expenses.savedToast)
-      onDone()
     } catch {
       toast.error(t.common.somethingWrong)
       setBusy(false)
@@ -288,7 +398,7 @@ function ExpenseForm({
             .filter((c) => c.status === "active")
             .map((category) => (
               <option key={category._id} value={category._id}>
-                {category.name}
+                {categoryLabel(category.name)}
               </option>
             ))}
         </select>
@@ -326,7 +436,7 @@ function ExpenseForm({
   )
 }
 
-function VoidForm({ expense, onDone }: { expense: Expense; onDone: () => void }) {
+function VoidForm({ expense, onDone }: { expense: Expense; onDone: () => Promise<void> }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [reason, setReason] = React.useState("")
@@ -337,8 +447,8 @@ function VoidForm({ expense, onDone }: { expense: Expense; onDone: () => void })
     setBusy(true)
     try {
       await voidExpense(expense._id, reason.trim() || undefined)
+      await onDone()
       toast.success(t.pages.expenses.voidedToast)
-      onDone()
     } catch {
       toast.error(t.common.somethingWrong)
       setBusy(false)
@@ -349,7 +459,7 @@ function VoidForm({ expense, onDone }: { expense: Expense; onDone: () => void })
     <form onSubmit={submit} className="space-y-4">
       <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
         <strong className="text-foreground">
-          {expense.category} · {formatTaka(expense.amountPoisha, lang)}
+          {categoryLabel(expense.category)} · {formatTaka(expense.amountPoisha, lang)}
         </strong>{" "}
         — {t.pages.expenses.voidBody}
       </p>
@@ -404,7 +514,7 @@ function ExpenseDetail({ expense, onVoid }: { expense: Expense; onVoid: () => vo
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-bold">{expense.category}</p>
+          <p className="truncate text-base font-bold">{categoryLabel(expense.category)}</p>
           <p className="text-xs text-muted-foreground">
             {t.pages.expenses.numberLabel}: {expense.expenseNumber}
           </p>
@@ -415,7 +525,7 @@ function ExpenseDetail({ expense, onVoid }: { expense: Expense; onVoid: () => vo
       <p className="mt-4 text-3xl font-black tabular-nums">{formatTaka(expense.amountPoisha, lang)}</p>
 
       <dl className="mt-4 divide-y divide-border/60 border-y border-border/60">
-        <DetailRow label={t.pages.expenses.categoryLabel}>{expense.category}</DetailRow>
+        <DetailRow label={t.pages.expenses.categoryLabel}>{categoryLabel(expense.category)}</DetailRow>
         <DetailRow label={t.pages.expenses.dateLabel}>{formatDate(expense.expenseDate, lang)}</DetailRow>
         <DetailRow label={t.common.method}>{t.common.methods[expense.method]}</DetailRow>
         {expense.reference && <DetailRow label={t.pages.expenses.referenceLabel}>{expense.reference}</DetailRow>}

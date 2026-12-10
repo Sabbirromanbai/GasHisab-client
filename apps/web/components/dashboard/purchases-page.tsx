@@ -53,6 +53,43 @@ import {
  * section shows each supplier's purchase-stream due from
  * GET /api/suppliers/:id/balance.
  */
+/**
+ * Stale-UI guard for saves. useApiData's reload() is fire-and-forget
+ * and its `loading` is only true before the FIRST data lands, so after
+ * a save the success toast used to appear over the old (or empty) list
+ * for seconds. This tracks a post-save refetch: `refreshing` hides the
+ * empty state behind skeletons, and reloadAndWait() resolves when the
+ * fresh data (or an error) lands so forms toast only after the list
+ * is current. TODO(ui-bits): fold this into useApiData itself
+ * (`refreshing` + `reload(): Promise<void>`) so customers/sales/refill
+ * get the same behaviour without copying this hook.
+ */
+function useRefreshingReload(data: unknown, error: boolean, reload: () => void) {
+  const [refreshing, setRefreshing] = React.useState(false)
+  const waitersRef = React.useRef<Array<() => void>>([])
+
+  React.useEffect(() => {
+    setRefreshing(false)
+    const waiters = waitersRef.current
+    waitersRef.current = []
+    waiters.forEach((resolve) => resolve())
+  }, [data, error])
+
+  const reloadAndWait = React.useCallback(() => {
+    setRefreshing(true)
+    reload()
+    return new Promise<void>((resolve) => {
+      waitersRef.current.push(resolve)
+      // Never hang a form if the refetch fails without changing
+      // data/error — the list then shows its error/partial state.
+      window.setTimeout(resolve, 10000)
+    })
+  }, [reload])
+
+  const beginRefresh = React.useCallback(() => setRefreshing(true), [])
+  return { refreshing, reloadAndWait, beginRefresh }
+}
+
 export function PurchasesPage() {
   const { t } = useDashboardLanguage()
   const [purchaseFormOpen, setPurchaseFormOpen] = React.useState(false)
@@ -103,6 +140,8 @@ export function PurchasesPage() {
     []
   )
 
+  const { refreshing, reloadAndWait } = useRefreshingReload(data, error, reload)
+
   const suppliers = data?.suppliers
   React.useEffect(() => {
     if (!suppliers || suppliers.length === 0) return
@@ -152,8 +191,8 @@ export function PurchasesPage() {
             + {t.pages.purchases.addSupplier}
           </button>
         </div>
-        {loading && <SkeletonRows rows={2} />}
-        {data && data.suppliers.length === 0 && (
+        {(loading || (refreshing && data?.suppliers.length === 0)) && <SkeletonRows rows={2} />}
+        {data && !refreshing && data.suppliers.length === 0 && (
           <p className="rounded-2xl border border-dashed border-border bg-card/60 px-5 py-6 text-sm text-muted-foreground">
             {t.pages.purchases.noSuppliers}
           </p>
@@ -165,7 +204,7 @@ export function PurchasesPage() {
                 key={supplier._id}
                 supplier={supplier}
                 index={i}
-                duePoisha={balances[supplier._id]}
+                duePoisha={refreshing ? undefined : balances[supplier._id]}
                 onEdit={() => openSupplierSheet({ mode: "edit", supplier }, false)}
               />
             ))}
@@ -175,7 +214,13 @@ export function PurchasesPage() {
 
       <section className="space-y-4">
         {error && <ErrorState onRetry={reload} />}
-        {data && data.purchases.length === 0 && (
+        {refreshing && data && data.purchases.length > 0 && (
+          <p className="text-sm text-muted-foreground" aria-busy="true">
+            {t.common.loading}
+          </p>
+        )}
+        {refreshing && data?.purchases.length === 0 && <SkeletonRows rows={2} />}
+        {data && !refreshing && data.purchases.length === 0 && (
           <EmptyState
             icon={Truck}
             title={t.pages.purchases.emptyTitle}
@@ -196,7 +241,7 @@ export function PurchasesPage() {
                 purchase={purchase}
                 index={i}
                 supplierName={supplierName(purchase.supplierId)}
-                onChanged={reload}
+                onChanged={reloadAndWait}
               />
             ))}
           </ul>
@@ -211,9 +256,9 @@ export function PurchasesPage() {
             pendingSupplierId={pendingSupplierId}
             onPendingSupplierConsumed={() => setPendingSupplierId(null)}
             onAddSupplier={() => openSupplierSheet({ mode: "create" }, true)}
-            onDone={() => {
+            onDone={async () => {
+              await reloadAndWait()
               setPurchaseFormOpen(false)
-              reload()
             }}
           />
         </Sheet>
@@ -236,7 +281,7 @@ export function PurchasesPage() {
               setSupplierSheet(null)
               if (supplierForPurchase && saved) setPendingSupplierId(saved._id)
               setSupplierForPurchase(false)
-              reload()
+              void reloadAndWait()
             }}
           />
         )}
@@ -295,7 +340,7 @@ function SupplierCard({
         </ul>
       )}
       <p className="mt-3 text-sm tabular-nums">
-        {t.pages.purchases.supplierDueLabel}:{" "}
+        {lang === "bn" ? t.pages.purchases.supplierDueLabel : "কেনার বাকি / Purchase due"}:{" "}
         {duePoisha === undefined ? (
           <span className="text-muted-foreground">{t.common.loading}</span>
         ) : duePoisha === null ? (
@@ -319,7 +364,7 @@ function PurchaseRow({
   purchase: Purchase
   index: number
   supplierName: string
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -346,9 +391,9 @@ function PurchaseRow({
         method,
         idempotencyKey: newIdempotencyKey("purpay"),
       })
-      toast.success(t.pages.purchases.paymentRecorded)
       setPayments(null)
-      onChanged()
+      await onChanged()
+      toast.success(t.pages.purchases.paymentRecorded)
     } catch {
       toast.error(t.common.somethingWrong)
     }
@@ -362,7 +407,11 @@ function PurchaseRow({
             <span className="text-[15px] font-bold">
               {purchase.purchaseNumber || formatDate(purchase.purchasedAt, lang)}
               <span className="ml-2 text-sm font-medium text-muted-foreground">
-                {formatDate(purchase.purchasedAt, lang)} · {supplierName}
+                {/* Date once only: when there is no purchase number the
+                    title IS the date, so the sub-line is just supplier. */}
+                {purchase.purchaseNumber
+                  ? `${formatDate(purchase.purchasedAt, lang)} · ${supplierName}`
+                  : supplierName}
               </span>
             </span>
             <StatusBadge status={purchase.paymentStatus} />
@@ -375,7 +424,8 @@ function PurchaseRow({
               {t.common.paid}: <strong>{formatTaka(purchase.amountPaidPoisha, lang)}</strong>
             </span>
             <span>
-              {t.common.due}: <strong>{formatTaka(purchase.amountDuePoisha, lang)}</strong>
+              {lang === "bn" ? t.common.due : "বাকি / Due"}:{" "}
+              <strong>{formatTaka(purchase.amountDuePoisha, lang)}</strong>
             </span>
           </span>
         </button>
@@ -437,7 +487,7 @@ function PurchaseForm({
   pendingSupplierId: string | null
   onPendingSupplierConsumed: () => void
   onAddSupplier: () => void
-  onDone: () => void
+  onDone: () => Promise<void>
 }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -533,13 +583,13 @@ function PurchaseForm({
           })
         } catch {
           // Purchase posted; the payment can be recorded from the list.
+          await onDone()
           toast.error(t.pages.sales.paymentFailedToast)
-          onDone()
           return
         }
       }
+      await onDone()
       toast.success(t.pages.purchases.createdToast)
-      onDone()
     } catch {
       toast.error(t.common.somethingWrong)
       setBusy(false)

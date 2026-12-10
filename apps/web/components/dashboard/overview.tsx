@@ -142,10 +142,20 @@ function useAnimatedNumber(value: number, durationMs = 950): number {
   return display
 }
 
+/**
+ * Money renders the REAL figure immediately — no count-up. Animating
+ * taka showed fake intermediate amounts (and decimals) that a dealer
+ * could read as his actual balance. Counts below still ease; money
+ * never does. (Name kept so call sites stay unchanged.)
+ */
 function AnimatedTaka({ poisha }: { poisha: number }) {
-  const animated = useAnimatedNumber(poisha)
   const { lang } = useDashboardLanguage()
-  return <>{formatTaka(Math.round(animated), lang)}</>
+  return <>{formatTaka(poisha, lang)}</>
+}
+
+/** English singular/plural without a library: plural(1,"sale") → "1 sale". */
+function pluralEn(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`
 }
 
 function AnimatedCount({ value }: { value: number }) {
@@ -326,7 +336,15 @@ const STOCK_BUCKETS = [
 ] as const
 
 function StockPanel({ data }: { data: DashboardData }) {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  // Bangla-first labels (i18n.ts is shared; these dealer words lead).
+  const stockTitle = lang === "bn" ? t.overview.stock.title : "গোডাউন স্টক / Godown stock"
+  const bucketLabel = (labelKey: string) =>
+    labelKey === "empty"
+      ? lang === "bn"
+        ? "খালি বোতল"
+        : "খালি বোতল / Empty bottles"
+      : t.overview.stock[labelKey as "full" | "damaged" | "rejected"]
   const max = Math.max(1, ...STOCK_BUCKETS.map((b) => data.stock[b.key]), data.stock.newQty)
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
@@ -335,14 +353,14 @@ function StockPanel({ data }: { data: DashboardData }) {
           <span className="inline-flex rounded-xl bg-[#175c3a]/10 p-2 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400">
             <Package className="h-4 w-4" aria-hidden="true" />
           </span>
-          {t.overview.stock.title}
+          {stockTitle}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5 px-5 pb-5">
         {STOCK_BUCKETS.map((bucket) => (
           <div key={bucket.key}>
             <div className="flex items-baseline justify-between text-sm">
-              <span className="font-medium text-foreground/85">{t.overview.stock[bucket.labelKey]}</span>
+              <span className="font-medium text-foreground/85">{bucketLabel(bucket.labelKey)}</span>
               <span className={cn("text-base font-black tabular-nums", bucket.text)}>
                 <AnimatedCount value={data.stock[bucket.key]} />
               </span>
@@ -414,6 +432,15 @@ function MoneyRow({
 function MoneyPanel({ data }: { data: DashboardData }) {
   const { customerDue, supplierDue, month } = data
   const { lang, t } = useDashboardLanguage()
+  const customerDueLabel =
+    lang === "bn" ? t.overview.money.customerDueRow : "বাকি / Customer due outstanding"
+  const customersSalesLine =
+    lang === "bn"
+      ? t.overview.money.customersSalesLine(
+          formatCount(customerDue.customersWithDue, lang),
+          formatCount(customerDue.salesWithDue, lang)
+        )
+      : `${pluralEn(customerDue.customersWithDue, "customer")} · ${pluralEn(customerDue.salesWithDue, "sale")} with due`
   return (
     <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
       <CardHeader className="px-5 pt-5">
@@ -430,14 +457,9 @@ function MoneyPanel({ data }: { data: DashboardData }) {
             {t.overview.money.customersOweYou}
           </p>
           <dl className="mt-2">
-            <MoneyRow icon={Users} label={t.overview.money.customerDueRow} value={customerDue.outstandingDuePoisha} />
+            <MoneyRow icon={Users} label={customerDueLabel} value={customerDue.outstandingDuePoisha} />
           </dl>
-          <p className="mt-1 px-0 text-xs text-muted-foreground">
-            {t.overview.money.customersSalesLine(
-              formatCount(customerDue.customersWithDue, lang),
-              formatCount(customerDue.salesWithDue, lang)
-            )}
-          </p>
+          <p className="mt-1 px-0 text-xs text-muted-foreground">{customersSalesLine}</p>
         </div>
 
         <div className="border-t border-dashed border-border pt-4">
@@ -601,10 +623,12 @@ function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: nu
               <li key={item.productId}>
                 {item.sellable <= 0
                   ? t.overview.lowStock.out(`${item.brand} ${item.cylinderSizeKg}kg`)
-                  : t.overview.lowStock.line(
-                      `${item.brand} ${item.cylinderSizeKg}kg`,
-                      formatCount(item.sellable, lang)
-                    )}
+                  : lang === "en" && item.sellable === 1
+                    ? `${item.brand} ${item.cylinderSizeKg}kg — only 1 full cylinder left`
+                    : t.overview.lowStock.line(
+                        `${item.brand} ${item.cylinderSizeKg}kg`,
+                        formatCount(item.sellable, lang)
+                      )}
               </li>
             ))}
           </ul>
@@ -671,6 +695,56 @@ export function DashboardOverview() {
     }
   }, [state.status, toast, t])
 
+  // Today's-sales card: the total includes accessories, so the title
+  // must not claim "new cylinders" only. When the API sends the
+  // optional cylinder/accessory split, show it; older payloads without
+  // those fields fall back to the combined sale count.
+  const salesKpi = (data: DashboardData) => {
+    const sales = data.today.sales
+    const cylinderQty = sales.cylinderQuantity ?? sales.cylinderCount
+    const accessoryQty = sales.accessoryQuantity ?? sales.accessoryCount
+    const paid = formatTaka(sales.paidPoisha, lang)
+    const due = formatTaka(sales.duePoisha, lang)
+    let countPart: string
+    if (cylinderQty !== undefined || accessoryQty !== undefined) {
+      const parts: string[] = []
+      if (cylinderQty !== undefined)
+        parts.push(
+          lang === "bn"
+            ? `${formatCount(cylinderQty, lang)}টি সিলিন্ডার`
+            : pluralEn(cylinderQty, "cylinder")
+        )
+      if (accessoryQty !== undefined && accessoryQty > 0)
+        parts.push(
+          lang === "bn"
+            ? `${formatCount(accessoryQty, lang)}টি অ্যাক্সেসরি`
+            : pluralEn(accessoryQty, "accessory").replace("accessorys", "accessories")
+        )
+      countPart = parts.join(" · ")
+    } else {
+      countPart =
+        lang === "bn" ? `${formatCount(sales.count, lang)}টি বিক্রি` : pluralEn(sales.count, "sale")
+    }
+    return lang === "bn"
+      ? `${countPart} · ${paid} আদায় হয়েছে · ${due} বাকি`
+      : `${countPart} · ${paid} collected · ${due} বাকি / due`
+  }
+  const refillSub = (data: DashboardData) =>
+    lang === "bn"
+      ? t.overview.kpi.refillSub(
+          formatCount(data.today.refill.receiptCount, lang),
+          formatTaka(data.today.refill.chargePoisha, lang),
+          formatCount(data.today.refill.dispatchedQty, lang)
+        )
+      : `${pluralEn(data.today.refill.receiptCount, "plant receipt")} · charge ${formatTaka(data.today.refill.chargePoisha, lang)} · ${pluralEn(data.today.refill.dispatchedQty, "খালি বোতল / empty bottle")} sent`
+  const customerDueSub = (data: DashboardData) =>
+    lang === "bn"
+      ? t.overview.kpi.customerDueSub(
+          formatCount(data.customerDue.customersWithDue, lang),
+          formatCount(data.customerDue.salesWithDue, lang)
+        )
+      : `${pluralEn(data.customerDue.customersWithDue, "customer")} with বাকি / due across ${pluralEn(data.customerDue.salesWithDue, "sale")}`
+
   return (
     <div className="space-y-6">
       {/* One-time congratulations when a payment activates/extends the
@@ -710,14 +784,10 @@ export function DashboardOverview() {
           <HomeActions data={state.data} reloadTick={reloadTick} />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <KpiCard
-              title={t.overview.kpi.salesTitle}
+              title="আজকের বিক্রি / Today's sales"
               rawValue={state.data.today.sales.totalPoisha}
               format="taka"
-              sub={t.overview.kpi.salesSub(
-                formatCount(state.data.today.sales.count, lang),
-                formatTaka(state.data.today.sales.paidPoisha, lang),
-                formatTaka(state.data.today.sales.duePoisha, lang)
-              )}
+              sub={salesKpi(state.data)}
               icon={CircleDollarSign}
               accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
               barClass="bg-[#175c3a] dark:bg-green-500"
@@ -727,24 +797,17 @@ export function DashboardOverview() {
               title={t.overview.kpi.refillTitle}
               rawValue={state.data.today.refill.cylindersReceived}
               format="count"
-              sub={t.overview.kpi.refillSub(
-                formatCount(state.data.today.refill.receiptCount, lang),
-                formatTaka(state.data.today.refill.chargePoisha, lang),
-                formatCount(state.data.today.refill.dispatchedQty, lang)
-              )}
+              sub={refillSub(state.data)}
               icon={Repeat}
               accent="bg-[#e9a13b]/15 text-[#9a6a14] dark:text-amber-300"
               barClass="bg-[#e9a13b]"
               delay={90}
             />
             <KpiCard
-              title={t.overview.kpi.customerDueTitle}
+              title={lang === "bn" ? t.overview.kpi.customerDueTitle : "বাকি পাওনা / Customer due outstanding"}
               rawValue={state.data.customerDue.outstandingDuePoisha}
               format="taka"
-              sub={t.overview.kpi.customerDueSub(
-                formatCount(state.data.customerDue.customersWithDue, lang),
-                formatCount(state.data.customerDue.salesWithDue, lang)
-              )}
+              sub={customerDueSub(state.data)}
               icon={Users}
               accent="bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-400"
               barClass="bg-[#b3271e] dark:bg-red-500"

@@ -219,6 +219,19 @@ const BUCKETS = [
 ] as const
 
 /**
+ * Bangla-first bucket label: empties are "খালি বোতল" in dealer words,
+ * not just "Empty". Other buckets keep the dictionary label.
+ */
+function bucketLabel(
+  labelKey: (typeof BUCKETS)[number]["labelKey"],
+  lang: string,
+  dictLabel: string
+): string {
+  if (labelKey !== "empty") return dictLabel
+  return lang === "bn" ? "খালি বোতল" : "খালি বোতল / Empty bottles"
+}
+
+/**
  * Stock — current buckets per product from the Step 9 current-stock
  * report (New kept separate), one-time opening stock where the API's
  * rule allows it (all four refill buckets still zero), and the
@@ -402,7 +415,9 @@ export function StockPage() {
         >
           <div className="relative space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <p className="text-sm font-bold">{t.pages.stock.totalLabel}</p>
+              <p className="text-sm font-bold">
+                {lang === "bn" ? t.pages.stock.totalLabel : "গোডাউনে মোট সিলিন্ডার / Total cylinders in godown"}
+              </p>
               <p className="text-3xl leading-none font-black text-[#e9a13b] tabular-nums">
                 <BucketCount value={grandTotal} />
               </p>
@@ -447,7 +462,7 @@ export function StockPage() {
                     className={cn("size-1.5 shrink-0 rounded-full", BUCKET_BAR_BRIGHT[bucket.key])}
                     aria-hidden="true"
                   />
-                  {t.common.buckets[bucket.labelKey]}:{" "}
+                  {bucketLabel(bucket.labelKey, lang, t.common.buckets[bucket.labelKey])}:{" "}
                   <strong className="text-[#e9a13b]">
                     <BucketCount value={data.totals[bucket.key]} />
                   </strong>
@@ -508,7 +523,9 @@ export function StockPage() {
                     <li key={row.productId}>
                       {sellable <= 0
                         ? t.overview.lowStock.out(label)
-                        : t.overview.lowStock.line(label, formatCount(sellable, lang))}
+                        : lang === "en" && sellable === 1
+                          ? `${label} — only 1 full cylinder left`
+                          : t.overview.lowStock.line(label, formatCount(sellable, lang))}
                     </li>
                   )
                 })}
@@ -613,7 +630,8 @@ export function StockPage() {
                           </span>
                         </h3>
                         <p className="shrink-0 text-sm text-muted-foreground">
-                          {t.pages.stock.totalLabel}:{" "}
+                          {/* Accessories are not cylinders — plain stock count. */}
+                          স্টক / Stock:{" "}
                           <strong className="text-base font-black text-foreground tabular-nums">
                             <BucketCount value={row.accessoryQty ?? 0} />
                           </strong>
@@ -644,7 +662,7 @@ export function StockPage() {
                         )}
                       </h3>
                       <p className="shrink-0 text-sm text-muted-foreground">
-                        {t.pages.stock.totalLabel}:{" "}
+                        {lang === "bn" ? t.pages.stock.totalLabel : "মোট সিলিন্ডার / Total cylinders"}:{" "}
                         <strong className="text-base font-black text-foreground tabular-nums">
                           <BucketCount value={total} />
                         </strong>
@@ -691,7 +709,7 @@ export function StockPage() {
                           <BucketRow
                             key={bucket.key}
                             bucketKey={bucket.key}
-                            label={t.common.buckets[bucket.labelKey]}
+                            label={bucketLabel(bucket.labelKey, lang, t.common.buckets[bucket.labelKey])}
                             value={row[bucket.key]}
                             max={max}
                           />

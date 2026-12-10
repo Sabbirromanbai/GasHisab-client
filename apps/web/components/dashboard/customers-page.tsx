@@ -5,6 +5,7 @@ import { Check, LoaderCircle, MapPin, MessageCircle, Navigation, Phone, Plus, Se
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  ApiError,
   createCustomer,
   customerMapsUrl,
   deactivateCustomer,
@@ -17,7 +18,9 @@ import {
   formatCount,
   formatTaka,
   newIdempotencyKey,
+  recordOpeningDuePayment,
   recordSalePayment,
+  takaToPoisha,
   updateCustomer,
   type BottlesOutRow,
   type Customer,
@@ -65,6 +68,18 @@ function intlPhone(raw?: string | null): string | null {
   if (digits.startsWith("880")) return digits
   if (digits.startsWith("0")) return `880${digits.slice(1)}`
   return digits
+}
+
+/** "1 sale", never "1 sales" — Bangla count in Bangla UI. */
+function salesCountLabel(count: number, lang: string): string {
+  if (lang === "bn") return `${formatCount(count, "bn")}টি বিক্রি`
+  return count === 1 ? "1 sale" : `${formatCount(count, "en")} sales`
+}
+
+/** "1 bottle out", never "1 bottles out". */
+function bottlesOutLabel(count: number, lang: string): string {
+  if (lang === "bn") return `${formatCount(count, "bn")}টা বোতল বাইরে`
+  return count === 1 ? "1 bottle out" : `${formatCount(count, "en")} bottles out`
 }
 
 /**
@@ -227,14 +242,34 @@ export function CustomersPage() {
   const [dues, setDues] = React.useState<Record<string, CustomerDue | null>>({})
 
   React.useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300)
+    const timer = window.setTimeout(() => {
+      const next = searchInput.trim()
+      if (next !== search) {
+        setRefreshing(true)
+        setSearch(next)
+      }
+    }, 300)
     return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput])
 
-  const { data, error, loading, reload } = useApiData(
+  const [refreshing, setRefreshing] = React.useState(false)
+  const { data, error, loading, reload: reloadRaw } = useApiData(
     (signal) => fetchCustomers({ search: search || undefined, limit: 50, signal }),
     [search]
   )
+  // useApiData keeps the previous list while refetching, so right after
+  // a save the dealer saw the old (or empty) list for seconds and
+  // thought the save was lost. Track the refetch: show loading instead
+  // of the empty state, and clear stale dues so old বাকি never shows.
+  React.useEffect(() => {
+    if (data || error) setRefreshing(false)
+  }, [data, error])
+  const reload = React.useCallback(() => {
+    setRefreshing(true)
+    setDues({})
+    reloadRaw()
+  }, [reloadRaw])
 
   // Due per listed customer — the list endpoint carries no due field, so
   // each customer's due is read from its own endpoint (parallel, failures
@@ -299,9 +334,9 @@ export function CustomersPage() {
         />
       </div>
 
-      {loading && <SkeletonRows />}
+      {(loading || refreshing) && <SkeletonRows rows={2} />}
       {error && <ErrorState onRetry={reload} />}
-      {data && data.customers.length === 0 && (
+      {data && data.customers.length === 0 && !refreshing && (
         <EmptyState
           icon={UserRound}
           title={search ? t.pages.customers.noResults : t.pages.customers.emptyTitle}
@@ -334,7 +369,7 @@ export function CustomersPage() {
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-bold">{row.name}</span>
                   <span className="text-sm font-black text-amber-700 tabular-nums dark:text-amber-300">
-                    {t.pages.customers.bottlesOutCount(formatCount(row.totalOut, lang))}
+                    {bottlesOutLabel(row.totalOut, lang)}
                   </span>
                   <span className="w-full truncate text-xs text-muted-foreground">
                     {row.breakdown
@@ -352,7 +387,7 @@ export function CustomersPage() {
       )}
 
       {data && data.customers.length > 0 && (
-        <ul className="space-y-3" role="list">
+        <ul className={cn("space-y-3", refreshing && "pointer-events-none opacity-60")} role="list" aria-busy={refreshing}>
           {data.customers.map((customer, i) => {
             const due = dues[customer._id]
             const isSelected = customer._id === selectedId
@@ -385,12 +420,12 @@ export function CustomersPage() {
                         </span>
                         {due && (
                           <span className="mt-1 block text-xs text-muted-foreground">
-                            {t.pages.customers.salesCount(formatCount(due.salesCount, lang))}
+                            {salesCountLabel(due.salesCount, lang)}
                           </span>
                         )}
                         {custody && custody.totalOut > 0 && (
                           <span className="mt-1 block text-xs font-semibold text-amber-700 dark:text-amber-300">
-                            {t.pages.customers.bottlesOutCount(formatCount(custody.totalOut, lang))}
+                            {bottlesOutLabel(custody.totalOut, lang)}
                           </span>
                         )}
                       </span>
@@ -474,6 +509,7 @@ function CustomerForm({
   const [notes, setNotes] = React.useState(initial?.notes ?? "")
   const [location, setLocation] = React.useState<CustomerLocation | null>(initial?.location ?? null)
   const [mapsLink, setMapsLink] = React.useState(initial?.location?.mapsUrl ?? "")
+  const [openingDueTaka, setOpeningDueTaka] = React.useState("")
   const [locating, setLocating] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [nameError, setNameError] = React.useState(false)
@@ -482,6 +518,12 @@ function CustomerForm({
     event.preventDefault()
     if (!name.trim()) {
       setNameError(true)
+      return
+    }
+    const openingDuePoisha =
+      !initial && openingDueTaka.trim() !== "" ? takaToPoisha(openingDueTaka) : 0
+    if (openingDuePoisha === null || openingDuePoisha < 0) {
+      toast.error("আগের বাকির টাকাটা ঠিক করে লিখুন। (Check the opening due amount.)")
       return
     }
     setBusy(true)
@@ -500,6 +542,44 @@ function CustomerForm({
       if (initial) {
         await updateCustomer(initial._id, payload)
         toast.success(t.pages.customers.updatedToast)
+      } else if (openingDuePoisha > 0) {
+        // আগের বাকি (opening due): api.ts createCustomer has no such
+        // field yet, so send openingDuePoisha (integer poisha, same
+        // naming as outstandingDuePoisha) as an extension and verify
+        // the server kept it. If it rejects or ignores the field,
+        // still create the customer but warn plainly — never let the
+        // dealer believe a due was saved when it was not.
+        // COORDINATOR: add openingDuePoisha to api.ts createCustomer
+        // input + Customer type once the server accepts it.
+        type CreateInput = Parameters<typeof createCustomer>[0] & {
+          openingDuePoisha?: number
+        }
+        let savedDue = false
+        try {
+          const created = (await createCustomer({
+            ...payload,
+            openingDuePoisha,
+          } as CreateInput)) as Awaited<ReturnType<typeof createCustomer>> & {
+            openingDuePoisha?: number
+          }
+          savedDue = created.openingDuePoisha === openingDuePoisha
+        } catch (error) {
+          // Only a validation rejection (400/422) proves the customer
+          // was NOT created, so only then is a retry without the due
+          // safe — any other failure might have saved it already.
+          if (error instanceof ApiError && (error.status === 400 || error.status === 422)) {
+            await createCustomer(payload)
+          } else {
+            throw error
+          }
+        }
+        if (savedDue) {
+          toast.success(t.pages.customers.addedToast)
+        } else {
+          toast.error(
+            "কাস্টমার যোগ হয়েছে, কিন্তু আগের বাকি সেভ হয়নি — বাকিটা আলাদা করে লিখে রাখুন। (Customer added, opening due not saved yet.)"
+          )
+        }
       } else {
         await createCustomer(payload)
         toast.success(t.pages.customers.addedToast)
@@ -533,6 +613,20 @@ function CustomerForm({
       <Field label={t.pages.customers.addressLabel}>
         <input className={INPUT_CLASS} value={address} onChange={(event) => setAddress(event.target.value)} />
       </Field>
+      {!initial && (
+        <Field
+          label="আগের বাকি (Opening due, optional)"
+          hint="আগে থেকে এই কাস্টমারের বাকি থাকলে টাকাটা লিখুন — না থাকলে খালি রাখুন।"
+        >
+          <input
+            className={INPUT_CLASS}
+            value={openingDueTaka}
+            onChange={(event) => setOpeningDueTaka(event.target.value)}
+            inputMode="decimal"
+            placeholder="0"
+          />
+        </Field>
+      )}
       <div className="rounded-2xl border border-[#175c3a]/20 bg-gradient-to-br from-[#175c3a]/[0.06] via-transparent to-[#e9a13b]/[0.08] p-4 dark:border-green-300/20">
         <p className="flex items-center gap-2 text-[13px] font-bold text-foreground/90">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#175c3a] text-white shadow-[0_8px_18px_-8px_rgb(23_92_58/0.8)] dark:bg-green-700">
@@ -634,7 +728,8 @@ function CustomerDetail({
   const [confirmingDeactivate, setConfirmingDeactivate] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
-  const { data, error, loading, reload } = useApiData(
+  const [refreshing, setRefreshing] = React.useState(false)
+  const { data, error, loading, reload: reloadRaw } = useApiData(
     async (signal) => {
       // Partial-load resilience: due / sales / payments degrade
       // independently — one failure shows the rest under a notice
@@ -677,6 +772,16 @@ function CustomerDetail({
     },
     [customer._id]
   )
+
+  // Same stale-UI guard as the list: after collecting বাকি, show
+  // loading until fresh figures land instead of the old due.
+  React.useEffect(() => {
+    if (data || error) setRefreshing(false)
+  }, [data, error])
+  const reload = React.useCallback(() => {
+    setRefreshing(true)
+    reloadRaw()
+  }, [reloadRaw])
 
   const deactivate = async () => {
     setBusy(true)
@@ -726,7 +831,7 @@ function CustomerDetail({
         </div>
       </div>
 
-      {loading && (
+      {(loading || refreshing) && (
         <div className="mt-5">
           <SkeletonRows rows={2} />
         </div>
@@ -749,7 +854,7 @@ function CustomerDetail({
             {[
               { label: t.pages.customers.totalSold, value: data.due.totalSoldPoisha },
               { label: t.pages.customers.totalPaid, value: data.due.totalPaidPoisha },
-              { label: t.pages.customers.outstanding, value: data.due.outstandingDuePoisha },
+              { label: "বাকি পাওনা (Due)", value: data.due.outstandingDuePoisha },
             ].map((stat) => (
               <div key={stat.label} className="rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]">
                 <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
@@ -766,7 +871,7 @@ function CustomerDetail({
             <div className="mt-4 rounded-2xl border border-amber-600/30 bg-amber-50 px-4 py-3 dark:bg-amber-950/20">
               <p className="text-sm font-black text-amber-800 dark:text-amber-200">
                 {t.pages.customers.bottlesOut}:{" "}
-                {t.pages.customers.bottlesOutCount(formatCount(data.custody.totalOut, lang))}
+                {bottlesOutLabel(data.custody.totalOut, lang)}
               </p>
               <p className="mt-0.5 text-sm text-muted-foreground">
                 {data.custody.breakdown
@@ -796,6 +901,17 @@ function CustomerDetail({
                 <StatementButton customer={customer} due={data.due} custody={data.custody} />
               </div>
             </div>
+          )}
+
+          {(data.due.openingDueRemainingPoisha ?? 0) > 0 && (
+            <OpeningDueCollect
+              customerId={customer._id}
+              remainingPoisha={data.due.openingDueRemainingPoisha ?? 0}
+              onPaid={() => {
+                reload()
+                onChanged()
+              }}
+            />
           )}
 
           <h3 className="mt-6 text-sm font-bold tracking-wide">{t.pages.customers.detailSales}</h3>
@@ -870,6 +986,70 @@ function CustomerDetail({
   )
 }
 
+
+function OpeningDueCollect({
+  customerId,
+  remainingPoisha,
+  onPaid,
+}: {
+  customerId: string
+  remainingPoisha: number
+  onPaid: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [collecting, setCollecting] = React.useState(false)
+  const submit = async (amountPoisha: number, method: PaymentMethod) => {
+    try {
+      await recordOpeningDuePayment(customerId, {
+        amountPoisha,
+        method,
+        idempotencyKey: newIdempotencyKey("openingdue"),
+      })
+      toast.success(t.pages.customers.paymentRecorded)
+      setCollecting(false)
+      onPaid()
+    } catch {
+      toast.error(t.common.somethingWrong)
+    }
+  }
+  return (
+    <div className="mt-4 rounded-2xl border border-border/60 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold">
+          আগের বাকি (Opening due):{" "}
+          <strong className="tabular-nums">{formatTaka(remainingPoisha, lang)}</strong>
+        </p>
+        {!collecting && (
+          <button
+            type="button"
+            onClick={() => setCollecting(true)}
+            className="text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
+          >
+            {t.pages.customers.payForSale}
+          </button>
+        )}
+      </div>
+      {collecting && (
+        <div className="mt-3 border-t border-dashed border-border pt-3">
+          <PaymentForm
+            maxPoisha={remainingPoisha}
+            onSubmit={submit}
+            submitLabel={t.common.recordPayment}
+          />
+          <button
+            type="button"
+            onClick={() => setCollecting(false)}
+            className="mt-2 text-sm font-semibold text-muted-foreground hover:underline"
+          >
+            {t.common.cancel}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
@@ -911,7 +1091,7 @@ function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
           {t.common.paid}: <strong>{formatTaka(sale.paidAmount, lang)}</strong>
         </span>
         <span>
-          {t.common.due}: <strong>{formatTaka(sale.dueAmount, lang)}</strong>
+          বাকি (Due): <strong>{formatTaka(sale.dueAmount, lang)}</strong>
         </span>
         {sale.dueAmount > 0 && !collecting && (
           <button

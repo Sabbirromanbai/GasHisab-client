@@ -43,7 +43,9 @@ import { formatDate } from "./ui-bits"
 // Every module screen exists — no dead links. Labels come from the
 // dashboard dictionary (t.nav.<key>).
 const navigation = [
-  { key: "overview", href: "/dashboard", icon: LayoutDashboard },
+  // Overview matches EXACTLY: its href is the parent of every other
+  // section, so prefix matching would keep it highlighted everywhere.
+  { key: "overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   { key: "customers", href: "/dashboard/customers", icon: Users },
   { key: "sales", href: "/dashboard/sales", icon: ShoppingCart },
   { key: "purchases", href: "/dashboard/purchases", icon: Truck },
@@ -422,7 +424,10 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           <ul className="space-y-1" role="list">
             {visibleNavigation.map((item) => {
               const label = t.nav[item.key]
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+              const isActive =
+                "exact" in item && item.exact
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(item.href + "/")
               return (
                 <li key={item.key} className="relative">
                   <Link

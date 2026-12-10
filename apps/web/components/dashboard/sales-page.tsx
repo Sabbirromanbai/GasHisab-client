@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { MessageCircle, Package, Plus, Printer, Receipt, ShoppingCart, Trash2, Wrench } from "lucide-react"
+import { MessageCircle, Package, Plus, Printer, Receipt, Search, ShoppingCart, Trash2, Wrench } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -61,7 +61,10 @@ import {
  * credited to empty stock by the backend's exchange rule.
  */
 export function SalesPage() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  const [search, setSearch] = React.useState("")
+  const [dueOnly, setDueOnly] = React.useState(false)
+  const [refreshing, setRefreshing] = React.useState(false)
   const [formOpen, setFormOpen] = React.useState(false)
   const [receiptSale, setReceiptSale] = React.useState<Sale | null>(null)
   const [businessName, setBusinessName] = React.useState("")
@@ -78,7 +81,7 @@ export function SalesPage() {
     return () => controller.abort()
   }, [])
 
-  const { data, error, loading, reload } = useApiData(
+  const { data, error, loading, reload: reloadRaw } = useApiData(
     async (signal) => {
       // The sales list is primary: its failure is the page error state.
       // Customers/products only feed the sale form, so a failure there
@@ -110,6 +113,17 @@ export function SalesPage() {
     []
   )
 
+  // useApiData keeps the previous list while refetching — after a sale
+  // or payment the dealer saw stale figures for seconds. Show loading
+  // (and never the empty state) until fresh data lands.
+  React.useEffect(() => {
+    if (data || error) setRefreshing(false)
+  }, [data, error])
+  const reload = React.useCallback(() => {
+    setRefreshing(true)
+    reloadRaw()
+  }, [reloadRaw])
+
   const customerName = React.useCallback(
     (id?: string | null) => {
       if (!id) return null
@@ -117,6 +131,17 @@ export function SalesPage() {
     },
     [data]
   )
+
+  const visibleSales = React.useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return (data?.sales ?? []).filter((sale) => {
+      if (dueOnly && sale.dueAmount <= 0) return false
+      if (!query) return true
+      const name = (customerName(sale.customerId) ?? "").toLowerCase()
+      return name.includes(query) || sale.invoiceNumber.toLowerCase().includes(query)
+    })
+  }, [data, search, dueOnly, customerName])
+  const filtering = search.trim() !== "" || dueOnly
 
   return (
     <div className="space-y-6">
@@ -131,10 +156,41 @@ export function SalesPage() {
         }
       />
 
-      {loading && <SkeletonRows />}
+      {data && data.sales.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              className={cn(INPUT_CLASS, "pl-10")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="কাস্টমার বা ইনভয়েস খুঁজুন (Search customer / invoice)"
+              aria-label="কাস্টমার বা ইনভয়েস খুঁজুন (Search customer / invoice)"
+            />
+          </div>
+          <button
+            type="button"
+            aria-pressed={dueOnly}
+            onClick={() => setDueOnly((v) => !v)}
+            className={cn(
+              "min-h-11 shrink-0 rounded-full px-4 py-2 text-sm font-bold ring-1 ring-inset transition-all",
+              dueOnly
+                ? "bg-[#b3271e] text-white ring-[#b3271e]"
+                : "bg-card text-foreground ring-border hover:bg-accent"
+            )}
+          >
+            শুধু বাকি (Due only)
+          </button>
+        </div>
+      )}
+
+      {(loading || refreshing) && <SkeletonRows rows={2} />}
       {error && <ErrorState onRetry={reload} />}
       {data && data.partial && <PartialNotice onRetry={reload} />}
-      {data && data.sales.length === 0 && data.products.length === 0 && (
+      {data && data.sales.length === 0 && data.products.length === 0 && !refreshing && (
         <EmptyState
           icon={Package}
           title={t.pages.sales.noProductsTitle}
@@ -146,7 +202,7 @@ export function SalesPage() {
           }
         />
       )}
-      {data && data.sales.length === 0 && data.products.length > 0 && (
+      {data && data.sales.length === 0 && data.products.length > 0 && !refreshing && (
         <EmptyState
           icon={ShoppingCart}
           title={t.pages.sales.emptyTitle}
@@ -160,9 +216,29 @@ export function SalesPage() {
         />
       )}
 
-      {data && data.sales.length > 0 && (
-        <ul className="space-y-3" role="list">
-          {data.sales.map((sale, i) => (
+      {data && data.sales.length > 0 && visibleSales.length === 0 && !refreshing && (
+        <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground dark:bg-white/[0.04]">
+          {dueOnly && search.trim() === ""
+            ? "বাকি আছে এমন বিক্রি নেই। (No sales with due.)"
+            : "এই খোঁজে কোনো বিক্রি পাওয়া যায়নি। (No matching sale.)"}
+        </p>
+      )}
+      {data && visibleSales.length > 0 && (
+        <>
+          <p className="text-sm font-semibold text-muted-foreground">
+            {lang === "bn"
+              ? `${formatCount(visibleSales.length, lang)}টি বিক্রি`
+              : visibleSales.length === 1
+                ? "1 sale"
+                : `${formatCount(visibleSales.length, lang)} sales`}
+            {filtering ? " · ফিল্টার করা (filtered)" : ""}
+          </p>
+          <ul
+            className={cn("space-y-3", refreshing && "pointer-events-none opacity-60")}
+            role="list"
+            aria-busy={refreshing}
+          >
+            {visibleSales.map((sale, i) => (
             <SaleRow
               key={sale._id}
               sale={sale}
@@ -170,9 +246,10 @@ export function SalesPage() {
               customerName={customerName(sale.customerId)}
               onChanged={reload}
               onReceipt={() => setReceiptSale(sale)}
-            />
-          ))}
-        </ul>
+              />
+            ))}
+          </ul>
+        </>
       )}
 
       {data && (
@@ -233,11 +310,36 @@ function SaleReceipt({
   customerPhone: string | null
 }) {
   const { lang, t } = useDashboardLanguage()
+  const [payments, setPayments] = React.useState<
+    Awaited<ReturnType<typeof fetchSalePayments>> | null
+  >(null)
 
   React.useEffect(() => {
     document.body.classList.add("gh-print-receipt")
     return () => document.body.classList.remove("gh-print-receipt")
   }, [])
+
+  // Payment method(s) live on the payment records, not the sale.
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchSalePayments(sale._id, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setPayments(rows)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPayments([])
+      })
+    return () => controller.abort()
+  }, [sale._id])
+
+  const emptiesReturned = sale.items.reduce(
+    (sum, item) => sum + (item.returnedEmptyQty ?? 0),
+    0
+  )
+  const methodLabel =
+    payments && payments.length > 0
+      ? [...new Set(payments.map((payment) => t.common.methods[payment.method]))].join(", ")
+      : null
 
   const digits = (customerPhone ?? "").replace(/\D/g, "")
   const intl = digits.startsWith("880")
@@ -252,9 +354,14 @@ function SaleReceipt({
       (item) =>
         `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
     ),
+    ...(customerName ? [`কাস্টমার (Customer): ${customerName}`] : []),
+    ...(customerPhone ? [`মোবাইল (Phone): ${customerPhone}`] : []),
+    ...(emptiesReturned > 0
+      ? [`খালি বোতল ফেরত (Empties returned): ${formatCount(emptiesReturned, lang)}টা`]
+      : []),
     `${t.common.total}: ${formatTaka(sale.total, lang)}`,
-    `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}`,
-    `${t.common.due}: ${formatTaka(sale.dueAmount, lang)}`,
+    `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}${methodLabel ? ` (${methodLabel})` : ""}`,
+    `বাকি (Due): ${formatTaka(sale.dueAmount, lang)}`,
     t.pages.sales.receiptThanks,
   ]
   const whatsappHref = intl
@@ -272,6 +379,7 @@ function SaleReceipt({
         </p>
         <p className="text-center text-sm text-muted-foreground">
           {customerName ?? t.common.walkIn}
+          {customerPhone ? ` · ${customerPhone}` : ""}
         </p>
         <ul className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-sm" role="list">
           {sale.items.map((item) => (
@@ -280,6 +388,9 @@ function SaleReceipt({
                 {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
                 <span className="block text-xs text-muted-foreground">
                   {formatTaka(item.unitPrice, lang)} · {t.pages.sales.receiptEach}
+                  {item.returnedEmptyQty
+                    ? ` · খালি বোতল ফেরত ${formatCount(item.returnedEmptyQty, lang)}টা`
+                    : ""}
                 </span>
               </span>
               <span className="font-bold tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
@@ -301,12 +412,21 @@ function SaleReceipt({
             <dt>{t.common.total}</dt>
             <dd>{formatTaka(sale.total, lang)}</dd>
           </div>
+          {emptiesReturned > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">খালি বোতল ফেরত (Empties)</dt>
+              <dd>{formatCount(emptiesReturned, lang)}টা</dd>
+            </div>
+          )}
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">{t.common.paid}</dt>
+            <dt className="text-muted-foreground">
+              {t.common.paid}
+              {methodLabel ? ` · ${methodLabel}` : ""}
+            </dt>
             <dd>{formatTaka(sale.paidAmount, lang)}</dd>
           </div>
           <div className="flex justify-between font-bold">
-            <dt>{t.common.due}</dt>
+            <dt>বাকি (Due)</dt>
             <dd>{formatTaka(sale.dueAmount, lang)}</dd>
           </div>
         </dl>
@@ -416,7 +536,7 @@ function SaleRow({
               {t.common.paid}: <strong>{formatTaka(sale.paidAmount, lang)}</strong>
             </span>
             <span>
-              {t.common.due}: <strong>{formatTaka(sale.dueAmount, lang)}</strong>
+              বাকি (Due): <strong>{formatTaka(sale.dueAmount, lang)}</strong>
             </span>
           </span>
         </button>
@@ -463,6 +583,26 @@ function SaleRow({
   )
 }
 
+/**
+ * Stock hint that always says WHICH pool and, at zero, WHY and what to
+ * do — never a bare "In stock: 0" that leaves the dealer guessing.
+ */
+function stockHint(line: SaleLine, available: number, lang: "en" | "bn", accessory = false): string {
+  const count = formatCount(available, lang)
+  if (available > 0) {
+    if (accessory) return `মজুদ আছে: ${count}টা (In stock)`
+    const pool = line.source === "refill" ? "ভরা বোতল" : "নতুন বোতল"
+    return `মজুদ আছে: ${count}টা (${pool} · In stock)`
+  }
+  if (accessory) {
+    return "স্টক নেই — Products পেজ থেকে এই জিনিসের স্টক যোগ করুন। (Out of stock.)"
+  }
+  if (line.source === "refill") {
+    return "স্টক নেই — ভরা বোতল মজুদে নেই। আগে Refill ফেরত আনুন বা কেনা থেকে স্টক আনুন, অথবা New বেছে দেখুন। (No refilled stock.)"
+  }
+  return "স্টক নেই — নতুন বোতল মজুদে নেই। আগে কেনা (Purchase) থেকে স্টক আনুন, অথবা Refill বেছে দেখুন। (No new stock.)"
+}
+
 interface SaleLine {
   productId: string
   qty: string
@@ -492,7 +632,7 @@ function SaleForm({
   const [customerId, setCustomerId] = React.useState("")
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<SaleLine[]>([
-    { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" },
+    { productId: "", qty: "1", priceTaka: "", returnedQty: "1", source: "refill" },
   ])
   const [paidNow, setPaidNow] = React.useState("")
   const [method, setMethod] = React.useState<PaymentMethod>("cash")
@@ -530,7 +670,18 @@ function SaleForm({
           if (product?.kind === "accessory") {
             next.source = "new"
             next.returnedQty = "0"
+          } else if (product) {
+            // Refill/exchange is the dealer's main sale — default to it
+            // (empty back for every full one) whenever a cylinder is picked.
+            next.source = "refill"
+            const qty = Number(next.qty)
+            if (Number.isSafeInteger(qty) && qty >= 0) next.returnedQty = String(qty)
           }
+        }
+        // Keep খালি ফেরত in step with qty on a refill line while the
+        // dealer has not edited the return count away from qty.
+        if (patch.qty !== undefined && next.source === "refill" && line.returnedQty === line.qty) {
+          next.returnedQty = patch.qty
         }
         // An exchange sale hands an empty back for every full one —
         // prefill the return with the line quantity (still editable).
@@ -618,6 +769,12 @@ function SaleForm({
       // a separate record), so the display copy carries the truth.
       onCreated?.({
         ...sale,
+        // Keep খালি বোতল ফেরত on the receipt even if the create
+        // response omits returnedEmptyQty on its items.
+        items: sale.items.map((item, i) => ({
+          ...item,
+          returnedEmptyQty: item.returnedEmptyQty ?? items[i]?._returned ?? 0,
+        })),
         paidAmount: paidRecorded,
         dueAmount: sale.total - paidRecorded,
       })
@@ -725,7 +882,7 @@ function SaleForm({
                 {t.pages.sales.sourceLabel}
               </p>
               <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label={t.pages.sales.sourceLabel}>
-                {(["new", "refill"] as const).map((source) => (
+                {(["refill", "new"] as const).map((source) => (
                   <button
                     key={source}
                     type="button"
@@ -738,10 +895,13 @@ function SaleForm({
                         : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
                     )}
                   >
-                    {t.pages.sales.sources[source]}
+                    {source === "refill" ? "Refill (বদলি)" : "New (নতুন বোতল)"}
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                Refill = খালি বোতল ফেরত দিয়ে ভরা নেওয়া; New = নতুন বোতলসহ কেনা।
+              </p>
                 </>
               )}
               <div className={cn("mt-3 grid gap-2.5", isAccessory(line) ? "grid-cols-2" : "grid-cols-3")}>
@@ -762,7 +922,7 @@ function SaleForm({
                   />
                 </Field>
                 {!isAccessory(line) && (
-                  <Field label={t.pages.sales.returnedLabel}>
+                  <Field label="খালি বোতল ফেরত (Empties)">
                     <input
                       className={INPUT_CLASS}
                       inputMode="numeric"
@@ -774,9 +934,16 @@ function SaleForm({
               </div>
               {(availableFor(line) !== null || linePoisha(line) > 0) && (
                 <div className="mt-2 flex items-baseline justify-between gap-3">
-                  <span className="text-xs font-semibold text-muted-foreground">
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      availableFor(line) === 0
+                        ? "text-[#b3271e] dark:text-red-300"
+                        : "text-muted-foreground"
+                    )}
+                  >
                     {availableFor(line) !== null &&
-                      t.pages.sales.availableLabel(formatCount(availableFor(line)!, lang))}
+                      stockHint(line, availableFor(line)!, lang, isAccessory(line))}
                   </span>
                   {linePoisha(line) > 0 && (
                     <span className="text-sm font-bold tabular-nums">
@@ -793,7 +960,7 @@ function SaleForm({
           onClick={() =>
             setLines((current) => [
               ...current,
-              { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" as const },
+              { productId: "", qty: "1", priceTaka: "", returnedQty: "1", source: "refill" as const },
             ])
           }
           className="mt-3 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"
