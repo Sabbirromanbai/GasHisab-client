@@ -101,11 +101,14 @@ function formatPct(pct: number, lang: Lang): string {
  * dangling separators cleaned. Returns "" when nothing real is left,
  * so the caller can fall back to a proper label.
  */
-function cleanText(value: unknown): string {
+function cleanText(value: unknown, replacement = ""): string {
   if (typeof value !== "string") return ""
   return value
-    .replace(/\bundefined\b/gi, "")
-    .replace(/\bnull\b/gi, "")
+    // Old stored alerts can carry a broken label like "undefinedkg"
+    // (no word boundary before "kg") — strip the whole token, or swap
+    // in the real product name when the caller knows it.
+    .replace(/\b(?:undefined|null)(?:\s+(?:undefined|null))?\s*kg\b/gi, replacement)
+    .replace(/\b(?:undefined|null)\b/gi, replacement)
     .replace(/\s+/g, " ")
     .replace(/\s+([·.,:;])/g, "$1")
     .replace(/^[\s·,:;-]+/, "")
@@ -306,8 +309,8 @@ function AlertCard({
   // rebuild the product name from the payload when it provides one.
   const dataRecord = data as Record<string, unknown>
   const productName = item.type === "low_stock" ? alertProductName(dataRecord) : ""
-  const title = cleanText(item.title) || productName || t.alerts.types[item.type]
-  const body = cleanText(item.body)
+  const title = cleanText(item.title, productName) || productName || t.alerts.types[item.type]
+  const body = cleanText(item.body, productName)
   const customerName = cleanText(dataRecord.customerName)
 
   // Report summary rows — only the numbers the backend actually sent.
