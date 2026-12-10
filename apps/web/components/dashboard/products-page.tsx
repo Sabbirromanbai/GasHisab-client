@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Package, Pencil, Plus, Trash2 } from "lucide-react"
+import { Package, Pencil, Plus, Trash2, Wrench } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -12,13 +12,18 @@ import {
   fetchBrands,
   fetchCylinderSizes,
   fetchProducts,
+  fetchReport,
+  formatCount,
   formatTaka,
   poishaToTakaInput,
+  recordStockAdjustment,
   takaToPoisha,
   updateProduct,
   type CatalogBrand,
   type CylinderSize,
   type Product,
+  type StockRow,
+  type StockTotals,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { apiErrorMessage } from "@/lib/errors"
@@ -35,6 +40,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  productLabel,
   PartialNotice,
   SELECT_CLASS,
   Sheet,
@@ -142,16 +148,18 @@ export function ProductsPage() {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [formOpen, setFormOpen] = React.useState(false)
+  const [accessoryFormOpen, setAccessoryFormOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<Product | null>(null)
   const [deleting, setDeleting] = React.useState<Product | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
-      const [productsResult, brandsResult, sizesResult] = await Promise.allSettled([
+      const [productsResult, brandsResult, sizesResult, stockResult] = await Promise.allSettled([
         fetchProducts(signal),
         fetchBrands(signal),
         fetchCylinderSizes(signal),
+        fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 200, signal }),
       ])
       // The product list is the page's reason to exist — its failure is
       // the full error state. Brands/sizes only feed the create form, so
@@ -161,7 +169,11 @@ export function ProductsPage() {
         products: productsResult.value,
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         sizes: sizesResult.status === "fulfilled" ? sizesResult.value : [],
-        partial: brandsResult.status === "rejected" || sizesResult.status === "rejected",
+        stockRows: stockResult.status === "fulfilled" ? (stockResult.value.items ?? []) : [],
+        partial:
+          brandsResult.status === "rejected" ||
+          sizesResult.status === "rejected" ||
+          stockResult.status === "rejected",
       }
     },
     []
@@ -186,13 +198,21 @@ export function ProductsPage() {
     () => (data?.products ?? []).filter((product) => product.status === "active"),
     [data]
   )
+  const cylinders = visibleProducts.filter((product) => product.kind !== "accessory")
+  const accessories = visibleProducts.filter((product) => product.kind === "accessory")
+  const accessoryStock = React.useMemo(() => {
+    const map = new Map<string, number>()
+    for (const row of data?.stockRows ?? []) map.set(row.productId, row.accessoryQty ?? 0)
+    return map
+  }, [data])
 
   const displayName = (product: Product): string => {
+    if (product.kind === "accessory") return productLabel(product, lang)
     const brand = product.brandId ? brandById.get(product.brandId) : undefined
     const size = product.cylinderSizeId ? sizeById.get(product.cylinderSizeId) : undefined
     const brandName = brand
       ? brandDisplayName(brand, lang)
-      : product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+      : (product.brand ?? "").charAt(0).toUpperCase() + (product.brand ?? "").slice(1)
     const sizeLabel = size ? sizeDisplayLabel(size, lang) : `${product.cylinderSizeKg} kg`
     return `${brandName} · ${sizeLabel}`
   }
@@ -219,10 +239,16 @@ export function ProductsPage() {
         sub={t.pages.products.sub}
         action={
           data ? (
-            <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
-              <Plus className="size-4" aria-hidden="true" />
-              {t.pages.products.addButton}
-            </button>
+            <span className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setAccessoryFormOpen(true)} className={BTN_SECONDARY}>
+                <Wrench className="size-4" aria-hidden="true" />
+                {t.pages.products.addAccessoryButton}
+              </button>
+              <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t.pages.products.addButton}
+              </button>
+            </span>
           ) : undefined
         }
       />
@@ -231,34 +257,85 @@ export function ProductsPage() {
       {error && <ErrorState onRetry={reload} />}
       {data && data.partial && <PartialNotice onRetry={reload} />}
 
-      {data && visibleProducts.length === 0 && (
-        <EmptyState
-          icon={Package}
-          title={t.pages.products.emptyTitle}
-          body={t.pages.products.emptyBody}
-          action={
-            <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
-              <Plus className="size-4" aria-hidden="true" />
-              {t.pages.products.addButton}
-            </button>
-          }
-        />
+      {data && (
+        <section className="space-y-4">
+          <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#175c3a] text-white shadow-[0_10px_20px_-10px_rgb(23_92_58/0.8)] dark:bg-green-700">
+              <Package className="size-4" aria-hidden="true" />
+            </span>
+            {t.pages.products.cylindersTitle}
+          </h2>
+          {cylinders.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title={t.pages.products.emptyTitle}
+              body={t.pages.products.emptyBody}
+              action={
+                <button type="button" onClick={() => setFormOpen(true)} className={BTN_PRIMARY}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t.pages.products.addButton}
+                </button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {cylinders.map((product, i) => (
+                <ProductCard
+                  key={product._id}
+                  product={product}
+                  index={i}
+                  brand={product.brandId ? brandById.get(product.brandId) : undefined}
+                  size={product.cylinderSizeId ? sizeById.get(product.cylinderSizeId) : undefined}
+                  onEdit={() => setEditing(product)}
+                  onDelete={() => setDeleting(product)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
-      {data && visibleProducts.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2">
-          {visibleProducts.map((product, i) => (
-            <ProductCard
-              key={product._id}
-              product={product}
-              index={i}
-              brand={product.brandId ? brandById.get(product.brandId) : undefined}
-              size={product.cylinderSizeId ? sizeById.get(product.cylinderSizeId) : undefined}
-              onEdit={() => setEditing(product)}
-              onDelete={() => setDeleting(product)}
+      {data && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e9a13b] text-white shadow-[0_10px_20px_-10px_rgb(233_161_59/0.9)]">
+                <Wrench className="size-4" aria-hidden="true" />
+              </span>
+              {t.pages.products.accessoriesTitle}
+            </h2>
+            <p className="mt-1.5 pl-[42px] text-sm text-muted-foreground">
+              {t.pages.products.accessoriesSub}
+            </p>
+          </div>
+          {accessories.length === 0 ? (
+            <EmptyState
+              icon={Wrench}
+              title={t.pages.products.accessoryEmptyTitle}
+              body={t.pages.products.accessoryEmptyBody}
+              action={
+                <button type="button" onClick={() => setAccessoryFormOpen(true)} className={BTN_PRIMARY}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t.pages.products.addAccessoryButton}
+                </button>
+              }
             />
-          ))}
-        </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {accessories.map((product, i) => (
+                <AccessoryCard
+                  key={product._id}
+                  product={product}
+                  index={i}
+                  stockQty={accessoryStock.get(product._id) ?? 0}
+                  onEdit={() => setEditing(product)}
+                  onDelete={() => setDeleting(product)}
+                  onStockChanged={reload}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {data && (
@@ -275,7 +352,35 @@ export function ProductsPage() {
         </Sheet>
       )}
 
-      {editing && (
+      {data && (
+        <Sheet
+          open={accessoryFormOpen}
+          title={t.pages.products.accessoryFormTitle}
+          onClose={() => setAccessoryFormOpen(false)}
+        >
+          <AccessoryForm
+            onDone={() => {
+              setAccessoryFormOpen(false)
+              reload()
+            }}
+          />
+        </Sheet>
+      )}
+
+      {editing && editing.kind === "accessory" && (
+        <Sheet open title={t.pages.products.accessoryEditTitle} onClose={() => setEditing(null)}>
+          <AccessoryForm
+            key={editing._id}
+            product={editing}
+            onDone={() => {
+              setEditing(null)
+              reload()
+            }}
+          />
+        </Sheet>
+      )}
+
+      {editing && editing.kind !== "accessory" && (
         <Sheet
           open
           title={t.pages.products.editTitle}
@@ -297,7 +402,13 @@ export function ProductsPage() {
       <ConfirmDialog
         open={deleting !== null}
         title={t.pages.products.deleteConfirmTitle}
-        body={deleting ? t.pages.products.deleteConfirmBody(displayName(deleting)) : undefined}
+        body={
+          deleting
+            ? deleting.kind === "accessory"
+              ? t.pages.products.accessoryDeleteConfirmBody(displayName(deleting))
+              : t.pages.products.deleteConfirmBody(displayName(deleting))
+            : undefined
+        }
         confirmLabel={t.pages.products.deleteButton}
         danger
         busy={deleteBusy}
@@ -326,7 +437,7 @@ function ProductCard({
   const { lang, t } = useDashboardLanguage()
   const brandName = brand
     ? brandDisplayName(brand, lang)
-    : product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+    : (product.brand ?? "").charAt(0).toUpperCase() + (product.brand ?? "").slice(1)
   const sizeLabel = size ? sizeDisplayLabel(size, lang) : `${product.cylinderSizeKg} kg`
   const margin = product.sellingPrice - product.purchasePrice
   return (
@@ -341,7 +452,7 @@ function ProductCard({
       <div
         className={cn(
           "flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-inset",
-          brandChipClass(product.brand)
+          brandChipClass(product.brand ?? "")
         )}
       >
         <h3 className="min-w-0 truncate text-[15px] font-black">{brandName}</h3>
@@ -352,11 +463,6 @@ function ProductCard({
           </span>
         )}
       </div>
-      {product.sku && (
-        <p className="mt-2 truncate text-xs font-semibold tracking-wide text-muted-foreground">
-          {product.sku}
-        </p>
-      )}
 
       {/* Sell price is the number a dealer quotes all day — it leads. */}
       <div className="mt-4">
@@ -427,10 +533,9 @@ function ProductEditForm({
 
   const brandName = brand
     ? brandDisplayName(brand, lang)
-    : product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
+    : (product.brand ?? "").charAt(0).toUpperCase() + (product.brand ?? "").slice(1)
   const sizeLabel = size ? sizeDisplayLabel(size, lang) : `${product.cylinderSizeKg} kg`
 
-  const [sku, setSku] = React.useState(product.sku ?? "")
   const [purchaseTaka, setPurchaseTaka] = React.useState(poishaToTakaInput(product.purchasePrice))
   const [sellingTaka, setSellingTaka] = React.useState(poishaToTakaInput(product.sellingPrice))
   const [busy, setBusy] = React.useState(false)
@@ -447,10 +552,11 @@ function ProductEditForm({
     setFormError(null)
     setBusy(true)
     try {
+      // SKU is hidden from dealers now — not sent, so any existing
+      // value stays untouched in the database.
       await updateProduct(product._id, {
         purchasePrice,
         sellingPrice,
-        sku: sku.trim(),
       })
       toast.success(t.pages.products.updatedToast)
       onDone()
@@ -466,22 +572,13 @@ function ProductEditForm({
       <div
         className={cn(
           "flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-inset",
-          brandChipClass(product.brand)
+          brandChipClass(product.brand ?? "")
         )}
       >
         <span className="min-w-0 truncate text-sm font-black">{brandName}</span>
         <span className="shrink-0 text-xs font-bold opacity-80">· {sizeLabel}</span>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">{t.pages.products.editFixedNote}</p>
-
-      <Field label={t.pages.products.skuLabel} hint={t.pages.products.skuHint}>
-        <input
-          className={INPUT_CLASS}
-          value={sku}
-          onChange={(event) => setSku(event.target.value)}
-          placeholder="BEXIMCO-12KG"
-        />
-      </Field>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label={t.pages.products.purchasePriceLabel}>
@@ -542,8 +639,6 @@ function ProductForm({
   const [newBrandNameBn, setNewBrandNameBn] = React.useState("")
   const [sizeChoice, setSizeChoice] = React.useState("")
   const [newSizeKg, setNewSizeKg] = React.useState("")
-  const [sku, setSku] = React.useState("")
-  const [skuTouched, setSkuTouched] = React.useState(false)
   const [purchaseTaka, setPurchaseTaka] = React.useState("")
   const [sellingTaka, setSellingTaka] = React.useState("")
   const [busy, setBusy] = React.useState(false)
@@ -562,12 +657,6 @@ function ProductForm({
       : selectedSize
         ? selectedSize.capacityGrams / 1000
         : null
-
-  // SKU follows the BRAND-SIZE pattern until the dealer edits it.
-  React.useEffect(() => {
-    if (skuTouched) return
-    setSku(brandCode && sizeKg !== null ? `${brandCode.toUpperCase()}-${kgText(Math.round(sizeKg * 1000))}KG` : "")
-  }, [brandCode, sizeKg, skuTouched])
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -610,7 +699,6 @@ function ProductForm({
         cylinderSizeKg: size.capacityGrams / 1000,
         purchasePrice: purchasePrice!,
         sellingPrice: sellingPrice!,
-        sku: sku.trim() || undefined,
         status: "active",
       })
       toast.success(t.pages.products.createdToast)
@@ -701,18 +789,6 @@ function ProductForm({
         </div>
       )}
 
-      <Field label={t.pages.products.skuLabel} hint={t.pages.products.skuHint}>
-        <input
-          className={INPUT_CLASS}
-          value={sku}
-          onChange={(event) => {
-            setSku(event.target.value)
-            setSkuTouched(true)
-          }}
-          placeholder="BEXIMCO-12KG"
-        />
-      </Field>
-
       <div className="grid grid-cols-2 gap-3">
         <Field label={t.pages.products.purchasePriceLabel}>
           <input
@@ -734,6 +810,283 @@ function ProductForm({
         </Field>
       </div>
 
+      {formError && (
+        <p className="text-sm font-semibold text-[#b3271e] dark:text-red-300">{formError}</p>
+      )}
+      <button type="submit" disabled={busy} className={cn(BTN_PRIMARY, "w-full")}>
+        {busy ? t.common.saving : t.common.save}
+      </button>
+    </form>
+  )
+}
+
+/**
+ * Accessory card — regulator / pipe / stove. Amber band (the warm
+ * secondary of the design system) so accessories read as a different
+ * family from green cylinders at a glance. Stock count + one-tap
+ * restock complete on this same card; no page change.
+ */
+function AccessoryCard({
+  product,
+  index,
+  stockQty,
+  onEdit,
+  onDelete,
+  onStockChanged,
+}: {
+  product: Product
+  index: number
+  stockQty: number
+  onEdit: () => void
+  onDelete: () => void
+  onStockChanged: () => void
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const toast = useToast()
+  const [restockOpen, setRestockOpen] = React.useState(false)
+  const [restockQty, setRestockQty] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const margin = product.sellingPrice - product.purchasePrice
+
+  const submitRestock = async () => {
+    const qty = Number(restockQty)
+    if (!Number.isInteger(qty) || qty <= 0) return
+    setBusy(true)
+    try {
+      await recordStockAdjustment({
+        productId: product._id,
+        bucket: "accessory",
+        delta: qty,
+        reason: "Stock added from Products page",
+        idempotencyKey: crypto.randomUUID(),
+      })
+      toast.success(t.pages.products.accessoryStockSaved)
+      setRestockQty("")
+      setRestockOpen(false)
+      onStockChanged()
+    } catch (error) {
+      toast.error(apiErrorMessage(error, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article
+      className={cn(
+        "ghd-rise ghd-product-card rounded-2xl border border-border/70 bg-card p-5",
+        CARD_SHADOW
+      )}
+      style={{ animationDelay: `${Math.min(index, 6) * 70}ms` }}
+    >
+      <div className="flex items-center gap-2 rounded-xl bg-[#e9a13b]/15 px-3 py-2 text-[#8a5a10] ring-1 ring-inset ring-[#e9a13b]/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
+        <Wrench className="size-4 shrink-0" aria-hidden="true" />
+        <h3 className="min-w-0 truncate text-[15px] font-black">{productLabel(product, lang)}</h3>
+        <span className="ml-auto shrink-0 rounded-full bg-card/80 px-2.5 py-1 text-xs font-black tabular-nums dark:bg-white/10">
+          {t.pages.products.accessoryStockNow(formatCount(stockQty, lang))}
+        </span>
+      </div>
+
+      <div className="mt-4">
+        <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+          {t.pages.products.sellPriceShort}
+        </p>
+        <p className="mt-0.5 text-[26px] leading-8 font-black tabular-nums text-[#175c3a] dark:text-green-300">
+          {formatTaka(product.sellingPrice, lang)}
+        </p>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+            {t.pages.products.buyPriceShort}
+          </dt>
+          <dd className="mt-0.5 font-black tabular-nums">{formatTaka(product.purchasePrice, lang)}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+            {t.pages.products.marginLabel}
+          </dt>
+          <dd
+            className={cn(
+              "mt-0.5 font-black tabular-nums",
+              margin < 0 ? "text-[#b3271e] dark:text-red-300" : "text-[#175c3a] dark:text-green-300"
+            )}
+          >
+            {formatTaka(margin, lang)}
+          </dd>
+        </div>
+      </dl>
+
+      {restockOpen && (
+        <div className="mt-4 flex items-end gap-2 rounded-2xl border border-dashed border-[#e9a13b]/50 bg-[#e9a13b]/[0.06] p-3 dark:border-amber-400/30">
+          <div className="min-w-0 flex-1">
+            <Field label={t.pages.products.accessoryAddStockQty}>
+              <input
+                className={INPUT_CLASS}
+                inputMode="numeric"
+                autoFocus
+                value={restockQty}
+                onChange={(event) => setRestockQty(event.target.value)}
+                placeholder="10"
+              />
+            </Field>
+          </div>
+          <button
+            type="button"
+            disabled={busy || !(Number(restockQty) > 0)}
+            onClick={submitRestock}
+            className={BTN_PRIMARY}
+          >
+            {busy ? t.common.saving : t.common.save}
+          </button>
+        </div>
+      )}
+
+      <div className="mt-5 flex gap-2 border-t border-dashed border-border pt-4">
+        <button
+          type="button"
+          onClick={() => setRestockOpen((open) => !open)}
+          className={cn(BTN_SECONDARY, "flex-1")}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t.pages.products.accessoryAddStock}
+        </button>
+        <button type="button" onClick={onEdit} className={cn(BTN_SECONDARY, "flex-1")}>
+          <Pencil className="size-4" aria-hidden="true" />
+          {t.common.edit}
+        </button>
+        <button type="button" onClick={onDelete} className={cn(BTN_DANGER, "flex-1")}>
+          <Trash2 className="size-4" aria-hidden="true" />
+          {t.pages.products.deleteButton}
+        </button>
+      </div>
+    </article>
+  )
+}
+
+/**
+ * Add / edit an accessory: name + buy/sell price (+ opening stock on
+ * create). Deliberately the shortest form on the page — a dealer adds
+ * a regulator in under a minute, no brand/size/SKU questions.
+ */
+function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => void }) {
+  const { t } = useDashboardLanguage()
+  const toast = useToast()
+  const [name, setName] = React.useState(product?.nameEn ?? "")
+  const [nameBn, setNameBn] = React.useState(product?.nameBn ?? "")
+  const [purchaseTaka, setPurchaseTaka] = React.useState(
+    product ? poishaToTakaInput(product.purchasePrice) : ""
+  )
+  const [sellingTaka, setSellingTaka] = React.useState(
+    product ? poishaToTakaInput(product.sellingPrice) : ""
+  )
+  const [openingQty, setOpeningQty] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [formError, setFormError] = React.useState<string | null>(null)
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const purchasePrice = takaToPoisha(purchaseTaka)
+    const sellingPrice = takaToPoisha(sellingTaka)
+    const qty = openingQty.trim() === "" ? 0 : Number(openingQty)
+    if (
+      name.trim() === "" ||
+      purchasePrice === null ||
+      sellingPrice === null ||
+      !Number.isInteger(qty) ||
+      qty < 0
+    ) {
+      setFormError(t.pages.products.formErrorFallback)
+      return
+    }
+    setFormError(null)
+    setBusy(true)
+    try {
+      if (product) {
+        await updateProduct(product._id, {
+          nameEn: name.trim(),
+          nameBn: nameBn.trim() || undefined,
+          purchasePrice,
+          sellingPrice,
+        })
+        toast.success(t.pages.products.accessoryUpdatedToast)
+      } else {
+        const created = await createProduct({
+          kind: "accessory",
+          nameEn: name.trim(),
+          nameBn: nameBn.trim() || undefined,
+          purchasePrice,
+          sellingPrice,
+          status: "active",
+        })
+        if (qty > 0) {
+          await recordStockAdjustment({
+            productId: created._id,
+            bucket: "accessory",
+            delta: qty,
+            reason: "Opening stock",
+            idempotencyKey: crypto.randomUUID(),
+          })
+        }
+        toast.success(t.pages.products.accessoryCreatedToast)
+      }
+      onDone()
+    } catch (error) {
+      setFormError(productFormErrorMessage(error, t))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label={t.pages.products.accessoryNameLabel}>
+        <input
+          className={INPUT_CLASS}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t.pages.products.accessoryNamePlaceholder}
+          autoFocus
+        />
+      </Field>
+      <Field label={t.pages.products.accessoryNameBnLabel}>
+        <input
+          className={INPUT_CLASS}
+          value={nameBn}
+          onChange={(event) => setNameBn(event.target.value)}
+          placeholder="রেগুলেটর"
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t.pages.products.purchasePriceLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={purchaseTaka}
+            onChange={(event) => setPurchaseTaka(event.target.value)}
+            placeholder="350"
+          />
+        </Field>
+        <Field label={t.pages.products.sellingPriceLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="decimal"
+            value={sellingTaka}
+            onChange={(event) => setSellingTaka(event.target.value)}
+            placeholder="450"
+          />
+        </Field>
+      </div>
+      {!product && (
+        <Field label={t.pages.products.accessoryStockLabel}>
+          <input
+            className={INPUT_CLASS}
+            inputMode="numeric"
+            value={openingQty}
+            onChange={(event) => setOpeningQty(event.target.value)}
+            placeholder="0"
+          />
+        </Field>
+      )}
       {formError && (
         <p className="text-sm font-semibold text-[#b3271e] dark:text-red-300">{formError}</p>
       )}

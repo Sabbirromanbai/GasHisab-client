@@ -93,6 +93,8 @@ const BUCKET_BADGE_BY_LABEL: Record<string, string> = {
   empty: BUCKET_STYLE.emptyQty!.badge,
   damaged: BUCKET_STYLE.damagedQty!.badge,
   rejected: BUCKET_STYLE.rejectedQty!.badge,
+  accessory:
+    "bg-amber-500/15 text-amber-800 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
 }
 
 /** Bright bucket colours for use on the dark totals band. */

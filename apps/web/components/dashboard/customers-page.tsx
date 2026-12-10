@@ -1,11 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { MessageCircle, Phone, Plus, Search, Send, UserRound, X } from "lucide-react"
+import { Check, LoaderCircle, MapPin, MessageCircle, Navigation, Phone, Plus, Search, Send, UserRound, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
   createCustomer,
+  customerMapsUrl,
   deactivateCustomer,
   fetchBottlesOut,
   fetchCustomerCustody,
@@ -22,6 +23,7 @@ import {
   type Customer,
   type CustomerCustody,
   type CustomerDue,
+  type CustomerLocation,
   type PaymentMethod,
   type Sale,
 } from "@/lib/api"
@@ -41,6 +43,7 @@ import {
   PaymentForm,
   Sheet,
   SkeletonRows,
+  saleItemLabel,
   StatusBadge,
   formatDate,
   useApiData,
@@ -120,6 +123,36 @@ function ReminderButtons({
         </a>
       )}
     </>
+  )
+}
+
+/**
+ * One-tap delivery pin: opens the customer's saved location in Google
+ * Maps. Renders nothing when no location is saved. Same pill language
+ * as the reminder buttons so the row reads as one family of actions.
+ */
+function MapsButton({ customer, size = "row" }: { customer: Customer; size?: "row" | "detail" }) {
+  const { t } = useDashboardLanguage()
+  const url = customerMapsUrl(customer)
+  if (!url) return null
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={t.pages.customers.openInMaps}
+      title={t.pages.customers.openInMaps}
+      onClick={(event) => event.stopPropagation()}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-full font-bold shadow-sm transition-all duration-300 hover:-translate-y-0.5",
+        size === "detail"
+          ? "h-11 bg-[#175c3a] px-4 text-sm text-white shadow-[0_10px_24px_-10px_rgb(23_92_58/0.65)] hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
+          : "h-10 w-10 justify-center border border-[#175c3a]/25 bg-[#175c3a]/[0.07] text-[#175c3a] hover:bg-[#175c3a]/[0.13] dark:border-green-300/25 dark:bg-green-300/10 dark:text-green-300"
+      )}
+    >
+      <Navigation className="size-4" aria-hidden="true" />
+      {size === "detail" && t.pages.customers.openInMaps}
+    </a>
   )
 }
 
@@ -371,12 +404,15 @@ export function CustomersPage() {
                       </span>
                     </span>
                   </button>
-                  {due && due.outstandingDuePoisha > 0 && (
+                  {(customerMapsUrl(customer) || (due && due.outstandingDuePoisha > 0)) && (
                     <span className="flex shrink-0 flex-col justify-center gap-2">
-                      <ReminderButtons
-                        phone={customer.mobile || customer.phone}
-                        duePoisha={due.outstandingDuePoisha}
-                      />
+                      <MapsButton customer={customer} />
+                      {due && due.outstandingDuePoisha > 0 && (
+                        <ReminderButtons
+                          phone={customer.mobile || customer.phone}
+                          duePoisha={due.outstandingDuePoisha}
+                        />
+                      )}
                     </span>
                   )}
                 </div>
@@ -436,6 +472,9 @@ function CustomerForm({
   const [phone, setPhone] = React.useState(initial?.mobile ?? initial?.phone ?? "")
   const [address, setAddress] = React.useState(initial?.address ?? "")
   const [notes, setNotes] = React.useState(initial?.notes ?? "")
+  const [location, setLocation] = React.useState<CustomerLocation | null>(initial?.location ?? null)
+  const [mapsLink, setMapsLink] = React.useState(initial?.location?.mapsUrl ?? "")
+  const [locating, setLocating] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [nameError, setNameError] = React.useState(false)
 
@@ -447,11 +486,16 @@ function CustomerForm({
     }
     setBusy(true)
     try {
+      const pastedLink = mapsLink.trim()
       const payload = {
         name: name.trim(),
         mobile: phone.trim() || undefined,
         address: address.trim() || undefined,
         notes: notes.trim() || undefined,
+        // A pasted Maps link wins; else the captured pin; else clear.
+        location: pastedLink
+          ? { ...(location?.lat !== undefined ? { lat: location.lat, lng: location.lng } : {}), mapsUrl: pastedLink }
+          : location,
       }
       if (initial) {
         await updateCustomer(initial._id, payload)
@@ -489,6 +533,74 @@ function CustomerForm({
       <Field label={t.pages.customers.addressLabel}>
         <input className={INPUT_CLASS} value={address} onChange={(event) => setAddress(event.target.value)} />
       </Field>
+      <div className="rounded-2xl border border-[#175c3a]/20 bg-gradient-to-br from-[#175c3a]/[0.06] via-transparent to-[#e9a13b]/[0.08] p-4 dark:border-green-300/20">
+        <p className="flex items-center gap-2 text-[13px] font-bold text-foreground/90">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#175c3a] text-white shadow-[0_8px_18px_-8px_rgb(23_92_58/0.8)] dark:bg-green-700">
+            <MapPin className="size-3.5" aria-hidden="true" />
+          </span>
+          {t.pages.customers.locationLabel}
+        </p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+          {t.pages.customers.locationHint}
+        </p>
+        {location?.lat !== undefined && (
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#175c3a] px-3 py-1.5 text-xs font-bold text-white shadow-sm dark:bg-green-700">
+            <Check className="size-3.5" aria-hidden="true" />
+            {t.pages.customers.locationSaved}
+            <button
+              type="button"
+              aria-label={t.pages.customers.locationClear}
+              title={t.pages.customers.locationClear}
+              onClick={() => setLocation(null)}
+              className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-white/20 transition-colors hover:bg-white/35"
+            >
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={locating}
+          onClick={() => {
+            if (!navigator.geolocation) {
+              toast.error(t.pages.customers.locationFailed)
+              return
+            }
+            setLocating(true)
+            navigator.geolocation.getCurrentPosition(
+              (position) => {
+                setLocation({
+                  lat: position.coords.latitude,
+                  lng: position.coords.longitude,
+                  ...(mapsLink.trim() ? { mapsUrl: mapsLink.trim() } : {}),
+                })
+                setLocating(false)
+              },
+              () => {
+                setLocating(false)
+                toast.error(t.pages.customers.locationFailed)
+              },
+              { enableHighAccuracy: true, timeout: 15000 }
+            )
+          }}
+          className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#175c3a]/30 bg-card px-4 text-sm font-bold text-[#175c3a] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#175c3a]/[0.06] disabled:pointer-events-none disabled:opacity-60 dark:border-green-300/30 dark:text-green-300 dark:hover:bg-green-300/10"
+        >
+          {locating ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Navigation className="size-4" aria-hidden="true" />
+          )}
+          {locating ? t.pages.customers.locationCapturing : t.pages.customers.locationCapture}
+        </button>
+        <input
+          className={cn(INPUT_CLASS, "mt-2.5 bg-card")}
+          value={mapsLink}
+          onChange={(event) => setMapsLink(event.target.value)}
+          placeholder={t.pages.customers.locationPastePlaceholder}
+          inputMode="url"
+          aria-label={t.pages.customers.locationPastePlaceholder}
+        />
+      </div>
       <Field label={t.pages.customers.noteLabel}>
         <textarea
           className={cn(INPUT_CLASS, "h-auto py-2.5")}
@@ -593,6 +705,11 @@ function CustomerDetail({
             {customer.address ? ` · ${customer.address}` : ""}
           </p>
           {customer.notes && <p className="mt-1 text-sm text-muted-foreground">{customer.notes}</p>}
+          {customerMapsUrl(customer) && (
+            <div className="mt-3">
+              <MapsButton customer={customer} size="detail" />
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           <button type="button" onClick={onEdit} className={BTN_GHOST}>
@@ -758,7 +875,7 @@ function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
   const toast = useToast()
   const [collecting, setCollecting] = React.useState(false)
   const itemSummary = sale.items
-    .map((item) => `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`)
+    .map((item) => `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)}`)
     .join(", ")
 
   const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {

@@ -117,7 +117,7 @@ async function authorizeSupplierBrand(supplier: Supplier, product: Product): Pro
         status: (auth.status === "inactive" ? "inactive" : "active") as "active" | "inactive",
       })),
       {
-        brand: product.brand,
+        brand: product.brand ?? "",
         ...(product.brandId ? { brandId: product.brandId } : {}),
         status: "active" as const,
       },

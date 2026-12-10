@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { MessageCircle, Package, Plus, Printer, Receipt, ShoppingCart, Trash2 } from "lucide-react"
+import { MessageCircle, Package, Plus, Printer, Receipt, ShoppingCart, Trash2, Wrench } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -46,6 +46,7 @@ import {
   StatusBadge,
   formatDate,
   productLabel,
+  saleItemLabel,
   todayInputValue,
   useApiData,
 } from "./ui-bits"
@@ -181,7 +182,6 @@ export function SalesPage() {
             products={data.products}
             stockRows={data.stockRows}
             stockKnown={data.stockKnown}
-            salesCount={data.sales.length}
             onDone={() => {
               setFormOpen(false)
               reload()
@@ -250,7 +250,7 @@ function SaleReceipt({
     `${t.pages.customers.invoice} ${sale.invoiceNumber} · ${formatDate(sale.saleDate, lang)}`,
     ...sale.items.map(
       (item) =>
-        `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
+        `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
     ),
     `${t.common.total}: ${formatTaka(sale.total, lang)}`,
     `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}`,
@@ -275,9 +275,9 @@ function SaleReceipt({
         </p>
         <ul className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-sm" role="list">
           {sale.items.map((item) => (
-            <li key={item._id ?? `${item.brand}-${item.cylinderSizeKg}`} className="flex items-baseline justify-between gap-3">
+            <li key={item._id ?? `${item.kind}-${saleItemLabel(item)}`} className="flex items-baseline justify-between gap-3">
               <span>
-                {item.brand} {item.cylinderSizeKg}kg ×{formatCount(item.quantity, lang)}
+                {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
                 <span className="block text-xs text-muted-foreground">
                   {formatTaka(item.unitPrice, lang)} · {t.pages.sales.receiptEach}
                 </span>
@@ -383,7 +383,7 @@ function SaleRow({
 
   const itemSummary = sale.items
     .map((item) => {
-      let base = `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`
+      let base = `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)}`
       if (item.source === "refill") base = `${base} (${t.pages.sales.sources.refill})`
       return item.returnedEmptyQty ? `${base} (−${formatCount(item.returnedEmptyQty, lang)})` : base
     })
@@ -476,7 +476,6 @@ function SaleForm({
   products,
   stockRows,
   stockKnown,
-  salesCount,
   onDone,
   onCreated,
 }: {
@@ -484,7 +483,6 @@ function SaleForm({
   products: Awaited<ReturnType<typeof fetchProducts>>
   stockRows: StockRow[]
   stockKnown: boolean
-  salesCount: number
   onDone: () => void
   onCreated?: (sale: Sale) => void
 }) {
@@ -492,10 +490,6 @@ function SaleForm({
   const toast = useToast()
   const activeProducts = products.filter((p) => p.status === "active")
   const [customerId, setCustomerId] = React.useState("")
-  const [invoice, setInvoice] = React.useState(() => {
-    const today = todayInputValue().replaceAll("-", "")
-    return `INV-${today}-${String(salesCount + 1).padStart(3, "0")}`
-  })
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<SaleLine[]>([
     { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" },
@@ -513,10 +507,14 @@ function SaleForm({
   )
 
   /** Bucket availability for a line's chosen source; null = unknown (stock fetch failed). */
+  const productOf = (line: SaleLine) => activeProducts.find((p) => p._id === line.productId)
+  const isAccessory = (line: SaleLine) => productOf(line)?.kind === "accessory"
+
   const availableFor = (line: SaleLine): number | null => {
     if (!line.productId || !stockKnown) return null
     const row = stockByProduct.get(line.productId)
     if (!row) return 0
+    if (isAccessory(line)) return row.accessoryQty ?? 0
     return line.source === "refill" ? row.fullQty : row.newQty
   }
 
@@ -528,6 +526,11 @@ function SaleForm({
         if (patch.productId !== undefined) {
           const product = activeProducts.find((p) => p._id === patch.productId)
           if (product) next.priceTaka = poishaToTakaInput(product.sellingPrice)
+          // Accessories are ordinary goods: no refill source, no empty return.
+          if (product?.kind === "accessory") {
+            next.source = "new"
+            next.returnedQty = "0"
+          }
         }
         // An exchange sale hands an empty back for every full one —
         // prefill the return with the line quantity (still editable).
@@ -555,19 +558,18 @@ function SaleForm({
       .filter((line) => line.productId)
       .map((line) => {
         const qty = Number(line.qty)
-        const returned = Number(line.returnedQty || "0")
+        const returned = isAccessory(line) ? 0 : Number(line.returnedQty || "0")
         return {
           productId: line.productId,
           quantity: qty,
           unitSellingPricePoisha: takaToPoisha(line.priceTaka) ?? -1,
-          source: line.source,
+          ...(isAccessory(line) ? {} : { source: line.source }),
           ...(returned > 0 ? { returnedEmptyQty: returned } : {}),
           _qty: qty,
           _returned: returned,
         }
       })
     const valid =
-      invoice.trim() !== "" &&
       items.length > 0 &&
       items.every(
         (item) =>
@@ -589,7 +591,7 @@ function SaleForm({
     try {
       const sale = await createSale({
         customerId: customerId || undefined,
-        invoiceNumber: invoice.trim(),
+        // No invoice number from the dealer — the server generates it.
         saleDate: date || undefined,
         items: items.map(({ _qty, _returned, ...item }) => item),
         note: note.trim() || undefined,
@@ -623,7 +625,9 @@ function SaleForm({
     } catch (error) {
       // Stock conflicts get their own words — the dealer needs to know
       // WHICH bucket ran out, not a generic failure.
-      if (error instanceof ApiError && error.code === "INSUFFICIENT_REFILL_CYLINDER") {
+      if (error instanceof ApiError && error.code === "INSUFFICIENT_ACCESSORY_STOCK") {
+        toast.error(t.pages.sales.insufficientAccessory)
+      } else if (error instanceof ApiError && error.code === "INSUFFICIENT_REFILL_CYLINDER") {
         toast.error(t.pages.sales.insufficientRefill)
       } else if (error instanceof ApiError && error.code === "INSUFFICIENT_NEW_CYLINDER") {
         toast.error(t.pages.sales.insufficientNew)
@@ -661,14 +665,9 @@ function SaleForm({
             ))}
         </select>
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.sales.invoiceLabel}>
-          <input className={INPUT_CLASS} value={invoice} onChange={(event) => setInvoice(event.target.value)} />
-        </Field>
-        <Field label={t.pages.sales.dateLabel}>
-          <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
-        </Field>
-      </div>
+      <Field label={t.pages.sales.dateLabel}>
+        <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
+      </Field>
 
       <fieldset>
         <legend className="mb-2 text-[13px] font-semibold text-foreground/85">{t.pages.sales.itemsLabel}</legend>
@@ -683,11 +682,26 @@ function SaleForm({
                   aria-label={t.pages.sales.productLabel}
                 >
                   <option value="">{t.pages.sales.productLabel}</option>
-                  {activeProducts.map((product) => (
-                    <option key={product._id} value={product._id}>
-                      {productLabel(product)}
-                    </option>
-                  ))}
+                  <optgroup label={t.pages.sales.cylindersGroup}>
+                    {activeProducts
+                      .filter((product) => product.kind !== "accessory")
+                      .map((product) => (
+                        <option key={product._id} value={product._id}>
+                          {productLabel(product, lang)}
+                        </option>
+                      ))}
+                  </optgroup>
+                  {activeProducts.some((product) => product.kind === "accessory") && (
+                    <optgroup label={t.pages.sales.accessoriesGroup}>
+                      {activeProducts
+                        .filter((product) => product.kind === "accessory")
+                        .map((product) => (
+                          <option key={product._id} value={product._id}>
+                            {productLabel(product, lang)}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                 </select>
                 {lines.length > 1 && (
                   <button
@@ -700,6 +714,13 @@ function SaleForm({
                   </button>
                 )}
               </div>
+              {isAccessory(line) ? (
+                <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e9a13b]/15 px-3 py-1.5 text-xs font-bold text-[#8a5a10] ring-1 ring-inset ring-[#e9a13b]/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
+                  <Wrench className="size-3.5" aria-hidden="true" />
+                  {t.pages.sales.accessoryBadge}
+                </p>
+              ) : (
+                <>
               <p className="mt-3 text-[13px] font-semibold text-foreground/85">
                 {t.pages.sales.sourceLabel}
               </p>
@@ -721,7 +742,9 @@ function SaleForm({
                   </button>
                 ))}
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2.5">
+                </>
+              )}
+              <div className={cn("mt-3 grid gap-2.5", isAccessory(line) ? "grid-cols-2" : "grid-cols-3")}>
                 <Field label={t.pages.sales.qtyLabel}>
                   <input
                     className={INPUT_CLASS}
@@ -738,14 +761,16 @@ function SaleForm({
                     onChange={(event) => updateLine(index, { priceTaka: event.target.value })}
                   />
                 </Field>
-                <Field label={t.pages.sales.returnedLabel}>
-                  <input
-                    className={INPUT_CLASS}
-                    inputMode="numeric"
-                    value={line.returnedQty}
-                    onChange={(event) => updateLine(index, { returnedQty: event.target.value })}
-                  />
-                </Field>
+                {!isAccessory(line) && (
+                  <Field label={t.pages.sales.returnedLabel}>
+                    <input
+                      className={INPUT_CLASS}
+                      inputMode="numeric"
+                      value={line.returnedQty}
+                      onChange={(event) => updateLine(index, { returnedQty: event.target.value })}
+                    />
+                  </Field>
+                )}
               </div>
               {(availableFor(line) !== null || linePoisha(line) > 0) && (
                 <div className="mt-2 flex items-baseline justify-between gap-3">

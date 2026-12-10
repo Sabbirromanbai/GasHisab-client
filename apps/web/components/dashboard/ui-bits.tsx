@@ -11,6 +11,7 @@ import {
   takaToPoisha,
   type PaymentMethod,
   type Product,
+  type SaleItem,
 } from "@/lib/api"
 import { useDashboardLanguage, type Lang } from "./language"
 
@@ -45,12 +46,27 @@ export const INPUT_CLASS =
 export const SELECT_CLASS =
   "flex h-11 w-full appearance-none rounded-xl border border-input bg-background px-3.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 
-/** "beximco" → "Beximco · 12 kg" — the dealer's own words for a product. */
-export function productLabel(product: Product): string {
+/**
+ * "beximco" → "Beximco · 12 kg" — the dealer's own words for a product.
+ * Accessories have no brand/size; their own name is the label.
+ */
+export function productLabel(product: Product, lang?: Lang): string {
+  if (product.kind === "accessory") {
+    return (lang === "bn" ? product.nameBn || product.nameEn : product.nameEn || product.nameBn) ?? "—"
+  }
   const brand = product.brand
     ? product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
-    : product.brand
+    : (product.brand ?? "—")
   return `${brand} · ${product.cylinderSizeKg} kg`
+}
+
+/** One sale line in the dealer's words — cylinder or accessory. */
+export function saleItemLabel(item: SaleItem): string {
+  if (item.kind === "accessory") return item.name ?? "—"
+  const brand = item.brand
+    ? item.brand.charAt(0).toUpperCase() + item.brand.slice(1)
+    : (item.brand ?? "—")
+  return `${brand} ${item.cylinderSizeKg}kg`
 }
 
 export function formatDate(iso: string | undefined, lang: Lang): string {

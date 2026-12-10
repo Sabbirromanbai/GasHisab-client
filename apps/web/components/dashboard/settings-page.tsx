@@ -150,12 +150,22 @@ function BusinessProfileForm({
   const [name, setName] = React.useState(business.name ?? "")
   const [phone, setPhone] = React.useState(business.contact?.phone ?? "")
   const [email, setEmail] = React.useState(business.contact?.email ?? "")
-  const [addressLine1, setAddressLine1] = React.useState(business.address?.addressLine1 ?? "")
-  const [addressLine2, setAddressLine2] = React.useState(business.address?.addressLine2 ?? "")
-  const [city, setCity] = React.useState(business.address?.city ?? "")
-  const [region, setRegion] = React.useState(business.address?.region ?? "")
-  const [postalCode, setPostalCode] = React.useState(business.address?.postalCode ?? "")
-  const [country, setCountry] = React.useState(business.address?.country ?? "")
+  // One simple address field for the dealer. The structured fields
+  // stay in the database: an untouched address is sent back exactly
+  // as stored; an edited one is saved whole into addressLine1.
+  const originalAddress = business.address ?? {}
+  const joinedAddress = [
+    originalAddress.addressLine1,
+    originalAddress.addressLine2,
+    originalAddress.city,
+    originalAddress.region,
+    originalAddress.postalCode,
+    originalAddress.country,
+  ]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(", ")
+  const [address, setAddress] = React.useState(joinedAddress)
   const [busy, setBusy] = React.useState(false)
 
   const submit = async (event: React.FormEvent) => {
@@ -169,14 +179,24 @@ function BusinessProfileForm({
       await updateBusinessProfile({
         name: name.trim(),
         contact: { phone: phone.trim(), email: email.trim() },
-        address: {
-          addressLine1: addressLine1.trim(),
-          addressLine2: addressLine2.trim(),
-          city: city.trim(),
-          region: region.trim(),
-          postalCode: postalCode.trim(),
-          country: country.trim(),
-        },
+        address:
+          address.trim() === joinedAddress
+            ? {
+                addressLine1: originalAddress.addressLine1 ?? "",
+                addressLine2: originalAddress.addressLine2 ?? "",
+                city: originalAddress.city ?? "",
+                region: originalAddress.region ?? "",
+                postalCode: originalAddress.postalCode ?? "",
+                country: originalAddress.country ?? "",
+              }
+            : {
+                addressLine1: address.trim(),
+                addressLine2: "",
+                city: "",
+                region: "",
+                postalCode: "",
+                country: "",
+              },
       })
       toast.success(t.pages.settings.savedToast)
       onSaved()
@@ -211,26 +231,15 @@ function BusinessProfileForm({
             <input className={INPUT_CLASS} value={email} onChange={(e) => setEmail(e.target.value)} disabled={locked} />
           </Field>
         </div>
-        <Field label={t.pages.settings.addressLine1Label}>
-          <input className={INPUT_CLASS} value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} disabled={locked} />
+        <Field label={t.pages.settings.addressLabel} hint={t.pages.settings.addressHint}>
+          <input
+            className={INPUT_CLASS}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            disabled={locked}
+            placeholder="মোহাম্মদ নগর, বায়েজিদ, চট্টগ্রাম"
+          />
         </Field>
-        <Field label={t.pages.settings.addressLine2Label}>
-          <input className={INPUT_CLASS} value={addressLine2} onChange={(e) => setAddressLine2(e.target.value)} disabled={locked} />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t.pages.settings.cityLabel}>
-            <input className={INPUT_CLASS} value={city} onChange={(e) => setCity(e.target.value)} disabled={locked} />
-          </Field>
-          <Field label={t.pages.settings.regionLabel}>
-            <input className={INPUT_CLASS} value={region} onChange={(e) => setRegion(e.target.value)} disabled={locked} />
-          </Field>
-          <Field label={t.pages.settings.postalCodeLabel}>
-            <input className={INPUT_CLASS} value={postalCode} onChange={(e) => setPostalCode(e.target.value)} disabled={locked} />
-          </Field>
-          <Field label={t.pages.settings.countryLabel}>
-            <input className={INPUT_CLASS} value={country} onChange={(e) => setCountry(e.target.value)} disabled={locked} />
-          </Field>
-        </div>
       </div>
 
       <dl className="mt-5 space-y-2.5 border-t border-dashed border-border pt-4 text-sm">

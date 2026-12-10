@@ -43,6 +43,7 @@ import {
   StatusBadge,
   formatDate,
   productLabel,
+  saleItemLabel,
   todayInputValue,
   useApiData,
 } from "./ui-bits"
@@ -1000,7 +1001,7 @@ function SaleDetail({ sale, customerName }: { sale: Sale; customerName: string |
           <li key={item._id ?? i} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
             <span className="min-w-0">
               <span className="font-semibold">
-                {item.brand} {item.cylinderSizeKg}kg ×{formatCount(item.quantity, lang)}
+                {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
                 {item.source === "refill" && (
                   <span className="ml-1.5 font-medium text-muted-foreground">
                     ({t.pages.sales.sources.refill})
