@@ -1,5 +1,7 @@
 "use client"
 
+import type { CSSProperties } from "react"
+
 import {
   AlertTriangle,
   Banknote,
@@ -43,18 +45,22 @@ export function PainSolution() {
           {t.pain.items.map((item, index) => {
             const Icon = PAIN_ICONS[index] ?? BookOpen
             return (
-              <Reveal key={item.pain} delay={index * 90} className="h-full">
+              <Reveal key={item.pain} delay={index * 110} className={`h-full ${index % 2 === 1 ? "lg:mt-6" : ""}`}>
                 <article
-                  className={`h-full rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left ${index % 2 === 1 ? "lg:translate-y-6" : ""}`}
+                  className="gh-pain-card group relative h-full overflow-hidden rounded-3xl border border-border bg-card p-6 text-center shadow-sm sm:text-left"
+                  style={{ "--gh-tilt": index % 2 === 1 ? "0.7deg" : "-0.7deg", "--gh-delay": `${index * 0.45}s` } as CSSProperties}
                 >
-                  <div className="flex items-start justify-center sm:justify-between">
-                    <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
-                    <span className="hidden font-mono text-xs font-bold text-muted-foreground sm:block" aria-hidden="true">
+                  <span className="gh-pain-bar" aria-hidden="true" />
+                  <div className="relative flex items-start justify-center sm:justify-between">
+                    <span className="gh-pain-icon inline-flex rounded-2xl bg-gradient-to-br from-[#b3271e]/15 via-[#b3271e]/8 to-[#175c3a]/12 p-3 ring-1 ring-[#b3271e]/15 dark:from-red-400/15 dark:to-green-400/10 dark:ring-red-400/20">
+                      <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                    </span>
+                    <span className="gh-pain-num hidden font-mono text-sm font-black text-muted-foreground/70 sm:block" aria-hidden="true">
                       {NUMERALS[lang][index]}
                     </span>
                   </div>
-                  <h3 className="mt-3 font-semibold text-card-foreground">{item.pain}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.solution}</p>
+                  <h3 className="relative mt-4 font-semibold text-card-foreground">{item.pain}</h3>
+                  <p className="relative mt-2 text-sm leading-relaxed text-muted-foreground">{item.solution}</p>
                 </article>
               </Reveal>
             )

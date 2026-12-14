@@ -703,7 +703,99 @@
   animation: gh-spin-slow 28s linear infinite;
 }
 
+/* ---- Pain cards (hero-এর নিচের গোডাউন/ঝামেলা section): premium
+   stagger reveal (via .gh-reveal), floating icon, accent bar that
+   draws in, one shine sweep on reveal, hover lift + subtle tilt.
+   Transform/opacity only. ---- */
+.gh-pain-card {
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.45s ease;
+}
+.gh-pain-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.22) 50%, transparent 58%);
+  transform: translateX(-120%);
+}
+.gh-reveal.is-visible .gh-pain-card::after {
+  animation: gh-pain-shine 1s cubic-bezier(0.22, 1, 0.36, 1) calc(0.25s + var(--gh-delay, 0s)) both;
+}
+@keyframes gh-pain-shine {
+  to {
+    transform: translateX(120%);
+  }
+}
+.gh-pain-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, #b3271e, #e07a2f 55%, #175c3a);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(0.15s + var(--gh-delay, 0s));
+}
+.gh-reveal.is-visible .gh-pain-bar {
+  transform: scaleX(1);
+}
+@keyframes gh-pain-float {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+}
+.gh-pain-icon {
+  animation: gh-pain-float 3.2s ease-in-out var(--gh-delay, 0s) infinite alternate;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gh-pain-num {
+  transition:
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.4s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .gh-pain-card:hover {
+    transform: translateY(-8px) rotate(var(--gh-tilt, -0.7deg));
+    border-color: rgb(179 39 30 / 0.45);
+    box-shadow:
+      0 22px 40px -18px rgb(179 39 30 / 0.35),
+      0 10px 24px -14px rgb(12 53 39 / 0.35);
+  }
+  .gh-pain-card:hover .gh-pain-icon {
+    animation-play-state: paused;
+    transform: scale(1.12) rotate(4deg);
+  }
+  .gh-pain-card:hover .gh-pain-num {
+    transform: translateY(-2px) scale(1.15);
+    color: #b3271e;
+  }
+  .dark .gh-pain-card:hover .gh-pain-num {
+    color: rgb(248 113 113);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .gh-pain-card,
+  .gh-pain-icon,
+  .gh-pain-num,
+  .gh-pain-bar {
+    transition: none;
+    animation: none;
+  }
+  .gh-pain-bar {
+    transform: scaleX(1);
+  }
+  .gh-pain-card::after {
+    display: none;
+  }
+  .gh-pain-card:hover {
+    transform: none;
+  }
   .gh-price-roll,
   .gh-pop,
   .gh-shine-bar {
