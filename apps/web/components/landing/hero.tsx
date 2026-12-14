@@ -26,13 +26,29 @@ export function Hero() {
   ]
 
   return (
-    <section className="relative overflow-hidden border-b border-border">
-      {/* Faint blueprint grid + one big hand-drawn cylinder watermark — no glow blobs */}
-      <div aria-hidden="true" className="gh-hero-grid pointer-events-none absolute inset-0" />
-      {/* Subtle slow-drifting brand-green ambient wash behind the hero —
-          restrained, transform/opacity only, off for reduced motion. */}
-      <div aria-hidden="true" className="gh-hero-ambient pointer-events-none absolute inset-0" />
-      <CylinderMark className="pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.05] lg:block xl:right-16" />
+    <section className="gh-hero-shell relative overflow-hidden border-b border-border">
+      {/* Unique hero backdrop (no square grid): warm flame glow + bottle-green
+          aurora blobs drifting slowly, with dashed dealer route lines —
+          godown → plant → customer — flowing underneath the copy. */}
+      <div aria-hidden="true" className="gh-hero-aurora pointer-events-none absolute inset-0" />
+      <svg
+        aria-hidden="true"
+        className="gh-hero-routes pointer-events-none absolute inset-0 h-full w-full"
+        viewBox="0 0 1440 720"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+      >
+        <path className="gh-route gh-route-a" d="M-40 560 C 240 470, 360 640, 640 540 S 1120 380, 1500 470" />
+        <path className="gh-route gh-route-b" d="M-40 640 C 300 560, 520 700, 820 600 S 1240 470, 1500 560" />
+        <path className="gh-route gh-route-c" d="M180 -40 C 260 180, 120 320, 300 520 S 560 720, 520 780" />
+        <circle className="gh-route-node" cx="640" cy="540" r="5" />
+        <circle className="gh-route-node gh-route-node-b" cx="1120" cy="438" r="4" />
+        <circle className="gh-route-node gh-route-node-c" cx="300" cy="520" r="4" />
+      </svg>
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-a pointer-events-none absolute" />
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-b pointer-events-none absolute" />
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-c pointer-events-none absolute" />
+      <CylinderMark className="gh-hero-cylinder pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.06] lg:block xl:right-16" />
 
       <div className="relative mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 sm:pt-20 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
@@ -106,7 +122,7 @@ export function Hero() {
 
           {/* Dashboard mock with hand-placed accent chips — the "demo" target
               the hero's Watch demo button scrolls to. */}
-          <div id="demo" className="relative scroll-mt-24 lg:col-span-6">
+          <div id="demo" className="gh-hero-demo relative scroll-mt-24 lg:col-span-6">
             <div
               aria-hidden="true"
               className="gh-chip-float-a pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"

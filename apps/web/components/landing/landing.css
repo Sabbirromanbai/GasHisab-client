@@ -169,15 +169,6 @@
   animation: gh-flicker 1.7s ease-in-out infinite alternate;
 }
 
-.gh-hero-grid {
-  background-image:
-    linear-gradient(to right, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.5 0 0 / 0.055) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse 90% 62% at 50% 0%, black 35%, transparent 78%);
-  -webkit-mask-image: radial-gradient(ellipse 90% 62% at 50% 0%, black 35%, transparent 78%);
-}
-
 @keyframes gh-bar-grow {
   from {
     transform: scaleX(0);
@@ -356,47 +347,103 @@
   animation: gh-cue 2.2s ease-in-out infinite alternate;
 }
 
-/* The hero's blueprint grid drifts by exactly one cell, very slowly. */
-@keyframes gh-grid-drift {
-  from {
-    background-position: 0 0;
-  }
-  to {
-    background-position: 44px 22px;
-  }
+/* ---- Hero backdrop: flame-glow aurora + dealer route lines (no grid) ---- */
+.gh-hero-shell {
+  background:
+    radial-gradient(ellipse 70% 55% at 85% -10%, rgb(233 161 59 / 0.14), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 0% 110%, rgb(23 92 58 / 0.10), transparent 65%),
+    linear-gradient(180deg, rgb(250 246 238 / 0.65), transparent 55%);
 }
-
-.gh-hero-grid {
-  animation: gh-grid-drift 26s ease-in-out infinite alternate;
+.dark .gh-hero-shell {
+  background:
+    radial-gradient(ellipse 70% 55% at 85% -10%, rgb(233 161 59 / 0.10), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 0% 110%, rgb(74 222 128 / 0.07), transparent 65%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent 55%);
 }
-
-/* ---- Hero ambience + early-access badge life (transform/opacity only) ---- */
-/* One slow, low-intensity brand-green wash drifting behind the hero.
-   Radial gradients in the deep bottle green only — no glow blobs, no
-   purple/blue. The layer itself stays faint; the keyframes just breathe
-   its opacity and ease it a few percent across the section. */
-.gh-hero-ambient {
+.gh-hero-aurora {
   background-image:
-    radial-gradient(ellipse 55% 45% at 18% 0%, rgb(23 92 58 / 0.09), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 88% 12%, rgb(23 92 58 / 0.07), transparent 70%);
-  animation: gh-ambient-drift 17s ease-in-out infinite alternate;
+    radial-gradient(ellipse 42% 38% at 78% 8%, rgb(179 39 30 / 0.13), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 12% 18%, rgb(23 92 58 / 0.13), transparent 70%),
+    radial-gradient(ellipse 36% 32% at 55% 95%, rgb(233 161 59 / 0.12), transparent 70%);
+  filter: blur(6px);
+  animation: gh-aurora-drift 16s ease-in-out infinite alternate;
 }
-
-.dark .gh-hero-ambient {
+.dark .gh-hero-aurora {
   background-image:
-    radial-gradient(ellipse 55% 45% at 18% 0%, rgb(74 222 128 / 0.06), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 88% 12%, rgb(74 222 128 / 0.05), transparent 70%);
+    radial-gradient(ellipse 42% 38% at 78% 8%, rgb(248 113 113 / 0.10), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 12% 18%, rgb(74 222 128 / 0.09), transparent 70%),
+    radial-gradient(ellipse 36% 32% at 55% 95%, rgb(251 191 36 / 0.08), transparent 70%);
 }
-
-@keyframes gh-ambient-drift {
-  from {
-    opacity: 0.55;
-    transform: translate3d(-1.5%, 0, 0) scale(1);
-  }
-  to {
-    opacity: 0.9;
-    transform: translate3d(1.5%, 1%, 0) scale(1.04);
-  }
+@keyframes gh-aurora-drift {
+  from { opacity: 0.7; transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  to { opacity: 1; transform: translate3d(1.5%, 1.5%, 0) scale(1.06); }
+}
+/* Dashed route lines flowing godown → plant → customer */
+.gh-route {
+  stroke-width: 1.6;
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+  animation: gh-route-flow 3.2s linear infinite;
+}
+.gh-route-a { stroke: rgb(23 92 58 / 0.30); }
+.gh-route-b { stroke: rgb(179 39 30 / 0.24); animation-duration: 4.4s; animation-direction: reverse; }
+.gh-route-c { stroke: rgb(233 161 59 / 0.32); animation-duration: 5.2s; }
+.dark .gh-route-a { stroke: rgb(134 239 172 / 0.22); }
+.dark .gh-route-b { stroke: rgb(248 113 113 / 0.20); }
+.dark .gh-route-c { stroke: rgb(251 191 36 / 0.22); }
+@keyframes gh-route-flow {
+  to { stroke-dashoffset: -48; }
+}
+.gh-route-node {
+  fill: #175c3a;
+  opacity: 0.55;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gh-node-pulse 2.8s ease-in-out infinite;
+}
+.gh-route-node-b { fill: #b3271e; animation-delay: 0.9s; }
+.gh-route-node-c { fill: #e9a13b; animation-delay: 1.7s; }
+@keyframes gh-node-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.7); opacity: 0.9; }
+}
+/* Soft floating glow orbs — flame amber, brand green, cylinder red */
+.gh-hero-orb { border-radius: 9999px; filter: blur(28px); }
+.gh-hero-orb-a {
+  width: 220px; height: 220px; top: -70px; right: 12%;
+  background: radial-gradient(circle, rgb(233 161 59 / 0.35), transparent 70%);
+  animation: gh-orb-float 11s ease-in-out infinite alternate;
+}
+.gh-hero-orb-b {
+  width: 260px; height: 260px; bottom: -110px; left: -60px;
+  background: radial-gradient(circle, rgb(23 92 58 / 0.30), transparent 70%);
+  animation: gh-orb-float 14s ease-in-out infinite alternate-reverse;
+}
+.gh-hero-orb-c {
+  width: 150px; height: 150px; top: 38%; left: 44%;
+  background: radial-gradient(circle, rgb(179 39 30 / 0.20), transparent 70%);
+  animation: gh-orb-float 9s ease-in-out 1.2s infinite alternate;
+}
+@keyframes gh-orb-float {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.75; }
+  to { transform: translate3d(26px, -30px, 0) scale(1.12); opacity: 1; }
+}
+.gh-hero-cylinder { animation: gh-float 10s ease-in-out infinite alternate; }
+/* Dashboard visual: warm glow halo behind the frame */
+.gh-hero-demo::before {
+  content: "";
+  position: absolute;
+  inset: 6% -3% -4% -3%;
+  border-radius: 32px;
+  background: linear-gradient(135deg, rgb(179 39 30 / 0.20), rgb(233 161 59 / 0.16) 48%, rgb(23 92 58 / 0.24));
+  filter: blur(30px);
+  opacity: 0.75;
+  animation: gh-demo-glow 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes gh-demo-glow {
+  from { opacity: 0.55; transform: scale(0.985); }
+  to { opacity: 0.9; transform: scale(1.015); }
 }
 
 /* Early-access badge: a live green dot breathing beside the stamp text —
@@ -822,7 +869,10 @@
   .gh-bar-live,
   .gh-ring-pulse,
   .gh-scroll-cue,
-  .gh-hero-grid,
+  .gh-route,
+  .gh-route-node,
+  .gh-hero-orb,
+  .gh-hero-cylinder,
   .gh-offer-pulse,
   .gh-offer-ring,
   .gh-twinkle {
@@ -864,7 +914,8 @@
     animation: none;
   }
 
-  .gh-hero-ambient,
+  .gh-hero-aurora,
+  .gh-hero-demo::before,
   .gh-badge-dot,
   .gh-badge-shine::after,
   .gh-login-pulse {
