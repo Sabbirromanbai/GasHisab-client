@@ -831,3 +831,65 @@
     box-shadow: none !important;
   }
 }
+
+/* ---------- Dark Premium overview (Sabbir's chosen sample #1) ----------
+   Scoped to the dashboard overview only (.ghd-premium): deep navy-black
+   field, violet accent, glassy cards. Token overrides re-skin every
+   card/chart inside without touching other pages. Big numbers and
+   high-contrast text keep it readable for non-technical dealers. */
+.ghd-premium {
+  --background: transparent;
+  --foreground: #f5f3ff;
+  --card: rgb(255 255 255 / 0.045);
+  --card-foreground: #f5f3ff;
+  --popover: #17142b;
+  --popover-foreground: #f5f3ff;
+  --muted: rgb(255 255 255 / 0.07);
+  --muted-foreground: #b3afd1;
+  --accent: rgb(139 92 246 / 0.16);
+  --accent-foreground: #ddd6fe;
+  --border: rgb(167 139 250 / 0.2);
+  --ring: #a78bfa;
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: clamp(18px, 3.5vw, 34px);
+  color: #f5f3ff;
+  background:
+    radial-gradient(720px 380px at 85% -10%, rgb(139 92 246 / 0.34), transparent 62%),
+    radial-gradient(560px 320px at -10% 22%, rgb(217 70 239 / 0.16), transparent 60%),
+    linear-gradient(160deg, #0d0b1f 0%, #070812 55%, #0a0a18 100%);
+  box-shadow: 0 30px 70px -30px rgb(76 29 149 / 0.55);
+}
+.ghd-premium > * { position: relative; z-index: 1; }
+
+/* Big colourful greeting: "Good morning, MD..." */
+.ghd-premium-greeting {
+  font-size: clamp(38px, 6.5vw, 60px);
+  line-height: 1.12;
+  background: linear-gradient(92deg, #fbbf24 0%, #f472b6 34%, #a78bfa 66%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 22px rgb(167 139 250 / 0.35));
+}
+
+/* Glassy cards + violet chart language inside the premium field. */
+.ghd-premium [data-slot="card"],
+.ghd-premium .bg-card {
+  backdrop-filter: blur(10px);
+  border-color: rgb(167 139 250 / 0.22);
+  box-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.ghd-premium .ghd-chart-bar { fill: #8b5cf6; }
+.ghd-premium .ghd-chart-bar-today { fill: #f472b6; }
+.ghd-premium .ghd-donut-collected { stroke: #8b5cf6; }
+.ghd-premium .ghd-donut-due { stroke: #fb7185; }
+.ghd-premium .ghd-donut-track { stroke: rgb(255 255 255 / 0.1); }
+.ghd-premium .ghd-shimmer {
+  background-image: linear-gradient(100deg, rgb(255 255 255 / 0.04) 40%, rgb(167 139 250 / 0.14) 50%, rgb(255 255 255 / 0.04) 60%);
+  background-size: 200% 100%;
+}
+@media (max-width: 640px) {
+  .ghd-premium { border-radius: 22px; padding: 16px 14px; }
+}

@@ -746,7 +746,7 @@ export function DashboardOverview() {
       : `${pluralEn(data.customerDue.customersWithDue, "customer")} with বাকি / due across ${pluralEn(data.customerDue.salesWithDue, "sale")}`
 
   return (
-    <div className="space-y-6">
+    <div className="ghd-premium space-y-6">
       {/* One-time congratulations when a payment activates/extends the
           plan (self-checking; renders nothing otherwise). */}
       <SubscriptionCelebration />
@@ -755,7 +755,7 @@ export function DashboardOverview() {
           <p className="text-xs font-bold tracking-[0.16em] text-[#b3271e] uppercase dark:text-red-400">
             {todayLabel(lang)}
           </p>
-          <h1 className="mt-1.5 text-[32px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
+          <h1 className="ghd-premium-greeting mt-1.5 font-black tracking-tight [font-family:var(--font-display)]">
             {greeting
               ? `${greeting}${firstName ? `, ${firstName}` : ""}`
               : t.overview.heading}
@@ -789,8 +789,8 @@ export function DashboardOverview() {
               format="taka"
               sub={salesKpi(state.data)}
               icon={CircleDollarSign}
-              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
-              barClass="bg-[#175c3a] dark:bg-green-500"
+              accent="bg-violet-500/15 text-violet-300"
+              barClass="bg-gradient-to-r from-violet-500 to-fuchsia-500"
               delay={0}
             />
             <KpiCard
@@ -800,7 +800,7 @@ export function DashboardOverview() {
               sub={refillSub(state.data)}
               icon={Repeat}
               accent="bg-[#e9a13b]/15 text-[#9a6a14] dark:text-amber-300"
-              barClass="bg-[#e9a13b]"
+              barClass="bg-gradient-to-r from-amber-400 to-orange-500"
               delay={90}
             />
             <KpiCard
@@ -810,7 +810,7 @@ export function DashboardOverview() {
               sub={customerDueSub(state.data)}
               icon={Users}
               accent="bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-400"
-              barClass="bg-[#b3271e] dark:bg-red-500"
+              barClass="bg-gradient-to-r from-rose-500 to-pink-500"
               delay={180}
             />
             <KpiCard
@@ -822,8 +822,8 @@ export function DashboardOverview() {
                 formatTaka(state.data.month.outflowPoisha, lang)
               )}
               icon={Banknote}
-              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
-              barClass="bg-[#175c3a] dark:bg-green-500"
+              accent="bg-cyan-500/15 text-cyan-300"
+              barClass="bg-gradient-to-r from-cyan-400 to-violet-500"
               delay={270}
             />
           </div>
