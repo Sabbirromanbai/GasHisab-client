@@ -6,6 +6,7 @@ import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 import { SubscriptionBanner } from "./subscription-banner"
 import { MobileBottomNav } from "./bottom-nav"
+import { AiAssistant } from "./ai-assistant"
 import { NoBusinessOnboarding } from "./no-business-onboarding"
 import {
   BusinessRoleProvider,
@@ -250,6 +251,11 @@ function DashboardShell({ children }: DashboardLayoutProps) {
 
       {/* Mobile bottom navigation — phones only; "More" opens the drawer */}
       <MobileBottomNav locked={locked} onMore={openMobileSidebar} />
+
+      {/* Bangla AI সহকারী — dealer says/types, assistant prepares the
+          hisab, dealer confirms before anything saves. Hidden while
+          the subscription is locked, same as the rest of the app. */}
+      {!locked && <AiAssistant />}
     </div>
   )
 }
