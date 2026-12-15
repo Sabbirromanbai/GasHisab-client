@@ -20,6 +20,7 @@ export type AssistantIntent =
   | "query_low_stock"
   | "query_profit"
   | "query_brands"
+  | "query_price"
   | "stock_add" | "stock_remove" | "add_product" | "delete_product" | "price_change"
   | "edit_customer" | "delete_customer" | "add_supplier" | "delete_supplier" | "supplier_payment"
   | "delete_expense" | "staff_list" | "add_staff" | "remove_staff" | "van_list" | "van_start"
@@ -48,6 +49,7 @@ export interface ParsedCommand {
   address?: string
   priceTaka?: number
   bucket?: string
+  priceKind?: "buy" | "sale" | "both"
   newName?: string
 }
 
@@ -173,6 +175,21 @@ export function parseCommand(input: string): ParsedCommand {
   }
   if (has(text, ["brand ace", "brand ache", "ki ki brand", "কী কী brand", "কি কি brand", "brand list", "কোন brand", "kon brand", "brand koto", "brand ki"])) {
     return { ...base, intent: "query_brands" }
+  }
+  // Price question answered locally from product data, no AI needed:
+  // "buy dam koto", "kena dam", "bikri dam koto", "delta dam koto", "dam koto"
+  if (
+    has(text, ["dam", "দাম", "price", "rate", "রেট"]) &&
+    !numbersIn(text).some((n) => n >= 100) &&
+    !has(text, ["change", "baraw", "বাড়াও", "komaw", "কমাও", "notun dam", "নতুন দাম"]) &&
+    (has(text, ["koto", "কত", "buy", "kena", "কেনা", "bikri", "বিক্রি", "sale", "selling", "purchase"]) || !mainAmount)
+  ) {
+    const priceKind = has(text, ["buy", "kena", "কেনা", "purchase"])
+      ? "buy"
+      : has(text, ["bikri", "বিক্রি", "sale", "selling"])
+        ? "sale"
+        : "both"
+    return { ...base, intent: "query_price", priceKind }
   }
   if (has(text, ["kar kar baki", "কার কার বাকি", "baki list", "বাকি list", "বাকির list", "ke ke baki", "কারা বাকি"])) {
     return { ...base, intent: "query_due_list" }

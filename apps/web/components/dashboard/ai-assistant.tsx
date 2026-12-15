@@ -289,6 +289,25 @@ export function AiAssistant() {
         )
         return
       }
+      case "query_price": {
+        const products = await fetchProducts()
+        let mine = products
+        if (cmd.brand) mine = mine.filter((x) => `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!))
+        if (cmd.sizeKg) mine = mine.filter((x) => x.cylinderSizeKg === cmd.sizeKg)
+        if (!mine.length) {
+          say(cmd.brand ? `আপনার product-এ ${cmd.brand} নাই। আগে Products page-এ যোগ করুন।` : "কোনো product যোগ করা নাই। আগে Products page-এ গ্যাস যোগ করুন।")
+          return
+        }
+        const kind = cmd.priceKind ?? "both"
+        const head = kind === "buy" ? "কেনা দাম:" : kind === "sale" ? "বিক্রি দাম:" : "দাম:"
+        say(head + "\n" + mine.slice(0, 20).map((x) => {
+          const parts = [productLabel(x)]
+          if (kind !== "buy") parts.push(`বিক্রি ${formatTaka(x.sellingPrice, "bn")}`)
+          if (kind !== "sale") parts.push(`কেনা ${formatTaka(x.purchasePrice, "bn")}`)
+          return "• " + parts.join(" — ")
+        }).join("\n"))
+        return
+      }
       case "query_due": {
         if (cmd.customerName) {
           const matches = await findCustomer(cmd.customerName)
@@ -772,7 +791,7 @@ export function AiAssistant() {
         handled = true
       } catch (e) {
         handled = false
-        if (e instanceof ApiError) say(`(Real AI এখন সাড়া দিচ্ছে না — code ${e.status}${e.code ? `/${e.code}` : ""}. নিচে আমার নিজের হিসাব থেকে উত্তর দিচ্ছি।)`)
+        say("AI এখন একটু ব্যস্ত, নিজের হিসাব থেকে উত্তর দিচ্ছি।")
       }
       if (!handled) await prepare(parsed)
     } catch (error) {
