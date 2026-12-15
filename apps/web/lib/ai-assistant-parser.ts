@@ -19,6 +19,7 @@ export type AssistantIntent =
   | "query_due_list"
   | "query_low_stock"
   | "query_profit"
+  | "query_brands"
   | "help"
   | "greeting"
   | "unknown"
@@ -57,6 +58,9 @@ export const LPG_BRANDS: Record<string, string[]> = {
   laugfs: ["laugfs", "লাফস"],
   padma: ["padma", "পদ্মা"],
   meghna: ["meghna", "মেঘনা"],
+  delta: ["delta", "ডেল্টা"],
+  jmi: ["jmi", "জেএমআই"],
+  bm: ["bm energy", "বিএম"],
 }
 
 function detectBrand(text: string): string | undefined {
@@ -155,6 +159,9 @@ export function parseCommand(input: string): ParsedCommand {
   }
   if (has(text, ["help", "সাহায্য", "ki ki paro", "কী কী পারো", "ki korte paro", "কী করতে পারো", "tumi ke", "তুমি কে"])) {
     return { ...base, intent: "help" }
+  }
+  if (has(text, ["brand ace", "brand ache", "ki ki brand", "কী কী brand", "কি কি brand", "brand list", "কোন brand", "kon brand", "brand koto", "brand ki"])) {
+    return { ...base, intent: "query_brands" }
   }
   if (has(text, ["kar kar baki", "কার কার বাকি", "baki list", "বাকি list", "বাকির list", "ke ke baki", "কারা বাকি"])) {
     return { ...base, intent: "query_due_list" }

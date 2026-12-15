@@ -22,6 +22,7 @@ import {
   dispatchRefillBatch,
   fetchCustomerSales,
   fetchCustomers,
+  fetchBrands,
   fetchDashboard,
   fetchExpenses,
   fetchExpenseCategories,
@@ -141,6 +142,15 @@ export function AiAssistant() {
     switch (cmd.intent) {
       case "greeting": {
         say("ওয়ালাইকুম আসসালাম! 😊 আমি আপনার GasHisab AI সহকারী। বাংলায় বললেই হবে — বিক্রি, বাকি, খরচ, stock, আজকের হিসাব, যেকোনো কথা। যেমন: “আজকের হিসাব” বা “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”।")
+        return
+      }
+      case "query_brands": {
+        const [brands, products] = await Promise.all([fetchBrands().catch(() => []), fetchProducts().catch(() => [])])
+        const names = [...new Set([...brands.map((b) => b.nameEn), ...products.map((x) => x.brand).filter(Boolean) as string[]])]
+        const mine = [...new Set(products.map((x) => x.brand).filter(Boolean) as string[])]
+        say(names.length
+          ? `এখন এই brand গুলো আছে:\n${names.map((n) => `• ${n}${mine.some((m) => m.toLowerCase() === n.toLowerCase()) ? " (আপনার stock-এ আছে)" : ""}`).join("\n")}\nকোন brand-এর stock/দাম জানতে চান, নাম বললেই হবে।`
+          : "এখনো কোনো brand/product যোগ করা নাই। Stock page থেকে product যোগ করলে আমি brand অনুযায়ী হিসাব বলতে পারবো।")
         return
       }
       case "help": {
@@ -483,7 +493,9 @@ export function AiAssistant() {
       }
       default:
         say(
-          "দুঃখিত, এই কথাটা বুঝতে পারলাম না। আমি বিক্রি, বাকি, খরচ, কেনা, refill আর stock-এর হিসাব বুঝি। এভাবে বলুন:\n• বিক্রি: “Rahim ke 2ta Bashundhara gas dilam 2900 taka, 1000 baki”\n• বাকি টাকা: “Rahim 1000 taka dilo”\n• খরচ: “van vara 500 taka khoroch”\n• হিসাব: “আজকের হিসাব” / “বাকি list” / “stock কত আছে?”\nসব জানতে লিখুন: help"
+          cmd.brand
+            ? `${cmd.brand} brand নিয়ে জানতে চান? “${cmd.brand} stock কত আছে?” বা “ki ki brand ace?” বলুন, আমি আপনার আসল data থেকে বলবো। বিক্রি হলে বলুন: “Rahim ke 2ta ${cmd.brand} gas dilam 2900 taka, 1000 baki”।`
+            : "আমি আপনার GasHisab-এর সবকিছু জানি — brand, stock, বাকি, customer, supplier, refill, লাভ। এভাবে জিজ্ঞেস করুন:\n• “ki ki brand ace?”\n• “আজকের হিসাব” / “বাকি list” / “stock কত আছে?”\n• বিক্রি: “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”\nসব জানতে লিখুন: help"
         )
     }
   }
@@ -499,6 +511,12 @@ export function AiAssistant() {
       // Real AI conversation first (backend LLM). If no key is configured
       // on the server (503) or AI is down, fall back to the rule parser —
       // the assistant must never break.
+      const parsed = parseCommand(trimmed)
+      const clearCommand = !["unknown", "greeting", "help"].includes(parsed.intent)
+      if (clearCommand) {
+        await prepare(parsed)
+        return
+      }
       let handled = false
       try {
         const d = await fetchDashboard().catch(() => null)
@@ -531,7 +549,7 @@ export function AiAssistant() {
       } catch {
         handled = false
       }
-      if (!handled) await prepare(parseCommand(trimmed))
+      if (!handled) await prepare(parsed)
     } catch (error) {
       say(
         error instanceof ApiError
