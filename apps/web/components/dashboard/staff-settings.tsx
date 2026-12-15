@@ -33,6 +33,13 @@ import {
   useApiData,
 } from "./ui-bits"
 
+/** Same policy as backend Better Auth + staff service: 12-128 chars. */
+const MIN_STAFF_PASSWORD_LENGTH = 12
+const MAX_STAFF_PASSWORD_LENGTH = 128
+const isValidStaffPassword = (value: string) =>
+  value.length >= MIN_STAFF_PASSWORD_LENGTH &&
+  value.length <= MAX_STAFF_PASSWORD_LENGTH
+
 /**
  * Settings → স্টাফ (Staff) — owner only (the settings page renders
  * this section only for role "owner"; the backend enforces the same).
@@ -176,8 +183,12 @@ function AddStaffForm({ onCancel, onDone }: { onCancel: () => void; onDone: () =
       setFormError(t.staff.emailInvalid)
       return
     }
-    if (password.length < 6) {
-      setFormError(t.staff.passwordShort)
+    if (!isValidStaffPassword(password)) {
+      setFormError(
+        password.length > MAX_STAFF_PASSWORD_LENGTH
+          ? t.staff.passwordLong
+          : t.staff.passwordShort
+      )
       return
     }
     setBusy(true)
@@ -247,6 +258,8 @@ function AddStaffForm({ onCancel, onDone }: { onCancel: () => void; onDone: () =
             onChange={(e) => setPassword(e.target.value)}
             placeholder={t.staff.passwordPlaceholder}
             autoComplete="off"
+            minLength={MIN_STAFF_PASSWORD_LENGTH}
+            maxLength={MAX_STAFF_PASSWORD_LENGTH}
           />
         </Field>
       </div>
@@ -308,8 +321,12 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
 
   const resetPassword = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (newPassword.length < 6) {
-      toast.error(t.staff.passwordShort)
+    if (!isValidStaffPassword(newPassword)) {
+      toast.error(
+        newPassword.length > MAX_STAFF_PASSWORD_LENGTH
+          ? t.staff.passwordLong
+          : t.staff.passwordShort
+      )
       return
     }
     setBusy(true)
@@ -318,8 +335,15 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
       toast.success(t.staff.resetPasswordDone)
       setNewPassword("")
       setResetOpen(false)
-    } catch {
-      toast.error(t.staff.resetPasswordFailed)
+    } catch (error) {
+      // Backend blocks the reset when the account also belongs to
+      // another business (the login is global) — say so plainly
+      // instead of the generic retry message.
+      toast.error(
+        error instanceof ApiError && error.code === "STAFF_PASSWORD_RESET_BLOCKED"
+          ? t.staff.resetPasswordBlocked
+          : t.staff.resetPasswordFailed
+      )
     } finally {
       setBusy(false)
     }
@@ -411,6 +435,8 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder={t.staff.passwordPlaceholder}
               autoComplete="off"
+              minLength={MIN_STAFF_PASSWORD_LENGTH}
+              maxLength={MAX_STAFF_PASSWORD_LENGTH}
               autoFocus
             />
           </Field>

@@ -16,7 +16,7 @@ import {
   fetchReport,
   fetchSalePayments,
   fetchSupplierBalance,
-  fetchSuppliers,
+  fetchAllSuppliers,
   formatCount,
   formatTaka,
   type Customer,
@@ -37,6 +37,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   Sheet,
   SkeletonRows,
@@ -47,7 +48,6 @@ import {
   todayInputValue,
   useApiData,
 } from "./ui-bits"
-import { Pager } from "./stock-page"
 
 /**
  * Reports — the Step 9 report types, read exactly as the backend
@@ -146,6 +146,8 @@ interface RefillReceiptRow {
 
 interface CustomerDueRow {
   customerId: string | null
+  /** Sent by the server on report rows; the name map is only a fallback. */
+  customerName?: string | null
   salesCount: number
   totalPoisha: number
   paidPoisha: number
@@ -164,7 +166,7 @@ type AnyRow = Record<string, unknown>
  * screen (current-stock) — or an aggregate with no single record
  * behind it (walk-in customer due) — carry no target and stay inert. */
 type DetailTarget =
-  | { kind: "customer"; customerId: string }
+  | { kind: "customer"; customerId: string; name?: string }
   | { kind: "supplier"; supplierId: string }
   | { kind: "movement"; movement: StockMovementRow }
   | { kind: "purchase"; purchase: Purchase }
@@ -210,13 +212,13 @@ export function ReportsPage() {
     async (signal) => {
       const [customersResult, suppliersResult, productsResult] = await Promise.allSettled([
         fetchCustomers({ limit: 100, signal }),
-        fetchSuppliers({ signal }),
+        fetchAllSuppliers(signal),
         fetchProducts(signal),
       ])
       const customers =
         customersResult.status === "fulfilled" ? customersResult.value.customers : []
       const suppliers =
-        suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : []
+        suppliersResult.status === "fulfilled" ? suppliersResult.value : []
       return {
         customer: new Map(customers.map((c) => [c._id, c.name] as const)),
         supplier: new Map(suppliers.map((s) => [s._id, s.name] as const)),
@@ -607,9 +609,11 @@ export function ReportsPage() {
             ))}
           </div>
 
-          <Pager
+          <Pagination
             page={report.data.page}
             totalPages={report.data.totalPages}
+            total={report.data.total}
+            showing={report.data.items.length}
             onPage={(next) => {
               setRefreshing(true)
               setPage(next)
@@ -737,7 +741,7 @@ function detailTitle(
 ): string {
   switch (detail.kind) {
     case "customer":
-      return names?.customer.get(detail.customerId) ?? t.pages.reports.cols.customer
+      return detail.name ?? names?.customer.get(detail.customerId) ?? t.pages.reports.cols.customer
     case "supplier":
       return names?.supplier.get(detail.supplierId) ?? t.pages.reports.cols.supplier
     case "movement":
@@ -1442,8 +1446,8 @@ function buildView(
       ? (cleanName(names?.customer.get(id)) ?? "—")
       : t.common.walkIn
   // A name on the row itself wins over the lookup map (the map only
-  // holds the first 100 customers, and the server may now send the
-  // name with each sale) — this is what stops the "—" customer.
+  // holds the first 100 customers, and the server sends customerName
+  // with sale / customer-due rows) — this is what stops the "—" customer.
   const saleCustomerName = (row: Sale) =>
     saleRowCustomerName(row) ?? customerName(row.customerId)
   const supplierName = (id: unknown) =>
@@ -1553,10 +1557,10 @@ function buildView(
       return {
         headers: [C.customer, C.salesCount, t.common.total, t.common.paid, t.common.due],
         rows: rows.map((r) => ({
-          title: customerName(r.customerId),
+          title: saleRowCustomerName(r) ?? customerName(r.customerId),
           titleCellIndex: 0,
           cells: [
-            customerName(r.customerId),
+            saleRowCustomerName(r) ?? customerName(r.customerId),
             count(r.salesCount),
             money(r.totalPoisha),
             money(r.paidPoisha),
@@ -1564,7 +1568,13 @@ function buildView(
           ],
           // The walk-in aggregate (customerId null) has no single
           // ledger behind it — it stays a plain row.
-          detail: r.customerId ? ({ kind: "customer", customerId: r.customerId } as DetailTarget) : null,
+          detail: r.customerId
+            ? ({
+                kind: "customer",
+                customerId: r.customerId,
+                name: saleRowCustomerName(r) ?? undefined,
+              } as DetailTarget)
+            : null,
         })),
       }
     }

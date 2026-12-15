@@ -4,9 +4,15 @@ import * as React from "react"
 
 /**
  * The landing page's only scroll-animation client component.
- * Adds `.is-visible` when the wrapper enters the viewport; the actual
- * animation is pure CSS (transform + opacity only) in landing.css.
- * With prefers-reduced-motion, the CSS makes content fully visible instantly.
+ *
+ * Progressive enhancement: content is VISIBLE by default (server HTML and
+ * no-JavaScript visitors see everything). Only after hydration, and only
+ * for wrappers still below the viewport, do we add `.gh-reveal-pending`
+ * (the hidden pre-animation state) and let IntersectionObserver swap it
+ * for `.is-visible` on entry. Wrappers already on screen are never
+ * hidden, so there is no flash of disappearing content and no layout
+ * shift (opacity/transform only). The animation itself is pure CSS in
+ * landing.css; prefers-reduced-motion skips the pending state entirely.
  */
 export function Reveal({
   children,
@@ -24,15 +30,29 @@ export function Reveal({
     const node = ref.current
     if (!node) return
 
-    if (typeof IntersectionObserver === "undefined") {
+    // No observer support or reduced motion: leave content visible.
+    if (
+      typeof IntersectionObserver === "undefined" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       node.classList.add("is-visible")
       return
     }
+
+    // Already in (or above) the viewport: never hide it — just mark it
+    // visible so child stagger/shine animations can play.
+    if (node.getBoundingClientRect().top < window.innerHeight) {
+      node.classList.add("is-visible")
+      return
+    }
+
+    node.classList.add("gh-reveal-pending")
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
+            entry.target.classList.remove("gh-reveal-pending")
             entry.target.classList.add("is-visible")
             observer.unobserve(entry.target)
           }

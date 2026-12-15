@@ -252,10 +252,10 @@ function DashboardShell({ children }: DashboardLayoutProps) {
       {/* Mobile bottom navigation — phones only; "More" opens the drawer */}
       <MobileBottomNav locked={locked} onMore={openMobileSidebar} />
 
-      {/* Bangla AI সহকারী — dealer says/types, assistant prepares the
-          hisab, dealer confirms before anything saves. Hidden while
-          the subscription is locked, same as the rest of the app. */}
-      {!locked && <AiAssistant />}
+      {/* Bangla AI assistant — dealer says it, assistant prepares the
+          hisab, one confirm tap saves. Hidden while subscription-locked
+          and on the platform admin panel. */}
+      {!locked && !onAdminRoute && roleStatus !== "loading" && <AiAssistant />}
     </div>
   )
 }

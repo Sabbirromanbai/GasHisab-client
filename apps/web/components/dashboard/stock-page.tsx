@@ -8,13 +8,16 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   createPurchase,
   fetchBrands,
+  fetchCurrentStockAll,
   fetchProducts,
   fetchReport,
-  fetchSuppliers,
+  fetchAllSuppliers,
   formatCount,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   LOW_STOCK_THRESHOLD,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   poishaToTakaInput,
   recordOpeningStock,
@@ -26,7 +29,6 @@ import {
   type StockAdjustmentBucket,
   type StockMovementRow,
   type StockRow,
-  type StockTotals,
   type Supplier,
 } from "@/lib/api"
 import { apiErrorMessage } from "@/lib/errors"
@@ -44,6 +46,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   SELECT_CLASS,
   Sheet,
@@ -293,6 +296,7 @@ export function StockPage() {
   }, [adjustFor])
   const [to, setTo] = React.useState(todayInputValue())
   const [movementPage, setMovementPage] = React.useState(1)
+  const [stockPage, setStockPage] = React.useState(1)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -301,9 +305,9 @@ export function StockPage() {
       // the whole page. Both failing is still the full error state.
       const [stockResult, productsResult, suppliersResult, brandsResult] =
         await Promise.allSettled([
-          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+          fetchCurrentStockAll(signal),
           fetchProducts(signal),
-          fetchSuppliers({ signal }),
+          fetchAllSuppliers(signal),
           fetchBrands(signal),
         ])
       if (stockResult.status === "rejected" && productsResult.status === "rejected") {
@@ -314,7 +318,7 @@ export function StockPage() {
       // (e.g. an accessory row created before newQty was set on
       // insert) — fill missing quantities with 0 so rendering
       // never sees undefined.
-      const rows = (stockReport?.items ?? []).map((row) => ({
+      const rows = (stockReport?.rows ?? []).map((row) => ({
         ...row,
         fullQty: row.fullQty ?? 0,
         emptyQty: row.emptyQty ?? 0,
@@ -344,7 +348,7 @@ export function StockPage() {
         // Suppliers + brands feed only the add-stock form (its inline
         // supplier picker and "+ Add supplier") — a failure there
         // degrades to the partial notice, never a dead page.
-        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : [],
+        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value : [],
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         partial:
           stockResult.status === "rejected" ||
@@ -390,6 +394,20 @@ export function StockPage() {
     rejectedQty: 0,
     newQty: 0,
   })
+
+  // Current-stock cards paginate over the product list (20/page) with
+  // a total + prev/next — the stock rows behind them are read across
+  // ALL report pages, so totals and low-stock warnings stay complete.
+  const STOCK_PAGE_SIZE = 20
+  const stockTotalPages = Math.max(
+    1,
+    Math.ceil((data?.products.length ?? 0) / STOCK_PAGE_SIZE)
+  )
+  const stockPageClamped = Math.min(stockPage, stockTotalPages)
+  const pagedProducts = (data?.products ?? []).slice(
+    (stockPageClamped - 1) * STOCK_PAGE_SIZE,
+    stockPageClamped * STOCK_PAGE_SIZE
+  )
 
   // Display-only sums of the totals the report already returned — the
   // same values the page already showed, grouped for the summary band.
@@ -611,7 +629,7 @@ export function StockPage() {
         {data && data.products.length > 0 && (
           <>
             <div className="grid gap-4 md:grid-cols-2">
-              {data.products.map((product, i) => {
+              {pagedProducts.map((product, i) => {
                 const row = stockByProduct.get(product._id) ?? zeroRow(product._id)
                 // Accessories are ordinary stock: one on-hand count,
                 // no cylinder buckets, no opening/adjust forms.
@@ -787,6 +805,13 @@ export function StockPage() {
                 )
               })}
             </div>
+            <Pagination
+              page={stockPageClamped}
+              totalPages={stockTotalPages}
+              total={data.products.length}
+              showing={pagedProducts.length}
+              onPage={setStockPage}
+            />
           </>
         )}
       </section>
@@ -834,9 +859,11 @@ export function StockPage() {
                 <MovementRow key={movement._id} movement={movement} product={productById.get(movement.productId)} />
               ))}
             </ul>
-            <Pager
+            <Pagination
               page={movements.data.page}
               totalPages={movements.data.totalPages}
+              total={movements.data.total}
+              showing={movements.data.items.length}
               onPage={setMovementPage}
             />
           </>
@@ -929,6 +956,8 @@ function AddStockForm({
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const purchaseKeyRef = React.useRef(newIdempotencyKey("purchase"))
+  // Persisted key for the paid-now payment (see purchases form):
+  // the Purchases list-row retry reuses it after this form closes.
 
   React.useEffect(() => {
     if (!pendingSupplierId) return
@@ -996,12 +1025,17 @@ function AddStockForm({
         idempotencyKey: purchaseKeyRef.current,
       })
       if (paidPoisha > 0) {
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([purchase._id, paidPoisha, method]),
+          "purpay"
+        )
         try {
           await recordPurchasePayment(purchase._id, {
             amountPoisha: paidPoisha,
             method,
-            idempotencyKey: newIdempotencyKey("purpay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("purpay", attempt.fingerprint, attempt.key)
         } catch {
           // Purchase posted; the payment can be recorded from the
           // Purchases page — the same fallback as the Purchases form.
@@ -1207,49 +1241,12 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
   )
 }
 
-export function Pager({
-  page,
-  totalPages,
-  onPage,
-}: {
-  page: number
-  totalPages: number
-  onPage: (page: number) => void
-}) {
-  const { lang, t } = useDashboardLanguage()
-  if (totalPages <= 1) return null
-  return (
-    <div className="flex items-center justify-between gap-3 pt-1">
-      <button
-        type="button"
-        disabled={page <= 1}
-        onClick={() => onPage(page - 1)}
-        className={BTN_GHOST}
-      >
-        {t.common.previous}
-      </button>
-      <span className="text-sm font-semibold text-muted-foreground tabular-nums">
-        {t.common.pageOf(formatCount(page, lang), formatCount(totalPages, lang))}
-      </span>
-      <button
-        type="button"
-        disabled={page >= totalPages}
-        onClick={() => onPage(page + 1)}
-        className={BTN_GHOST}
-      >
-        {t.common.next}
-      </button>
-    </div>
-  )
-}
-
 function OpeningStockForm({ product, onDone }: { product: Product; onDone: () => void }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
   const [quantities, setQuantities] = React.useState({ full: "0", empty: "0", damaged: "0", rejected: "0" })
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
-  const keyRef = React.useRef(newIdempotencyKey("opening"))
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -1264,13 +1261,23 @@ function OpeningStockForm({ product, onDone }: { product: Product; onDone: () =>
       return
     }
     setBusy(true)
+    // Persisted attempt keyed by product + quantities (note excluded
+    // — see lib/api.ts): an unchanged retry reuses the key, editing
+    // a quantity mints a new one instead of silently replaying the
+    // first quantities. Same fingerprint as the Products-page LPG
+    // opening flow, whose failure toast sends the dealer here.
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([product._id, parsed.full, parsed.empty, parsed.damaged, parsed.rejected]),
+      "opening"
+    )
     try {
       await recordOpeningStock({
         productId: product._id,
         quantities: parsed,
-        idempotencyKey: keyRef.current,
+        idempotencyKey: attempt.key,
         note: note.trim() || undefined,
       })
+      clearPersistedIdempotencyAttempt("opening", attempt.fingerprint, attempt.key)
       toast.success(t.pages.stock.openingSaved)
       onDone()
     } catch (error) {
@@ -1342,7 +1349,6 @@ function AdjustStockForm({
   const [reason, setReason] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
-  const keyRef = React.useRef(newIdempotencyKey("adjust"))
 
   const currentFor = (b: StockAdjustmentBucket) =>
     row[ADJUST_BUCKETS.find((entry) => entry.bucket === b)!.rowKey]
@@ -1365,14 +1371,23 @@ function AdjustStockForm({
     }
     setBusy(true)
     setFormError(null)
+    // Persisted attempt keyed by the full adjustment: an unchanged
+    // retry reuses the key (no double adjustment), editing bucket /
+    // direction / quantity / reason mints a new one instead of
+    // silently replaying the first adjustment.
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([product._id, bucket, direction === "add" ? quantity : -quantity, reason.trim()]),
+      "adjust"
+    )
     try {
       await recordStockAdjustment({
         productId: product._id,
         bucket,
         delta: direction === "add" ? quantity : -quantity,
         reason: reason.trim(),
-        idempotencyKey: keyRef.current,
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("adjust", attempt.fingerprint, attempt.key)
       toast.success(t.pages.stock.adjustSaved)
       onDone()
     } catch (error) {

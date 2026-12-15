@@ -9,6 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { formatNumber } from "@/components/landing/i18n"
 import { useLanguage } from "@/components/landing/language"
 import { Reveal } from "@/components/landing/reveal"
+import { useSession } from "@/lib/auth-client"
 
 /* ------------------------------------------------------------------ */
 /*  PRICING CONFIG — numbers only. Copy lives in i18n.ts.              */
@@ -122,6 +123,8 @@ function AnimatedPrice({ value }: { value: number }) {
 
 export function Pricing() {
   const { t, lang } = useLanguage()
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
   const copy = t.pricing
   const [periodId, setPeriodId] = React.useState<string>("monthly")
   const periodIndex = Math.max(
@@ -312,9 +315,9 @@ export function Pricing() {
                 <Button
                   size="lg"
                   className="gh-btn group h-12 w-full bg-[#175c3a] px-10 text-base font-bold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] sm:w-auto dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                  render={<Link href="/signup" />}
+                  render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
                 >
-                  {copy.cta}
+                  {loggedIn ? t.nav.dashboard : copy.cta}
                   <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
               </div>

@@ -39,6 +39,7 @@ export function NoBusinessOnboarding() {
   const [touched, setTouched] = React.useState({ name: false, phone: false })
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [createdNoTrial, setCreatedNoTrial] = React.useState(false)
   const submittingRef = React.useRef(false)
 
   const nameError =
@@ -55,10 +56,17 @@ export function NoBusinessOnboarding() {
     setIsSubmitting(true)
     setError(null)
     try {
-      await createBusiness({
+      const { trialGranted } = await createBusiness({
         name: name.trim(),
         contact: { phone: phone.trim() },
       })
+      if (!trialGranted) {
+        // One free trial per account, already used: say so clearly
+        // (EN/BN) instead of silently landing on a locked app.
+        setCreatedNoTrial(true)
+        setIsSubmitting(false)
+        return
+      }
       // Hard navigation: the shell re-checks businesses on boot and now
       // finds the new one, so the dealer lands in the working app.
       window.location.assign("/dashboard")
@@ -129,6 +137,25 @@ export function NoBusinessOnboarding() {
               {copy.freeNote}
             </p>
 
+            {createdNoTrial ? (
+              <div className="mt-6 space-y-4">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                  <span>{copy.noTrialNote}</span>
+                </div>
+                <Button
+                  type="button"
+                  className="w-full"
+                  onClick={() => window.location.assign("/dashboard")}
+                >
+                  {copy.continueToDashboard}
+                  <ArrowRight className="ml-2 size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : (
             <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
               {error && (
                 <div
@@ -214,6 +241,7 @@ export function NoBusinessOnboarding() {
                 )}
               </Button>
             </form>
+            )}
           </div>
         </div>
       </main>

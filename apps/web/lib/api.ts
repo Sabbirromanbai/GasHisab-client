@@ -136,11 +136,13 @@ export async function fetchBusinesses(signal?: AbortSignal): Promise<BusinessSum
   return Array.isArray(data.businesses) ? data.businesses : []
 }
 
-/** Create the caller's business (owner membership) — used after sign-up. */
+/** Create the caller's business (owner membership) — used after sign-up.
+ * One free trial per user: `trialGranted` is true only for the user's
+ * first business; later businesses start unpaid until payment. */
 export async function createBusiness(input: {
   name: string
   contact?: { phone?: string; email?: string }
-}): Promise<void> {
+}): Promise<{ trialGranted: boolean }> {
   const response = await fetch(`${API_BASE}/api/businesses`, {
     method: "POST",
     credentials: "include",
@@ -151,6 +153,8 @@ export async function createBusiness(input: {
   if (!response.ok) {
     throw new Error(`Business creation failed (${response.status})`)
   }
+  const data = (await response.json().catch(() => null)) as { trialGranted?: unknown } | null
+  return { trialGranted: data?.trialGranted === true }
 }
 
 /** The caller's first active business — the tenant every report reads. */
@@ -380,6 +384,168 @@ export function newIdempotencyKey(prefix: string): string {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   return `${prefix}-${random}`
+}
+
+/**
+ * One logical payment attempt and the idempotency key minted for it.
+ * Hold it in a ref across submits of the same form: a retry after an
+ * uncertain failure (network drop / lost response — the server may
+ * already have committed) MUST reuse the same key so the server
+ * replays instead of recording a second payment. `fingerprint`
+ * identifies the attempt (target + amount + method + any other
+ * payload fields); editing any of them is a genuinely new operation
+ * and mints a fresh key. Clear the ref on success so the next
+ * payment — even an identical one — is a new operation.
+ */
+export interface IdempotencyAttempt {
+  fingerprint: string
+  key: string
+}
+
+export function idempotencyKeyForAttempt(
+  current: IdempotencyAttempt | null,
+  fingerprint: string,
+  prefix: string
+): IdempotencyAttempt {
+  return current?.fingerprint === fingerprint
+    ? current
+    : { fingerprint, key: newIdempotencyKey(prefix) }
+}
+
+/**
+ * Persisted pending attempts — for chained create+pay flows.
+ *
+ * A ref-held attempt dies with its form: when the create succeeds but
+ * the paid-now payment fails (possibly committed server-side with the
+ * response lost), the form closes and the dealer retries from a list /
+ * account form, which would mint a NEW key and double-record the
+ * payment. So these attempts live in sessionStorage, keyed by
+ * `prefix + fingerprint`: the retry surface recomputes the same
+ * fingerprint (same target + material payload fields) and reuses the
+ * same key, even after a page reload. Editing a material field
+ * changes the fingerprint and mints a fresh key; success clears the
+ * entry so the next identical payment is a new operation.
+ *
+ * Fingerprints must therefore contain ONLY the material fields both
+ * surfaces share (target, amount/quantity, method/bucket). Fields
+ * that differ by construction between the chained origin and the
+ * retry surface (receipt id, payment timing, note text) stay out:
+ * reusing the key replays the original record, which is the truth.
+ *
+ * sessionStorage (not localStorage) scopes entries to the tab
+ * session — they survive reloads but not a closed tab, and hold no
+ * amounts or customer data beyond the fingerprint the form itself
+ * computed. When storage is unavailable/blocked, an in-memory copy
+ * still covers form-unmount retries within the page session.
+ */
+export interface IdempotencyStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
+
+const PENDING_ATTEMPTS_STORAGE_KEY = "gashisab:pending-idempotency-attempts:v1"
+/** Oldest entries are evicted past this many pending attempts. */
+const MAX_PENDING_ATTEMPTS = 100
+
+type PendingAttempts = Record<string, { key: string; at: number }>
+
+const memoryPendingAttempts: PendingAttempts = {}
+
+function defaultIdempotencyStorage(): IdempotencyStorage | null {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null
+  } catch {
+    return null
+  }
+}
+
+function readPendingAttempts(storage: IdempotencyStorage | null): PendingAttempts {
+  let stored: PendingAttempts = {}
+  try {
+    const raw = storage?.getItem(PENDING_ATTEMPTS_STORAGE_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [id, entry] of Object.entries(parsed)) {
+        const candidate = entry as { key?: unknown; at?: unknown } | null
+        if (candidate && typeof candidate.key === "string" && candidate.key !== "") {
+          stored[id] = {
+            key: candidate.key,
+            at: typeof candidate.at === "number" ? candidate.at : 0,
+          }
+        }
+      }
+    }
+  } catch {
+    stored = {}
+  }
+  // In-memory entries are at least as fresh as stored ones (they are
+  // written on every mutation, storage only when it accepts writes).
+  return { ...stored, ...memoryPendingAttempts }
+}
+
+function writePendingAttempts(
+  storage: IdempotencyStorage | null,
+  pending: PendingAttempts
+): void {
+  for (const id of Object.keys(memoryPendingAttempts)) delete memoryPendingAttempts[id]
+  Object.assign(memoryPendingAttempts, pending)
+  try {
+    if (Object.keys(pending).length === 0) {
+      storage?.removeItem(PENDING_ATTEMPTS_STORAGE_KEY)
+    } else {
+      storage?.setItem(PENDING_ATTEMPTS_STORAGE_KEY, JSON.stringify(pending))
+    }
+  } catch {
+    // Blocked/full storage: the in-memory copy above still applies.
+  }
+}
+
+const pendingAttemptId = (prefix: string, fingerprint: string) => `${prefix}\n${fingerprint}`
+
+/**
+ * The pending attempt for this fingerprint, minting + persisting a
+ * key on first use. Call BEFORE the request so the key survives a
+ * lost response, a closed form and a page reload.
+ */
+export function persistedIdempotencyAttempt(
+  fingerprint: string,
+  prefix: string,
+  storage: IdempotencyStorage | null = defaultIdempotencyStorage()
+): IdempotencyAttempt {
+  const pending = readPendingAttempts(storage)
+  const id = pendingAttemptId(prefix, fingerprint)
+  const existing = pending[id]
+  if (existing) return { fingerprint, key: existing.key }
+  const attempt = { fingerprint, key: newIdempotencyKey(prefix) }
+  pending[id] = { key: attempt.key, at: Date.now() }
+  const ids = Object.keys(pending)
+  if (ids.length > MAX_PENDING_ATTEMPTS) {
+    ids
+      .sort((a, b) => pending[a]!.at - pending[b]!.at)
+      .slice(0, ids.length - MAX_PENDING_ATTEMPTS)
+      .forEach((staleId) => delete pending[staleId])
+  }
+  writePendingAttempts(storage, pending)
+  return attempt
+}
+
+/**
+ * Drop a pending attempt after the server confirms success. Pass the
+ * attempt's key so a newer attempt for the same fingerprint (minted
+ * after an edit) is never cleared by an older request finishing late.
+ */
+export function clearPersistedIdempotencyAttempt(
+  prefix: string,
+  fingerprint: string,
+  key?: string,
+  storage: IdempotencyStorage | null = defaultIdempotencyStorage()
+): void {
+  const pending = readPendingAttempts(storage)
+  const id = pendingAttemptId(prefix, fingerprint)
+  if (!pending[id] || (key !== undefined && pending[id].key !== key)) return
+  delete pending[id]
+  writePendingAttempts(storage, pending)
 }
 
 /**
@@ -667,6 +833,27 @@ export async function fetchCustomerDue(customerId: string, signal?: AbortSignal)
   return tenantRequest<CustomerDue>("GET", `/api/customers/${customerId}/due`, undefined, signal)
 }
 
+/**
+ * Dues for a whole page of customers in ONE request
+ * (GET /api/customers/due/batch?ids=a,b,c → { dues }). Empty input
+ * short-circuits without a request. Callers map by `customerId`;
+ * a customer missing from the response is "unknown", never zero.
+ */
+export async function fetchCustomerDuesBatch(
+  customerIds: string[],
+  signal?: AbortSignal
+): Promise<CustomerDue[]> {
+  const ids = [...new Set(customerIds.filter(Boolean))]
+  if (ids.length === 0) return []
+  const data = await tenantRequest<{ dues: CustomerDue[] }>(
+    "GET",
+    `/api/customers/due/batch?ids=${encodeURIComponent(ids.join(","))}`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.dues) ? data.dues : []
+}
+
 export interface CustodyBreakdownEntry {
   brand: string
   cylinderSizeKg: number
@@ -865,11 +1052,39 @@ export interface SupplierBalance {
 
 export async function fetchSuppliers(params?: {
   search?: string
+  page?: number
+  limit?: number
   signal?: AbortSignal
 }): Promise<Paged<Supplier> & { suppliers: Supplier[] }> {
-  const query = new URLSearchParams({ page: "1", limit: "100" })
+  const query = new URLSearchParams({
+    page: String(params?.page ?? 1),
+    limit: String(params?.limit ?? 100),
+  })
   if (params?.search) query.set("search", params.search)
   return tenantRequest("GET", `/api/suppliers?${query}`, undefined, params?.signal)
+}
+
+/**
+ * Every supplier, page by page (100/page, sequential) — for dropdowns
+ * and name lookups that must not silently stop at the first 100.
+ * Bounded: past MAX_ALL_PAGES it throws instead of truncating, so the
+ * caller shows its partial/error state rather than a short list that
+ * looks complete.
+ */
+const MAX_ALL_PAGES = 100
+
+export async function fetchAllSuppliers(signal?: AbortSignal): Promise<Supplier[]> {
+  const first = await fetchSuppliers({ page: 1, limit: 100, signal })
+  const suppliers = [...(first.suppliers ?? [])]
+  const totalPages = first.totalPages ?? 1
+  if (totalPages > MAX_ALL_PAGES) {
+    throw new Error(`Too many supplier pages (${totalPages}) to load completely.`)
+  }
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await fetchSuppliers({ page, limit: 100, signal })
+    suppliers.push(...(next.suppliers ?? []))
+  }
+  return suppliers
 }
 
 export interface SupplierInput {
@@ -907,6 +1122,27 @@ export async function fetchSupplierBalance(supplierId: string, signal?: AbortSig
     signal
   )
   return data.balance
+}
+
+/**
+ * Balances for a whole page of suppliers in ONE request
+ * (GET /api/suppliers/balance/batch?ids=a,b,c → { balances }).
+ * Empty input short-circuits; map by `supplierId` — a missing
+ * supplier is "unknown", never zero.
+ */
+export async function fetchSupplierBalancesBatch(
+  supplierIds: string[],
+  signal?: AbortSignal
+): Promise<SupplierBalance[]> {
+  const ids = [...new Set(supplierIds.filter(Boolean))]
+  if (ids.length === 0) return []
+  const data = await tenantRequest<{ balances: SupplierBalance[] }>(
+    "GET",
+    `/api/suppliers/balance/batch?ids=${encodeURIComponent(ids.join(","))}`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.balances) ? data.balances : []
 }
 
 export interface PurchaseItem {
@@ -1024,6 +1260,42 @@ export async function fetchReport<TItem, TTotals>(params: {
   return data.report
 }
 
+/**
+ * Every current-stock row, page by page (100/page, sequential) — the
+ * report endpoint is paginated, so a single limit=100/200 read used to
+ * silently drop products past that count (wrong availability hints,
+ * missing low-stock warnings). Bounded like fetchAllSuppliers: past
+ * the cap it throws rather than returning a short list as if complete.
+ * `totals` come from the first page (they cover the whole report).
+ */
+export async function fetchCurrentStockAll(signal?: AbortSignal): Promise<{
+  rows: StockRow[]
+  totals: StockTotals
+  total: number
+}> {
+  const first = await fetchReport<StockRow, StockTotals>({
+    type: "current-stock",
+    page: 1,
+    limit: 100,
+    signal,
+  })
+  const rows = [...(first.items ?? [])]
+  const totalPages = first.totalPages ?? 1
+  if (totalPages > MAX_ALL_PAGES) {
+    throw new Error(`Too many stock pages (${totalPages}) to load completely.`)
+  }
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await fetchReport<StockRow, StockTotals>({
+      type: "current-stock",
+      page,
+      limit: 100,
+      signal,
+    })
+    rows.push(...(next.items ?? []))
+  }
+  return { rows, totals: first.totals, total: first.total ?? rows.length }
+}
+
 export interface StockRow {
   _id: string
   productId: string
@@ -1062,12 +1334,12 @@ export const LOW_STOCK_THRESHOLD = 5
  * failure so callers can degrade silently.
  */
 export async function fetchLowStock(signal?: AbortSignal): Promise<LowStockItem[]> {
-  const [report, products] = await Promise.all([
-    fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+  const [stock, products] = await Promise.all([
+    fetchCurrentStockAll(signal),
     fetchProducts(signal),
   ])
   const byId = new Map(products.map((product) => [product._id, product]))
-  return (report.items ?? [])
+  return stock.rows
     .filter((row) => byId.get(row.productId)?.kind !== "accessory")
     .map((row) => {
       const product = byId.get(row.productId)
@@ -2300,11 +2572,10 @@ export async function startVanTrip(input: {
   staffUserId?: string
   driverName?: string
   items: { productId: string; loadedQty: number }[]
+  /** Stable per logical attempt — the caller owns it (see IdempotencyAttempt). */
+  idempotencyKey: string
 }): Promise<VanTrip> {
-  const data = await tenantRequest<{ trip: VanTrip }>("POST", "/api/delivery-trips", {
-    ...input,
-    idempotencyKey: newIdempotencyKey("van-load"),
-  })
+  const data = await tenantRequest<{ trip: VanTrip }>("POST", "/api/delivery-trips", input)
   return data.trip
 }
 
@@ -2316,12 +2587,14 @@ export async function closeVanTrip(
     dueGivenPoisha: number
     expenses: VanTripExpense[]
     addExpenseToMain: boolean
+    /** Stable per logical attempt — the caller owns it (see IdempotencyAttempt). */
+    idempotencyKey: string
   }
 ): Promise<VanTrip> {
   const data = await tenantRequest<{ trip: VanTrip }>(
     "POST",
     `/api/delivery-trips/${tripId}/close`,
-    { ...input, idempotencyKey: newIdempotencyKey("van-close") }
+    input
   )
   return data.trip
 }

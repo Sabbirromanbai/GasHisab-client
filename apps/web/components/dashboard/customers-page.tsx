@@ -12,12 +12,15 @@ import {
   fetchBottlesOut,
   fetchCustomerCustody,
   fetchCustomerDue,
+  fetchCustomerDuesBatch,
   fetchCustomerPayments,
   fetchCustomerSales,
   fetchCustomers,
   formatCount,
   formatTaka,
-  newIdempotencyKey,
+  clearPersistedIdempotencyAttempt,
+  idempotencyKeyForAttempt,
+  persistedIdempotencyAttempt,
   recordOpeningDuePayment,
   recordSalePayment,
   takaToPoisha,
@@ -27,6 +30,7 @@ import {
   type CustomerCustody,
   type CustomerDue,
   type CustomerLocation,
+  type IdempotencyAttempt,
   type PaymentMethod,
   type Sale,
 } from "@/lib/api"
@@ -43,6 +47,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   PaymentForm,
   Sheet,
@@ -54,7 +59,8 @@ import {
 } from "./ui-bits"
 
 /**
- * Customers — list + search, per-customer due (GET /api/customers/:id/due),
+ * Customers — server-paginated list (50/page) + search, page dues in
+ * ONE batch request (GET /api/customers/due/batch),
  * add/edit/deactivate, and a detail view with the customer's sales,
  * payments and per-sale due collection (POST /api/sales/:id/payments —
  * payments live on sales in this backend; there is no free-floating
@@ -220,6 +226,7 @@ export function CustomersPage() {
   const toast = useToast()
   const [searchInput, setSearchInput] = React.useState("")
   const [search, setSearch] = React.useState("")
+  const [page, setPage] = React.useState(1)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const detailRef = React.useRef<HTMLDivElement>(null)
 
@@ -247,6 +254,8 @@ export function CustomersPage() {
       const next = searchInput.trim()
       if (next !== search) {
         setRefreshing(true)
+        setDues({})
+        setPage(1)
         setSearch(next)
       }
     }, 300)
@@ -256,8 +265,8 @@ export function CustomersPage() {
 
   const [refreshing, setRefreshing] = React.useState(false)
   const { data, error, loading, reload: reloadRaw } = useApiData(
-    (signal) => fetchCustomers({ search: search || undefined, limit: 50, signal }),
-    [search]
+    (signal) => fetchCustomers({ search: search || undefined, page, limit: 50, signal }),
+    [search, page]
   )
   // useApiData keeps the previous list while refetching, so right after
   // a save the dealer saw the old (or empty) list for seconds and
@@ -266,30 +275,40 @@ export function CustomersPage() {
   React.useEffect(() => {
     if (data || error) setRefreshing(false)
   }, [data, error])
+  React.useEffect(() => {
+    if (data && data.totalPages >= 1 && page > data.totalPages) setPage(data.totalPages)
+  }, [data, page])
   const reload = React.useCallback(() => {
     setRefreshing(true)
     setDues({})
     reloadRaw()
   }, [reloadRaw])
 
-  // Due per listed customer — the list endpoint carries no due field, so
-  // each customer's due is read from its own endpoint (parallel, failures
-  // degrade to "unknown" rather than breaking the list).
+  // Dues for the listed page — ONE batch request for the whole page
+  // (was one request per customer). A customer missing from the batch
+  // response, or a failed batch, degrades to "unknown" (null) rather
+  // than breaking the list or showing a made-up zero.
   const customers = data?.customers
   React.useEffect(() => {
     if (!customers || customers.length === 0) return
     const controller = new AbortController()
-    Promise.allSettled(customers.map((c) => fetchCustomerDue(c._id, controller.signal))).then(
-      (results) => {
+    fetchCustomerDuesBatch(
+      customers.map((c) => c._id),
+      controller.signal
+    )
+      .then((batch) => {
+        if (controller.signal.aborted) return
+        const byId = new Map(batch.map((due) => [due.customerId, due] as const))
+        const next: Record<string, CustomerDue | null> = {}
+        for (const c of customers) next[c._id] = byId.get(c._id) ?? null
+        setDues(next)
+      })
+      .catch(() => {
         if (controller.signal.aborted) return
         const next: Record<string, CustomerDue | null> = {}
-        customers.forEach((c, i) => {
-          const result = results[i]
-          next[c._id] = result?.status === "fulfilled" ? result.value : null
-        })
+        for (const c of customers) next[c._id] = null
         setDues(next)
-      }
-    )
+      })
     return () => controller.abort()
   }, [customers])
 
@@ -433,6 +452,10 @@ export function CustomersPage() {
                       <span className="flex shrink-0 flex-col items-end gap-1.5">
                         {due ? (
                           <DueBadge poisha={due.outstandingDuePoisha} />
+                        ) : customer._id in dues ? (
+                          <span className="inline-flex shrink-0 items-center rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground ring-1 ring-inset ring-border">
+                            {t.common.dueUnknown}
+                          </span>
                         ) : (
                           <span className="ghd-shimmer h-6 w-16 rounded-full bg-muted/70" aria-hidden="true" />
                         )}
@@ -456,6 +479,22 @@ export function CustomersPage() {
             )
           })}
         </ul>
+      )}
+
+      {data && data.total > 0 && (
+        <Pagination
+          page={data.page ?? page}
+          totalPages={data.totalPages}
+          total={data.total}
+          showing={data.customers.length}
+          disabled={refreshing}
+          onPage={(next) => {
+            setRefreshing(true)
+            setDues({})
+            setSelectedId(null)
+            setPage(next)
+          }}
+        />
       )}
 
       {selected && (
@@ -1009,13 +1048,22 @@ function OpeningDueCollect({
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [collecting, setCollecting] = React.useState(false)
+  // Stable payment key: retrying after an uncertain failure reuses it
+  // (no double payment); editing amount/method mints a new one.
+  const paymentAttemptRef = React.useRef<IdempotencyAttempt | null>(null)
   const submit = async (amountPoisha: number, method: PaymentMethod) => {
+    paymentAttemptRef.current = idempotencyKeyForAttempt(
+      paymentAttemptRef.current,
+      JSON.stringify([customerId, amountPoisha, method]),
+      "openingdue"
+    )
     try {
       await recordOpeningDuePayment(customerId, {
         amountPoisha,
         method,
-        idempotencyKey: newIdempotencyKey("openingdue"),
+        idempotencyKey: paymentAttemptRef.current.key,
       })
+      paymentAttemptRef.current = null
       toast.success(t.pages.customers.paymentRecorded)
       setCollecting(false)
       onPaid()
@@ -1064,17 +1112,25 @@ function CustomerSaleRow({ sale, onPaid }: { sale: Sale; onPaid: () => void }) {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
   const [collecting, setCollecting] = React.useState(false)
+  // Persisted payment key (same fingerprint as the sales list and
+  // the create form's paid-now payment): an uncertain-failure retry
+  // reuses it instead of double-recording.
   const itemSummary = sale.items
     .map((item) => `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)}`)
     .join(", ")
 
   const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([sale._id, amountPoisha, method]),
+      "salepay"
+    )
     try {
       await recordSalePayment(sale._id, {
         amountPoisha,
         method,
-        idempotencyKey: newIdempotencyKey("salepay"),
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("salepay", attempt.fingerprint, attempt.key)
       toast.success(t.pages.customers.paymentRecorded)
       setCollecting(false)
       onPaid()

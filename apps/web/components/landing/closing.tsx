@@ -8,10 +8,13 @@ import { Button } from "@workspace/ui/components/button"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { useSession } from "@/lib/auth-client"
 
 export function EarlyAccessCta() {
   const { t } = useLanguage()
   const c = t.cta
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
 
   return (
     <section aria-labelledby="cta-heading" className="border-b border-border bg-muted/40">
@@ -28,9 +31,9 @@ export function EarlyAccessCta() {
             <Button
               size="lg"
               className="gh-btn group h-11 bg-[#175c3a] px-6 text-base text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
-              render={<Link href="/login" />}
+              render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
             >
-              {c.primary}
+              {loggedIn ? t.nav.dashboard : c.primary}
               <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
             </Button>
             <Button size="lg" variant="outline" className="gh-btn h-11 px-6 text-base" render={<a href="#faq" />}>
@@ -133,7 +136,7 @@ export function SiteFooter() {
             <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
-              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[1]}</Link></li>
+              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/signup">{t.footer.startLinks[1]}</Link></li>
               <li><a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="#faq">{t.footer.startLinks[2]}</a></li>
             </ul>
           </nav>

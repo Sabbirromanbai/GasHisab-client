@@ -10,22 +10,23 @@ import {
   createCylinderSize,
   createProduct,
   fetchBrands,
+  fetchCurrentStockAll,
   fetchCylinderSizes,
   fetchProducts,
-  fetchReport,
   formatCount,
   formatTaka,
-  newIdempotencyKey,
+  clearPersistedIdempotencyAttempt,
+  idempotencyKeyForAttempt,
+  persistedIdempotencyAttempt,
   poishaToTakaInput,
   recordOpeningStock,
   recordStockAdjustment,
   takaToPoisha,
   updateProduct,
   type CatalogBrand,
+  type IdempotencyAttempt,
   type CylinderSize,
   type Product,
-  type StockRow,
-  type StockTotals,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { apiErrorMessage } from "@/lib/errors"
@@ -42,6 +43,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   productLabel,
   PartialNotice,
   SELECT_CLASS,
@@ -178,6 +180,8 @@ export function ProductsPage() {
   const [editing, setEditing] = React.useState<Product | null>(null)
   const [deleting, setDeleting] = React.useState<Product | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
+  const [cylinderPage, setCylinderPage] = React.useState(1)
+  const [accessoryPage, setAccessoryPage] = React.useState(1)
 
   const [refreshing, setRefreshing] = React.useState(false)
   const { data, error, loading, reload: reloadRaw } = useApiData(
@@ -186,7 +190,7 @@ export function ProductsPage() {
         fetchProducts(signal),
         fetchBrands(signal),
         fetchCylinderSizes(signal),
-        fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 200, signal }),
+        fetchCurrentStockAll(signal),
       ])
       // The product list is the page's reason to exist — its failure is
       // the full error state. Brands/sizes only feed the create form, so
@@ -196,7 +200,7 @@ export function ProductsPage() {
         products: productsResult.value,
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         sizes: sizesResult.status === "fulfilled" ? sizesResult.value : [],
-        stockRows: stockResult.status === "fulfilled" ? (stockResult.value.items ?? []) : [],
+        stockRows: stockResult.status === "fulfilled" ? stockResult.value.rows : [],
         partial:
           brandsResult.status === "rejected" ||
           sizesResult.status === "rejected" ||
@@ -238,6 +242,21 @@ export function ProductsPage() {
   )
   const cylinders = visibleProducts.filter((product) => product.kind !== "accessory")
   const accessories = visibleProducts.filter((product) => product.kind === "accessory")
+  // Each section paginates (20/page) with total + prev/next instead of
+  // rendering an unbounded grid; the catalog itself is read in full.
+  const PAGE_SIZE = 20
+  const cylinderTotalPages = Math.max(1, Math.ceil(cylinders.length / PAGE_SIZE))
+  const cylinderPageClamped = Math.min(cylinderPage, cylinderTotalPages)
+  const pagedCylinders = cylinders.slice(
+    (cylinderPageClamped - 1) * PAGE_SIZE,
+    cylinderPageClamped * PAGE_SIZE
+  )
+  const accessoryTotalPages = Math.max(1, Math.ceil(accessories.length / PAGE_SIZE))
+  const accessoryPageClamped = Math.min(accessoryPage, accessoryTotalPages)
+  const pagedAccessories = accessories.slice(
+    (accessoryPageClamped - 1) * PAGE_SIZE,
+    accessoryPageClamped * PAGE_SIZE
+  )
   const accessoryStock = React.useMemo(() => {
     const map = new Map<string, number>()
     for (const row of data?.stockRows ?? []) map.set(row.productId, row.accessoryQty ?? 0)
@@ -316,8 +335,9 @@ export function ProductsPage() {
               }
             />
           ) : (
+            <>
             <div className="grid gap-4 md:grid-cols-2">
-              {cylinders.map((product, i) => (
+              {pagedCylinders.map((product, i) => (
                 <ProductCard
                   key={product._id}
                   product={product}
@@ -329,6 +349,14 @@ export function ProductsPage() {
                 />
               ))}
             </div>
+            <Pagination
+              page={cylinderPageClamped}
+              totalPages={cylinderTotalPages}
+              total={cylinders.length}
+              showing={pagedCylinders.length}
+              onPage={setCylinderPage}
+            />
+            </>
           )}
         </section>
       )}
@@ -359,8 +387,9 @@ export function ProductsPage() {
               }
             />
           ) : (
+            <>
             <div className="grid gap-4 md:grid-cols-2">
-              {accessories.map((product, i) => (
+              {pagedAccessories.map((product, i) => (
                 <AccessoryCard
                   key={product._id}
                   product={product}
@@ -372,6 +401,14 @@ export function ProductsPage() {
                 />
               ))}
             </div>
+            <Pagination
+              page={accessoryPageClamped}
+              totalPages={accessoryTotalPages}
+              total={accessories.length}
+              showing={pagedAccessories.length}
+              onPage={setAccessoryPage}
+            />
+            </>
           )}
         </section>
       )}
@@ -690,7 +727,6 @@ function ProductForm({
   const [openingEmpty, setOpeningEmpty] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
-
   const selectedBrand = activeBrands.find((b) => b._id === brandChoice)
   const brandCode =
     brandChoice === NEW_OPTION ? slugifyCode(newBrandName) : (selectedBrand?.code ?? "")
@@ -783,13 +819,22 @@ function ProductForm({
       // second call fails the product still exists — say so plainly
       // instead of failing the whole form (a retry would duplicate).
       if (openingFullQty > 0 || openingEmptyQty > 0) {
+        // Persisted key: on failure this form closes and the dealer
+        // retries from the Stock page opening form, which recomputes
+        // this same fingerprint (product + quantities, note excluded)
+        // and reuses the key instead of double-adding opening stock.
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([created._id, openingFullQty, openingEmptyQty, 0, 0]),
+          "opening"
+        )
         try {
           await recordOpeningStock({
             productId: created._id,
             quantities: { full: openingFullQty, empty: openingEmptyQty, damaged: 0, rejected: 0 },
-            idempotencyKey: newIdempotencyKey("opening"),
+            idempotencyKey: attempt.key,
             note: "Opening stock from Products page",
           })
+          clearPersistedIdempotencyAttempt("opening", attempt.fingerprint, attempt.key)
         } catch {
           toast.error(
             "পণ্য যোগ হয়েছে, কিন্তু শুরুর স্টক সেভ হয়নি — Stock পেজ থেকে শুরুর স্টক লিখুন। (Product added, opening stock not saved.)"
@@ -1029,20 +1074,29 @@ function AccessoryCard({
   const [restockOpen, setRestockOpen] = React.useState(false)
   const [restockQty, setRestockQty] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  // Stable restock key: retrying after an uncertain failure reuses it
+  // (no double stock add); editing quantity mints a new one.
+  const restockAttemptRef = React.useRef<IdempotencyAttempt | null>(null)
   const margin = product.sellingPrice - product.purchasePrice
 
   const submitRestock = async () => {
     const qty = Number(restockQty)
     if (!Number.isInteger(qty) || qty <= 0) return
     setBusy(true)
+    restockAttemptRef.current = idempotencyKeyForAttempt(
+      restockAttemptRef.current,
+      JSON.stringify([product._id, "accessory", qty, "Stock added from Products page"]),
+      "adjust"
+    )
     try {
       await recordStockAdjustment({
         productId: product._id,
         bucket: "accessory",
         delta: qty,
         reason: "Stock added from Products page",
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: restockAttemptRef.current.key,
       })
+      restockAttemptRef.current = null
       toast.success(t.pages.products.accessoryStockSaved)
       setRestockQty("")
       setRestockOpen(false)
@@ -1166,6 +1220,10 @@ function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => v
   const [openingQty, setOpeningQty] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
+  // Stable opening-stock key: retrying after an uncertain failure
+  // reuses it (no double opening stock); editing quantity mints a
+  // new one. Cleared only on success.
+  const openingAttemptRef = React.useRef<IdempotencyAttempt | null>(null)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -1203,13 +1261,19 @@ function AccessoryForm({ product, onDone }: { product?: Product; onDone: () => v
           status: "active",
         })
         if (qty > 0) {
+          openingAttemptRef.current = idempotencyKeyForAttempt(
+            openingAttemptRef.current,
+            JSON.stringify([created._id, "accessory", qty, "Opening stock"]),
+            "opening"
+          )
           await recordStockAdjustment({
             productId: created._id,
             bucket: "accessory",
             delta: qty,
             reason: "Opening stock",
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey: openingAttemptRef.current.key,
           })
+          openingAttemptRef.current = null
         }
         toast.success(t.pages.products.accessoryCreatedToast)
       }

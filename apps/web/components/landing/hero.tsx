@@ -76,7 +76,7 @@ export function Hero() {
               <Button
                 size="lg"
                 className="gh-btn group h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                render={<Link href={loggedIn ? "/dashboard" : "/login"} />}
+                render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
               >
                 {loggedIn ? t.nav.dashboard : h.ctaPrimary}
                 <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />

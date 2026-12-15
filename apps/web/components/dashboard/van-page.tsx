@@ -7,18 +7,18 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   cancelVanTrip,
   closeVanTrip,
+  fetchCurrentStockAll,
   fetchProducts,
-  fetchReport,
   fetchStaff,
   fetchVanTrips,
   formatCount,
   formatTaka,
+  idempotencyKeyForAttempt,
   startVanTrip,
   takaToPoisha,
   type Product,
   type StaffMember,
-  type StockRow,
-  type StockTotals,
+  type IdempotencyAttempt,
   type VanExpenseKind,
   type VanTrip,
 } from "@/lib/api"
@@ -34,6 +34,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   SELECT_CLASS,
   Sheet,
   SkeletonRows,
@@ -212,18 +213,40 @@ function LoadSheet({ open, isStaff, onClose, onDone }: {
   const [who, setWho] = React.useState("")
   const [freeName, setFreeName] = React.useState("")
   const [qty, setQty] = React.useState<Record<string, string>>({})
+  const [productSearch, setProductSearch] = React.useState("")
+  const [productPage, setProductPage] = React.useState(1)
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState("")
+  // Stable load key: retrying after an uncertain failure reuses it
+  // (no double load / stock deduction); editing driver/items mints a
+  // new one.
+  const loadAttemptRef = React.useRef<IdempotencyAttempt | null>(null)
 
   React.useEffect(() => {
     if (!open) return
     setFormError("")
     fetchProducts().then((all) => setProducts(all.filter((p) => p.kind === "lpg_cylinder" && p.status === "active"))).catch(() => {})
-    fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100 })
-      .then((r) => setStock(new Map((r.items ?? []).map((row) => [row.productId, row.fullQty]))))
+    fetchCurrentStockAll()
+      .then((r) => setStock(new Map(r.rows.map((row) => [row.productId, row.fullQty]))))
       .catch(() => {})
     if (!isStaff) fetchStaff().then(setStaff).catch(() => {})
   }, [open, isStaff])
+
+  const productQuery = productSearch.trim().toLowerCase()
+  const filteredProducts = productQuery
+    ? products.filter(
+        (p) =>
+          productLabel(p, lang).toLowerCase().includes(productQuery) ||
+          (p.brand ?? "").toLowerCase().includes(productQuery)
+      )
+    : products
+  const PRODUCT_PAGE_SIZE = 20
+  const productTotalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCT_PAGE_SIZE))
+  const productPageClamped = Math.min(productPage, productTotalPages)
+  const pagedProducts = filteredProducts.slice(
+    (productPageClamped - 1) * PRODUCT_PAGE_SIZE,
+    productPageClamped * PRODUCT_PAGE_SIZE
+  )
 
   const submit = async () => {
     const items = products
@@ -232,12 +255,24 @@ function LoadSheet({ open, isStaff, onClose, onDone }: {
     if (items.length === 0) return setFormError(t.van.needQty)
     if (!isStaff && !who) return setFormError(t.van.needName)
     if (!isStaff && who === "__free" && !freeName.trim()) return setFormError(t.van.needName)
+    const whoInput = isStaff
+      ? {}
+      : who === "__free"
+        ? { driverName: freeName.trim() }
+        : { staffUserId: who }
+    loadAttemptRef.current = idempotencyKeyForAttempt(
+      loadAttemptRef.current,
+      JSON.stringify([whoInput, items]),
+      "van-load"
+    )
     setBusy(true)
     try {
       await startVanTrip({
         items,
-        ...(isStaff ? {} : who === "__free" ? { driverName: freeName.trim() } : { staffUserId: who }),
+        ...whoInput,
+        idempotencyKey: loadAttemptRef.current.key,
       })
+      loadAttemptRef.current = null
       toast.success(t.van.startedToast)
       setQty({})
       onDone()
@@ -272,8 +307,18 @@ function LoadSheet({ open, isStaff, onClose, onDone }: {
         )}
         <div>
           <p className="mb-2 text-[13px] font-semibold">{t.van.pickProduct}</p>
+          <input
+            className={cn(INPUT_CLASS, "mb-2")}
+            value={productSearch}
+            onChange={(e) => {
+              setProductSearch(e.target.value)
+              setProductPage(1)
+            }}
+            placeholder={t.common.searchProductPlaceholder}
+            aria-label={t.common.searchProductPlaceholder}
+          />
           <div className="space-y-2">
-            {products.map((p) => (
+            {pagedProducts.map((p) => (
               <div key={p._id} className="flex items-center gap-3 rounded-xl border border-border/70 bg-card p-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{productLabel(p, lang)}</p>
@@ -290,6 +335,13 @@ function LoadSheet({ open, isStaff, onClose, onDone }: {
               </div>
             ))}
           </div>
+          <Pagination
+            page={productPageClamped}
+            totalPages={productTotalPages}
+            total={filteredProducts.length}
+            showing={pagedProducts.length}
+            onPage={setProductPage}
+          />
         </div>
         {formError && <p className="text-sm font-semibold text-[#b3271e] dark:text-red-300">{formError}</p>}
         <button type="button" className={cn(BTN_PRIMARY, "h-12 w-full text-base")} disabled={busy} onClick={submit}>
@@ -316,6 +368,10 @@ function CloseSheet({ trip, onClose, onDone }: {
   const [addToMain, setAddToMain] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState("")
+  // Stable close key: retrying after an uncertain failure reuses it
+  // (no double cash/expense posting); editing any figure mints a new
+  // one.
+  const closeAttemptRef = React.useRef<IdempotencyAttempt | null>(null)
 
   const lines = trip.items.map((item) => {
     const full = num(returned[item.productId]?.full ?? "")
@@ -336,18 +392,28 @@ function CloseSheet({ trip, onClose, onDone }: {
   const cashDiff = cashPoisha - expectedDeposit
 
   const submit = async () => {
+    const closeInput = {
+      items: lines.map((l) => ({ productId: l.item.productId, returnedFullQty: l.full, emptyReturnedQty: l.empty })),
+      cashCollectedPoisha: cashPoisha,
+      dueGivenPoisha: duePoisha,
+      expenses: expenseLines.map((l) =>
+        l.kind === "other" && expenseNote.trim() ? { ...l, note: expenseNote.trim() } : l
+      ),
+      addExpenseToMain: addToMain,
+    }
+    closeAttemptRef.current = idempotencyKeyForAttempt(
+      closeAttemptRef.current,
+      JSON.stringify([trip._id, closeInput]),
+      "van-close"
+    )
     setBusy(true)
     setFormError("")
     try {
       await closeVanTrip(trip._id, {
-        items: lines.map((l) => ({ productId: l.item.productId, returnedFullQty: l.full, emptyReturnedQty: l.empty })),
-        cashCollectedPoisha: cashPoisha,
-        dueGivenPoisha: duePoisha,
-        expenses: expenseLines.map((l) =>
-          l.kind === "other" && expenseNote.trim() ? { ...l, note: expenseNote.trim() } : l
-        ),
-        addExpenseToMain: addToMain,
+        ...closeInput,
+        idempotencyKey: closeAttemptRef.current.key,
       })
+      closeAttemptRef.current = null
       toast.success(t.van.closedToast)
       onDone()
     } catch {

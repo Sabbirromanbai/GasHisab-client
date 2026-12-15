@@ -14,10 +14,12 @@ import {
   fetchRefillBatch,
   fetchRefillBatches,
   fetchRefillRates,
-  fetchSuppliers,
+  fetchAllSuppliers,
   formatCount,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   recordRefillPayment,
   recordRefillReceipt,
@@ -241,13 +243,13 @@ export function RefillPage() {
       // so their failure degrades to a partial notice — one broken
       // fetch must not kill the whole page.
       const [suppliersResult, productsResult, brandsResult] = await Promise.allSettled([
-        fetchSuppliers({ signal }),
+        fetchAllSuppliers(signal),
         fetchProducts(signal),
         fetchBrands(signal),
       ])
       if (suppliersResult.status === "rejected") throw suppliersResult.reason
       return {
-        suppliers: suppliersResult.value.suppliers,
+        suppliers: suppliersResult.value,
         products: productsResult.status === "fulfilled" ? productsResult.value : [],
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         partial: productsResult.status === "rejected" || brandsResult.status === "rejected",
@@ -469,6 +471,12 @@ function AccountSection({
 
   const [amountError, setAmountError] = React.useState("")
   const [batchError, setBatchError] = React.useState("")
+  // Persisted payment key: retrying after an uncertain failure —
+  // including a receipt form's pay-now payment that closed — reuses
+  // it (no double payment); editing supplier/batch/amount/method
+  // mints a new one. Timing/note stay out of the fingerprint: the
+  // receipt flow records timing "receiving" with no note, so
+  // including them would break the cross-form retry match.
 
   // `version` bumps after every refill save on the page, so the plant
   // balance never sits stale after a receipt/payment elsewhere.
@@ -508,6 +516,10 @@ function AccountSection({
     if (!supplierId || (!isAdvance && !batchId) || poisha === null || poisha <= 0) {
       return
     }
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([supplierId, isAdvance ? null : batchId, poisha, method]),
+      "refillpay"
+    )
     setBusy(true)
     try {
       await recordRefillPayment({
@@ -516,9 +528,10 @@ function AccountSection({
         amountPoisha: poisha,
         method,
         timing: isAdvance ? "later" : timing,
-        idempotencyKey: newIdempotencyKey("refillpay"),
+        idempotencyKey: attempt.key,
         note: note.trim() || undefined,
       })
+      clearPersistedIdempotencyAttempt("refillpay", attempt.fingerprint, attempt.key)
       toast.success(t.pages.refill.paymentSaved)
       setAmount("")
       setNote("")
@@ -1933,6 +1946,8 @@ function ReceiptForm({
   const [qtyError, setQtyError] = React.useState("")
   const [defectsOpen, setDefectsOpen] = React.useState(false)
   const receiptKeyRef = React.useRef(newIdempotencyKey("receipt"))
+  // Persisted key for the pay-now payment (see sales form): the
+  // account-section retry reuses it after this form closes.
 
   const setRow = (index: number, field: "full" | "rejected" | "damaged", value: string) => {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
@@ -2009,6 +2024,13 @@ function ReceiptForm({
       })
 
       if (payNow && payPoisha && payPoisha > 0) {
+        // Fingerprint matches the account-section retry form
+        // (supplier + batch + amount + method; receipt id/timing
+        // excluded — see that form's comment).
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([batch.supplierId, batch._id, payPoisha, payMethod]),
+          "refillpay"
+        )
         try {
           await recordRefillPayment({
             supplierId: batch.supplierId,
@@ -2017,8 +2039,9 @@ function ReceiptForm({
             amountPoisha: payPoisha,
             method: payMethod,
             timing: "receiving",
-            idempotencyKey: newIdempotencyKey("refillpay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("refillpay", attempt.fingerprint, attempt.key)
           toast.success(t.pages.refill.paymentSaved)
         } catch (error) {
           toast.error(apiErrorMessage(error, t))

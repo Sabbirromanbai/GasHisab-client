@@ -79,7 +79,7 @@ async function findCustomer(name?: string): Promise<Customer[]> {
 }
 
 async function findSupplier(name?: string): Promise<Supplier[]> {
-  const { suppliers } = await fetchSuppliers({ search: name })
+  const { suppliers } = await fetchSuppliers({ search: name, limit: 10 })
   if (!name) return suppliers
   const lower = name.toLowerCase()
   return suppliers.filter((s) => s.name.toLowerCase().includes(lower) || lower.includes(s.name.toLowerCase()))

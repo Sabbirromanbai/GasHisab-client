@@ -9,14 +9,16 @@ import {
   ApiError,
   createSale,
   fetchBusinesses,
+  fetchCurrentStockAll,
   fetchCustomers,
   fetchProducts,
-  fetchReport,
   fetchSalePayments,
   fetchSales,
   formatCount,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   poishaToTakaInput,
   recordSalePayment,
@@ -25,7 +27,6 @@ import {
   type Sale,
   type SaleLineSource,
   type StockRow,
-  type StockTotals,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
@@ -95,16 +96,20 @@ export function SalesPage() {
           fetchCustomers({ limit: 100, signal }),
           fetchProducts(signal),
           // Bucket counts (newQty / fullQty) feed the sale form's
-          // per-line availability hint — a hint only, so its failure
-          // degrades like the other supporting fetches.
-          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+          // per-line availability hint — every stock page, so products
+          // past the first 100 rows still show true availability.
+          fetchCurrentStockAll(signal),
         ])
       if (salesResult.status === "rejected") throw salesResult.reason
       return {
         sales: salesResult.value,
         customers: customersResult.status === "fulfilled" ? customersResult.value.customers : [],
+        customersTotal:
+          customersResult.status === "fulfilled"
+            ? customersResult.value.total
+            : 0,
         products: productsResult.status === "fulfilled" ? productsResult.value : [],
-        stockRows: stockResult.status === "fulfilled" ? stockResult.value.items : [],
+        stockRows: stockResult.status === "fulfilled" ? stockResult.value.rows : [],
         stockKnown: stockResult.status === "fulfilled",
         partial:
           customersResult.status === "rejected" ||
@@ -126,10 +131,14 @@ export function SalesPage() {
     reloadRaw()
   }, [reloadRaw])
 
+  // Name on the sale row itself wins (server sends customerName);
+  // the first-100 customers map is only the fallback for older rows.
   const customerName = React.useCallback(
-    (id?: string | null) => {
-      if (!id) return null
-      return data?.customers.find((c) => c._id === id)?.name ?? null
+    (sale: Sale) => {
+      const fromRow = sale.customerName?.trim()
+      if (fromRow) return fromRow
+      if (!sale.customerId) return null
+      return data?.customers.find((c) => c._id === sale.customerId)?.name ?? null
     },
     [data]
   )
@@ -139,7 +148,7 @@ export function SalesPage() {
     return (data?.sales ?? []).filter((sale) => {
       if (dueOnly && sale.dueAmount <= 0) return false
       if (!query) return true
-      const name = (customerName(sale.customerId) ?? "").toLowerCase()
+      const name = (customerName(sale) ?? "").toLowerCase()
       return name.includes(query) || sale.invoiceNumber.toLowerCase().includes(query)
     })
   }, [data, search, dueOnly, customerName])
@@ -249,7 +258,7 @@ export function SalesPage() {
               key={sale._id}
               sale={sale}
               index={i}
-              customerName={customerName(sale.customerId)}
+              customerName={customerName(sale)}
               onChanged={reload}
               onReceipt={() => setReceiptSale(sale)}
               />
@@ -262,6 +271,7 @@ export function SalesPage() {
         <Sheet open={formOpen} title={t.pages.sales.formTitle} onClose={() => setFormOpen(false)}>
           <SaleForm
             customers={data.customers}
+            customersTotal={data.customersTotal}
             products={data.products}
             stockRows={data.stockRows}
             stockKnown={data.stockKnown}
@@ -283,8 +293,9 @@ export function SalesPage() {
           <SaleReceipt
             sale={receiptSale}
             businessName={businessName}
-            customerName={customerName(receiptSale.customerId)}
+            customerName={customerName(receiptSale)}
             customerPhone={
+              receiptSale.customerPhone ??
               data?.customers.find((c) => c._id === receiptSale.customerId)?.mobile ??
               data?.customers.find((c) => c._id === receiptSale.customerId)?.phone ??
               null
@@ -544,6 +555,10 @@ function SaleRow({
   const toast = useToast()
   const [open, setOpen] = React.useState(false)
   const [payments, setPayments] = React.useState<Awaited<ReturnType<typeof fetchSalePayments>> | null>(null)
+  // Persisted payment key: retrying after an uncertain failure —
+  // including a paid-now payment from the create form that closed —
+  // reuses it (no double payment); editing amount/method mints a
+  // new one. See persistedIdempotencyAttempt in lib/api.ts.
 
   React.useEffect(() => {
     if (!open || payments !== null) return
@@ -559,12 +574,17 @@ function SaleRow({
   }, [open, payments, sale._id])
 
   const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([sale._id, amountPoisha, method]),
+      "salepay"
+    )
     try {
       await recordSalePayment(sale._id, {
         amountPoisha,
         method,
-        idempotencyKey: newIdempotencyKey("salepay"),
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("salepay", attempt.fingerprint, attempt.key)
       toast.success(t.pages.sales.paymentRecorded)
       setPayments(null)
       onChanged()
@@ -704,13 +724,15 @@ interface SaleLine {
 
 function SaleForm({
   customers,
+  customersTotal,
   products,
   stockRows,
   stockKnown,
   onDone,
   onCreated,
 }: {
-  customers: { _id: string; name: string }[]
+  customers: { _id: string; name: string; status?: string }[]
+  customersTotal: number
   products: Awaited<ReturnType<typeof fetchProducts>>
   stockRows: StockRow[]
   stockKnown: boolean
@@ -720,8 +742,76 @@ function SaleForm({
   const { lang, t } = useDashboardLanguage()
   const { isStaff } = useBusinessRole()
   const toast = useToast()
+  const [productSearch, setProductSearch] = React.useState("")
   const activeProducts = products.filter((p) => p.status === "active")
+  const productQuery = productSearch.trim().toLowerCase()
+  const visibleProducts = productQuery
+    ? activeProducts.filter(
+        (p) =>
+          productLabel(p, lang).toLowerCase().includes(productQuery) ||
+          (p.nameEn ?? "").toLowerCase().includes(productQuery) ||
+          (p.nameBn ?? "").includes(productSearch.trim()) ||
+          (p.brand ?? "").toLowerCase().includes(productQuery)
+      )
+    : activeProducts
+  // A line's already-picked product stays in its dropdown even when
+  // the search text would filter it out.
+  const lineProducts = (line: SaleLine) => {
+    if (!line.productId || visibleProducts.some((p) => p._id === line.productId)) {
+      return visibleProducts
+    }
+    const picked = activeProducts.find((p) => p._id === line.productId)
+    return picked ? [picked, ...visibleProducts] : visibleProducts
+  }
   const [customerId, setCustomerId] = React.useState("")
+  // Customer picker: the initial list is the first 100; typing searches
+  // the SERVER (debounced), so customers past 100 are always reachable.
+  const [customerSearch, setCustomerSearch] = React.useState("")
+  const [searchedCustomers, setSearchedCustomers] = React.useState<
+    { _id: string; name: string; status?: string }[] | null
+  >(null)
+  const [searchedTotal, setSearchedTotal] = React.useState<number | null>(null)
+  const [selectedCustomer, setSelectedCustomer] = React.useState<{
+    _id: string
+    name: string
+  } | null>(null)
+  React.useEffect(() => {
+    const query = customerSearch.trim()
+    if (!query) {
+      setSearchedCustomers(null)
+      setSearchedTotal(null)
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      fetchCustomers({ search: query, limit: 50, signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return
+          setSearchedCustomers(result.customers)
+          setSearchedTotal(result.total)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSearchedCustomers([])
+            setSearchedTotal(0)
+          }
+        })
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [customerSearch])
+  const customerOptions = React.useMemo(() => {
+    const base = (searchedCustomers ?? customers).filter((c) => c.status !== "inactive")
+    // Keep the picked customer selectable even when a new search
+    // would filter them out of the option list.
+    if (selectedCustomer && !base.some((c) => c._id === selectedCustomer._id)) {
+      return [selectedCustomer, ...base]
+    }
+    return base
+  }, [searchedCustomers, customers, selectedCustomer])
+  const customerOptionsTotal = searchedTotal ?? customersTotal
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<SaleLine[]>([
     { productId: "", qty: "1", priceTaka: "", returnedQty: "1", source: "refill" },
@@ -732,6 +822,10 @@ function SaleForm({
   const [busy, setBusy] = React.useState(false)
   const [invalid, setInvalid] = React.useState(false)
   const saleKeyRef = React.useRef(newIdempotencyKey("sale"))
+  // Persisted key for the paid-now payment: if it fails after the
+  // sale posted, this form closes — the list-row retry must reuse
+  // the same key so a committed-but-lost payment replays instead
+  // of double-recording.
 
   const stockByProduct = React.useMemo(
     () => new Map(stockRows.map((row) => [row.productId, row])),
@@ -842,12 +936,17 @@ function SaleForm({
       })
       let paidRecorded = 0
       if (paidPoisha > 0) {
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([sale._id, paidPoisha, method]),
+          "salepay"
+        )
         try {
           await recordSalePayment(sale._id, {
             amountPoisha: paidPoisha,
             method,
-            idempotencyKey: newIdempotencyKey("salepay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("salepay", attempt.fingerprint, attempt.key)
           paidRecorded = paidPoisha
           toast.success(t.pages.sales.createdPaidToast)
         } catch {
@@ -905,16 +1004,37 @@ function SaleForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label={t.pages.sales.customerLabel}>
-        <select className={SELECT_CLASS} value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+        <input
+          className={cn(INPUT_CLASS, "mb-2")}
+          value={customerSearch}
+          onChange={(event) => setCustomerSearch(event.target.value)}
+          placeholder={t.common.searchCustomerPlaceholder}
+          aria-label={t.common.searchCustomerPlaceholder}
+        />
+        <select
+          className={SELECT_CLASS}
+          value={customerId}
+          onChange={(event) => {
+            setCustomerId(event.target.value)
+            const picked = customerOptions.find((c) => c._id === event.target.value)
+            setSelectedCustomer(picked ? { _id: picked._id, name: picked.name } : null)
+          }}
+        >
           <option value="">{t.common.walkIn}</option>
-          {customers
-            .filter((c) => (c as { status?: string }).status !== "inactive")
-            .map((customer) => (
-              <option key={customer._id} value={customer._id}>
-                {customer.name}
-              </option>
-            ))}
+          {customerOptions.map((customer) => (
+            <option key={customer._id} value={customer._id}>
+              {customer.name}
+            </option>
+          ))}
         </select>
+        {customerOptionsTotal > customerOptions.length && (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {t.common.typeToSearchMore(
+              formatCount(customerOptions.length, lang),
+              formatCount(customerOptionsTotal, lang)
+            )}
+          </span>
+        )}
       </Field>
       <Field label={t.pages.sales.dateLabel}>
         <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
@@ -922,6 +1042,13 @@ function SaleForm({
 
       <fieldset>
         <legend className="mb-2 text-[13px] font-semibold text-foreground/85">{t.pages.sales.itemsLabel}</legend>
+        <input
+          className={cn(INPUT_CLASS, "mb-3")}
+          value={productSearch}
+          onChange={(event) => setProductSearch(event.target.value)}
+          placeholder={t.common.searchProductPlaceholder}
+          aria-label={t.common.searchProductPlaceholder}
+        />
         <div className="space-y-3">
           {lines.map((line, index) => (
             <div key={index} className="rounded-2xl border border-border/70 p-3.5">
@@ -934,7 +1061,7 @@ function SaleForm({
                 >
                   <option value="">{t.pages.sales.productLabel}</option>
                   <optgroup label={t.pages.sales.cylindersGroup}>
-                    {activeProducts
+                    {lineProducts(line)
                       .filter((product) => product.kind !== "accessory")
                       .map((product) => (
                         <option key={product._id} value={product._id}>
@@ -942,9 +1069,9 @@ function SaleForm({
                         </option>
                       ))}
                   </optgroup>
-                  {activeProducts.some((product) => product.kind === "accessory") && (
+                  {lineProducts(line).some((product) => product.kind === "accessory") && (
                     <optgroup label={t.pages.sales.accessoriesGroup}>
-                      {activeProducts
+                      {lineProducts(line)
                         .filter((product) => product.kind === "accessory")
                         .map((product) => (
                           <option key={product._id} value={product._id}>

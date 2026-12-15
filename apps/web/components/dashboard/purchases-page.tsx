@@ -10,10 +10,13 @@ import {
   fetchProducts,
   fetchPurchasePayments,
   fetchPurchases,
-  fetchSupplierBalance,
+  fetchAllSuppliers,
+  fetchSupplierBalancesBatch,
   fetchSuppliers,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   poishaToTakaInput,
   recordPurchasePayment,
@@ -33,6 +36,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   PaymentForm,
   SELECT_CLASS,
@@ -50,8 +54,10 @@ import {
  * posts stock into the SEPARATE new-cylinder bucket; "paid now" is a
  * follow-up POST /api/purchases/:id/payments (append-only supplier
  * payments, kept apart from refill money by the backend). The supplier
- * section shows each supplier's purchase-stream due from
- * GET /api/suppliers/:id/balance.
+ * section is server-paginated (50/page) and shows each listed
+ * supplier's purchase-stream due from ONE batch request
+ * (GET /api/suppliers/balance/batch). The purchase form's supplier
+ * picker reads every supplier page-by-page, so it never stops at 100.
  */
 /**
  * Stale-UI guard for saves. useApiData's reload() is fire-and-forget
@@ -111,6 +117,7 @@ export function PurchasesPage() {
     setSupplierSheet(sheet)
   }
   const [balances, setBalances] = React.useState<Record<string, number | null>>({})
+  const [supplierPage, setSupplierPage] = React.useState(1)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -118,50 +125,84 @@ export function PurchasesPage() {
       // Suppliers/products/brands feed the forms and labels, so a
       // failure there degrades to a partial notice over the purchases
       // that DID load — never a dead page for one broken fetch.
-      const [purchasesResult, suppliersResult, productsResult, brandsResult] =
+      const [purchasesResult, suppliersResult, optionsResult, productsResult, brandsResult] =
         await Promise.allSettled([
           fetchPurchases({ signal }),
-          fetchSuppliers({ signal }),
+          // Main supplier list: one server page (50).
+          fetchSuppliers({ page: supplierPage, limit: 50, signal }),
+          // Form picker + purchase-row names: every supplier, page by
+          // page — never silently truncated at the first 100.
+          fetchAllSuppliers(signal),
           fetchProducts(signal),
           fetchBrands(signal),
         ])
       if (purchasesResult.status === "rejected") throw purchasesResult.reason
+      const pageSuppliers =
+        suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : []
       return {
         purchases: purchasesResult.value,
-        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : [],
+        suppliers: pageSuppliers,
+        supplierTotal:
+          suppliersResult.status === "fulfilled" ? suppliersResult.value.total : pageSuppliers.length,
+        supplierTotalPages:
+          suppliersResult.status === "fulfilled" ? suppliersResult.value.totalPages : 1,
+        supplierPage:
+          suppliersResult.status === "fulfilled" ? suppliersResult.value.page : supplierPage,
+        supplierOptions:
+          optionsResult.status === "fulfilled" ? optionsResult.value : pageSuppliers,
         products: productsResult.status === "fulfilled" ? productsResult.value : [],
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         partial:
           suppliersResult.status === "rejected" ||
+          optionsResult.status === "rejected" ||
           productsResult.status === "rejected" ||
           brandsResult.status === "rejected",
       }
     },
-    []
+    [supplierPage]
   )
 
-  const { refreshing, reloadAndWait } = useRefreshingReload(data, error, reload)
+  const { refreshing, reloadAndWait, beginRefresh } = useRefreshingReload(data, error, reload)
+
+  // Clamp if the last supplier of the last page went away.
+  React.useEffect(() => {
+    if (data && data.supplierTotalPages >= 1 && supplierPage > data.supplierTotalPages) {
+      setSupplierPage(data.supplierTotalPages)
+    }
+  }, [data, supplierPage])
 
   const suppliers = data?.suppliers
   React.useEffect(() => {
     if (!suppliers || suppliers.length === 0) return
     const controller = new AbortController()
-    Promise.allSettled(suppliers.map((s) => fetchSupplierBalance(s._id, controller.signal))).then(
-      (results) => {
+    // ONE batch request for the whole supplier page (was one per card).
+    fetchSupplierBalancesBatch(
+      suppliers.map((s) => s._id),
+      controller.signal
+    )
+      .then((batch) => {
+        if (controller.signal.aborted) return
+        const byId = new Map(batch.map((b) => [b.supplierId, b] as const))
+        const next: Record<string, number | null> = {}
+        for (const s of suppliers) {
+          next[s._id] = byId.get(s._id)?.purchase.outstandingDuePoisha ?? null
+        }
+        setBalances(next)
+      })
+      .catch(() => {
         if (controller.signal.aborted) return
         const next: Record<string, number | null> = {}
-        suppliers.forEach((s, i) => {
-          const result = results[i]
-          next[s._id] = result?.status === "fulfilled" ? result.value.purchase.outstandingDuePoisha : null
-        })
+        for (const s of suppliers) next[s._id] = null
         setBalances(next)
-      }
-    )
+      })
     return () => controller.abort()
   }, [suppliers])
 
   const supplierName = React.useCallback(
-    (id: string) => data?.suppliers.find((s) => s._id === id)?.name ?? "—",
+    (id: string) =>
+      data?.supplierOptions.find((s) => s._id === id)?.name ??
+      data?.suppliers.find((s) => s._id === id)?.name ??
+      "—",
     [data]
   )
 
@@ -210,6 +251,20 @@ export function PurchasesPage() {
             ))}
           </ul>
         )}
+        {data && data.supplierTotal > 0 && (
+          <Pagination
+            page={data.supplierPage}
+            totalPages={data.supplierTotalPages}
+            total={data.supplierTotal}
+            showing={data.suppliers.length}
+            disabled={refreshing}
+            onPage={(next) => {
+              beginRefresh()
+              setBalances({})
+              setSupplierPage(next)
+            }}
+          />
+        )}
       </section>
 
       <section className="space-y-4">
@@ -251,7 +306,7 @@ export function PurchasesPage() {
       {data && (
         <Sheet open={purchaseFormOpen} title={t.pages.purchases.formTitle} onClose={() => setPurchaseFormOpen(false)}>
           <PurchaseForm
-            suppliers={data.suppliers}
+            suppliers={data.supplierOptions}
             products={data.products}
             pendingSupplierId={pendingSupplierId}
             onPendingSupplierConsumed={() => setPendingSupplierId(null)}
@@ -370,6 +425,10 @@ function PurchaseRow({
   const toast = useToast()
   const [open, setOpen] = React.useState(false)
   const [payments, setPayments] = React.useState<Awaited<ReturnType<typeof fetchPurchasePayments>> | null>(null)
+  // Persisted payment key: retrying after an uncertain failure —
+  // including a paid-now payment from a create form that closed —
+  // reuses it (no double payment); editing amount/method mints a
+  // new one. See persistedIdempotencyAttempt in lib/api.ts.
 
   React.useEffect(() => {
     if (!open || payments !== null) return
@@ -385,12 +444,17 @@ function PurchaseRow({
   }, [open, payments, purchase._id])
 
   const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([purchase._id, amountPoisha, method]),
+      "purpay"
+    )
     try {
       await recordPurchasePayment(purchase._id, {
         amountPoisha,
         method,
-        idempotencyKey: newIdempotencyKey("purpay"),
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("purpay", attempt.fingerprint, attempt.key)
       setPayments(null)
       await onChanged()
       toast.success(t.pages.purchases.paymentRecorded)
@@ -511,6 +575,8 @@ function PurchaseForm({
   const [busy, setBusy] = React.useState(false)
   const [invalid, setInvalid] = React.useState(false)
   const purchaseKeyRef = React.useRef(newIdempotencyKey("purchase"))
+  // Persisted key for the paid-now payment (see sales form): the
+  // list-row retry reuses it after this form closes.
 
   const updateLine = (index: number, patch: Partial<PurchaseLine>) => {
     setLines((current) =>
@@ -575,12 +641,17 @@ function PurchaseForm({
         idempotencyKey: purchaseKeyRef.current,
       })
       if (paidPoisha > 0) {
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([purchase._id, paidPoisha, method]),
+          "purpay"
+        )
         try {
           await recordPurchasePayment(purchase._id, {
             amountPoisha: paidPoisha,
             method,
-            idempotencyKey: newIdempotencyKey("purpay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("purpay", attempt.fingerprint, attempt.key)
         } catch {
           // Purchase posted; the payment can be recorded from the list.
           await onDone()

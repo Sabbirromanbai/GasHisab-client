@@ -183,13 +183,19 @@
   animation: gh-bar-grow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
 }
 
-/* Scroll reveal — transform + opacity only, GPU-friendly. */
+/* Scroll reveal — transform + opacity only, GPU-friendly.
+   Progressive enhancement: content is visible by default (no-JS safe).
+   JS adds .gh-reveal-pending only to below-viewport wrappers after
+   hydration, then swaps it for .is-visible on entry. */
 .gh-reveal {
-  opacity: 0;
-  transform: translateY(22px);
   transition:
     opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gh-reveal.gh-reveal-pending {
+  opacity: 0;
+  transform: translateY(22px);
   will-change: opacity, transform;
 }
 
@@ -652,7 +658,7 @@
    one after another once the section becomes visible — scroll-triggered,
    so it plays on mobile too, never hover-dependent. The stagger comes
    from the --gh-delay custom property set inline per item. */
-.gh-reveal .gh-rise-in {
+.gh-reveal.gh-reveal-pending .gh-rise-in {
   opacity: 0;
 }
 
@@ -781,9 +787,12 @@
   inset: 0 0 auto 0;
   height: 4px;
   background: linear-gradient(90deg, #b3271e, #e07a2f 55%, #175c3a);
-  transform: scaleX(0);
+  transform: scaleX(1);
   transform-origin: left;
   transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(0.15s + var(--gh-delay, 0s));
+}
+.gh-reveal.gh-reveal-pending .gh-pain-bar {
+  transform: scaleX(0);
 }
 .gh-reveal.is-visible .gh-pain-bar {
   transform: scaleX(1);
@@ -879,10 +888,14 @@
     animation: none;
   }
 
-  .gh-reveal {
+  .gh-reveal,
+  .gh-reveal.gh-reveal-pending {
     opacity: 1;
     transform: none;
     transition: none;
+  }
+  .gh-reveal.gh-reveal-pending .gh-rise-in {
+    opacity: 1;
   }
 
   .gh-btn {
