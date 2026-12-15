@@ -139,6 +139,10 @@ export function AiAssistant() {
 
   async function prepare(cmd: ParsedCommand): Promise<void> {
     switch (cmd.intent) {
+      case "greeting": {
+        say("ওয়ালাইকুম আসসালাম! 😊 আমি আপনার GasHisab AI সহকারী। বাংলায় বললেই হবে — বিক্রি, বাকি, খরচ, stock, আজকের হিসাব, যেকোনো কথা। যেমন: “আজকের হিসাব” বা “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”।")
+        return
+      }
       case "help": {
         say(HELP_TEXT)
         return
@@ -501,7 +505,7 @@ export function AiAssistant() {
         const context = d
           ? `আজ বিক্রি ${d.today.sales.totalPoisha / 100} টাকা, নগদ ${d.today.sales.paidPoisha / 100} টাকা, মোট বাকি ${d.customerDue.outstandingDuePoisha / 100} টাকা (${d.customerDue.customersWithDue} জন), ভরা stock ${d.stock.fullQty + d.stock.newQty}টা, খালি ${d.stock.emptyQty}টা`
           : undefined
-        const history = messages.slice(-8).map((m) => ({
+        const history = messages.filter((m, i) => !(i === 0 && m.from === "assistant")).slice(-8).map((m) => ({
           role: (m.from === "dealer" ? "user" : "assistant") as "user" | "assistant",
           content: m.text,
         }))

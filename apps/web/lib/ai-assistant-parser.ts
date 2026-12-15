@@ -20,6 +20,7 @@ export type AssistantIntent =
   | "query_low_stock"
   | "query_profit"
   | "help"
+  | "greeting"
   | "unknown"
 
 export interface ParsedCommand {
@@ -149,6 +150,9 @@ export function parseCommand(input: string): ParsedCommand {
     takaAmounts.find((a) => a !== dueTaka && a !== paidTaka) ?? takaAmounts[0] ?? wordAmount(text)
   const base = { raw, phone, sizeKg, quantity, dueTaka, paidTaka, brand: detectBrand(text) }
 
+  if (/^(hi+|hello|hey|salam|assalamu|আসসালামু|হাই|হ্যালো|কেমন আছো|কেমন আছেন|kemon acho|good morning|good evening|শুভ সকাল|শুভ সন্ধ্যা)[\s!.?]*$/.test(text.trim())) {
+    return { ...base, intent: "greeting" }
+  }
   if (has(text, ["help", "সাহায্য", "ki ki paro", "কী কী পারো", "ki korte paro", "কী করতে পারো", "tumi ke", "তুমি কে"])) {
     return { ...base, intent: "help" }
   }
