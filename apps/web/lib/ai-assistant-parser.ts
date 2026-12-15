@@ -16,6 +16,10 @@ export type AssistantIntent =
   | "query_today"
   | "query_stock"
   | "query_due"
+  | "query_due_list"
+  | "query_low_stock"
+  | "query_profit"
+  | "help"
   | "unknown"
 
 export interface ParsedCommand {
@@ -30,6 +34,8 @@ export interface ParsedCommand {
   dueTaka?: number
   paidTaka?: number
   sizeKg?: number
+  /** LPG brand hint, e.g. "bashundhara" — matched against product.brand. */
+  brand?: string
   note?: string
 }
 
@@ -37,6 +43,41 @@ const BN_DIGITS = "০১২৩৪৫৬৭৮৯"
 const WORD_NUMBERS: Record<string, number> = {
   "এক": 1, "দুই": 2, "তিন": 3, "চার": 4, "পাঁচ": 5, "ছয়": 6, "সাত": 7, "আট": 8, "নয়": 9, "দশ": 10,
   ek: 1, dui: 2, tin: 3, char: 4, pach: 5, pãch: 5, choy: 6, sat: 7, at: 8, noy: 9, dosh: 10,
+}
+
+export const LPG_BRANDS: Record<string, string[]> = {
+  bashundhara: ["bashundhara", "বসুন্ধরা", "bosundhara"],
+  jamuna: ["jamuna", "যমুনা"],
+  omera: ["omera", "ওমেরা"],
+  beximco: ["beximco", "বেক্সিমকো"],
+  orion: ["orion", "ওরিয়ন"],
+  totalgaz: ["totalgaz", "total gas", "টোটালগ্যাজ", "টোটাল গ্যাস"],
+  navana: ["navana", "নাভানা"],
+  laugfs: ["laugfs", "লাফস"],
+  padma: ["padma", "পদ্মা"],
+  meghna: ["meghna", "মেঘনা"],
+}
+
+function detectBrand(text: string): string | undefined {
+  for (const [brand, aliases] of Object.entries(LPG_BRANDS)) {
+    if (aliases.some((a) => text.includes(a))) return brand
+  }
+  return undefined
+}
+
+/** "dui hajar" = 2000, "pachsho" = 500, "tin hajar pachsho" handled as first match. */
+function wordAmount(text: string): number | undefined {
+  const fixed: Record<string, number> = {
+    pachsho: 500, "পাঁচশো": 500, "পাঁচশ": 500, charsho: 400, "চারশো": 400,
+    tinsho: 300, "তিনশো": 300, duisho: 200, "দুইশো": 200, eksho: 100, "একশো": 100,
+  }
+  for (const [w, v] of Object.entries(fixed)) if (text.includes(w)) return v
+  for (const [word, value] of Object.entries(WORD_NUMBERS)) {
+    if (new RegExp(`(^|\\s)${word}\\s*(hajar|হাজার|hazr)`).test(text)) return value * 1000
+    if (new RegExp(`(^|\\s)${word}\\s*(sho|শো|শ)`).test(text)) return value * 100
+  }
+  if (/(^|\s)(hajar|হাজার)(\s|$)/.test(text)) return 1000
+  return undefined
 }
 
 export function normalize(text: string): string {
@@ -93,17 +134,33 @@ export function parseCommand(input: string): ParsedCommand {
   const raw = input.trim()
   const text = normalize(raw).toLowerCase()
   const phone = text.match(/01[3-9]\d{8}/)?.[0]
-  const sizeKg = Number(text.match(/(\d+(?:\.\d+)?)\s*(?:kg|কেজি)/)?.[1]) || undefined
+  const sizeKg =
+    Number(text.match(/(\d+(?:\.\d+)?)\s*(?:kg|কেজি)/)?.[1]) ||
+    wordNumberBefore(text, ["kg", "কেজি"]) ||
+    (has(text, ["baro kg", "বারো কেজি"]) ? 12 : undefined)
   const qtyMatch = text.match(/(\d+)\s*(?:ta|টা|ti|টি|pis|piece)(?![a-z\u0980-\u09ff])/)
   const quantity =
     (qtyMatch ? Number(qtyMatch[1]) : undefined) ??
     wordNumberBefore(text, ["ta", "টা", "ti", "টি"])
   const dueTaka = amountNear(text, ["baki", "বাকি", "due"])
-  const paidTaka = amountNear(text, ["paid", "paisi", "পাইছি", "nogod", "নগদ"])
+  const paidTaka = amountNear(text, ["paid", "paisi", "পাইছি", "nogod", "নগদ", "cash", "ক্যাশ", "bkash", "বিকাশ"])
   const takaAmounts = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:taka|টাকা)/g)].map((m) => Number(m[1]))
-  const mainAmount = takaAmounts.find((a) => a !== dueTaka && a !== paidTaka) ?? takaAmounts[0]
-  const base = { raw, phone, sizeKg, quantity, dueTaka, paidTaka }
+  const mainAmount =
+    takaAmounts.find((a) => a !== dueTaka && a !== paidTaka) ?? takaAmounts[0] ?? wordAmount(text)
+  const base = { raw, phone, sizeKg, quantity, dueTaka, paidTaka, brand: detectBrand(text) }
 
+  if (has(text, ["help", "সাহায্য", "ki ki paro", "কী কী পারো", "ki korte paro", "কী করতে পারো", "tumi ke", "তুমি কে"])) {
+    return { ...base, intent: "help" }
+  }
+  if (has(text, ["kar kar baki", "কার কার বাকি", "baki list", "বাকি list", "বাকির list", "ke ke baki", "কারা বাকি"])) {
+    return { ...base, intent: "query_due_list" }
+  }
+  if (has(text, ["kom stock", "কম stock", "stock kom", "low stock", "gas kom ache", "গ্যাস কম আছে"])) {
+    return { ...base, intent: "query_low_stock" }
+  }
+  if (has(text, ["labh koto", "লাভ কত", "profit", "লাভ হইছে", "labh hoise", "khoroch koto", "খরচ কত"])) {
+    return { ...base, intent: "query_profit" }
+  }
   if (has(text, ["stock", "স্টক", "koto ache", "কত আছে", "koyta ache", "কয়টা আছে"]) && !has(text, ["dilam", "দিলাম", "kinlam", "কিনলাম"])) {
     return { ...base, intent: "query_stock" }
   }
@@ -126,13 +183,13 @@ export function parseCommand(input: string): ParsedCommand {
   if (has(text, ["notun customer", "নতুন কাস্টমার", "customer add", "কাস্টমার যোগ", "customer kholo", "কাস্টমার খোলো"])) {
     return { ...base, intent: "add_customer", customerName: extractName(text) }
   }
-  if (has(text, ["khoroch", "খরচ", "vara", "ভাড়া", "bill dilam", "বিল দিলাম", "tel kinlam", "তেল"])) {
+  if (has(text, ["khoroch", "khoroc", "খরচ", "vara", "ভাড়া", "bill dilam", "বিল দিলাম", "tel kinlam", "তেল"])) {
     return { ...base, intent: "expense", amountTaka: mainAmount, note: raw }
   }
-  if (has(text, ["gas dilam", "গ্যাস দিলাম", "bikri", "বিক্রি", "gas disi", "গ্যাস দিছি"]) || (quantity && has(text, ["dilam", "দিলাম", "disi", "দিছি"]))) {
+  if (has(text, ["gas dilam", "গ্যাস দিলাম", "bikri", "bikkri", "বিক্রি", "gas disi", "গ্যাস দিছি", "gas dilo", "sell korlam"]) || (quantity && has(text, ["dilam", "দিলাম", "disi", "দিছি"]))) {
     return { ...base, intent: "sale", amountTaka: mainAmount, customerName: extractName(text) }
   }
-  if (has(text, ["taka dilo", "টাকা দিলো", "taka dise", "টাকা দিছে", "baki dilo", "বাকি দিলো", "payment dilo", "পেমেন্ট দিলো", "taka paisi", "টাকা পাইছি"])) {
+  if (has(text, ["taka dilo", "টাকা দিলো", "taka dise", "টাকা দিছে", "baki dilo", "বাকি দিলো", "payment dilo", "পেমেন্ট দিলো", "taka paisi", "টাকা পাইছি", "taka dilu", "cash dilo", "bkash e dilo", "বিকাশে দিলো", "baki shodh", "বাকি শোধ"])) {
     return { ...base, intent: "payment", amountTaka: mainAmount, customerName: extractName(text) }
   }
   // Bare "Rahim ke 2ta 2900 taka" reads as a sale.

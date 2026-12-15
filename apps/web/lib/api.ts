@@ -2607,3 +2607,26 @@ export async function cancelVanTrip(tripId: string): Promise<VanTrip> {
   )
   return data.trip
 }
+
+/** GasHisab AI assistant chat. Backend LLM talks + proposes an action;
+ *  saving still needs dealer confirm via the normal APIs. Throws
+ *  ApiError(503) when no AI key is configured on the server. */
+export interface AiChatAction {
+  intent: string
+  customerName?: string | null
+  supplierName?: string | null
+  phone?: string | null
+  quantity?: number | null
+  amountTaka?: number | null
+  dueTaka?: number | null
+  paidTaka?: number | null
+  sizeKg?: number | null
+  brand?: string | null
+}
+export async function askAiAssistant(input: {
+  message: string
+  history: { role: "user" | "assistant"; content: string }[]
+  context?: string
+}): Promise<{ reply: string; action: AiChatAction | null }> {
+  return tenantRequest("POST", "/api/ai/chat", input)
+}

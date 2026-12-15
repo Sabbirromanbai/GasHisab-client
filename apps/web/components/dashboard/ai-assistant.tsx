@@ -11,9 +11,10 @@
  */
 
 import * as React from "react"
-import { Bot, Mic, Send, X } from "lucide-react"
+import { Bot, Mic, Send, Volume2, VolumeX, X } from "lucide-react"
 import {
   ApiError,
+  askAiAssistant,
   createCustomer,
   createExpense,
   createPurchase,
@@ -22,6 +23,7 @@ import {
   fetchCustomerSales,
   fetchCustomers,
   fetchDashboard,
+  fetchExpenses,
   fetchExpenseCategories,
   fetchProducts,
   fetchRefillBatches,
@@ -48,18 +50,38 @@ interface PendingAction {
 }
 
 const QUICK = [
-  "আজকের হিসাব দাও",
-  "stock কত আছে?",
-  "মোট বাকি কত?",
-  "Rahim ke 2ta gas dilam 2900 taka, 1000 baki",
-  "van vara 500 taka khoroch",
+  "আজকের হিসাব",
+  "Stock কত আছে?",
+  "বাকি list",
+  "কম stock আছে?",
+  "আজকে লাভ কত?",
+  "Rahim ke 2ta Bashundhara gas dilam 2900 taka, 1000 baki",
 ]
+
+const HELP_TEXT =
+  "আমি আপনার GasHisab AI সহকারী। বাংলায় বললেই আমি হিসাব তৈরি করে দেব, আপনি “হ্যাঁ, save করো” চাপলেই save হবে — ভুল হিসাব যাতে না হয়।\n\n" +
+  "আমি যা যা পারি:\n" +
+  "• বিক্রি: “Rahim ke 2ta Bashundhara gas dilam 2900 taka, 1000 baki”\n" +
+  "• বাকি টাকা নেওয়া: “Rahim 1000 taka dilo”\n" +
+  "• খরচ: “van vara 500 taka khoroch”\n" +
+  "• কেনা: “20ta gas kinlam 20000 taka”\n" +
+  "• খালি পাঠানো: “plant e 20ta khali pathailam”\n" +
+  "• ভরা আসা: “plant theke 18ta full asche”\n" +
+  "• নতুন customer: “notun customer Karim, phone 01712345678”\n" +
+  "• হিসাব জানা: “আজকের হিসাব”, “stock কত আছে?”, “বাকি list”, “আজকে লাভ কত?”\n\n" +
+  "নিচের button চাপুন, mic-এ voice-এ বলুন, অথবা লিখুন।"
 
 const taka = (t: number) => formatTaka(Math.round(t * 100), "bn")
 const poisha = (t: number) => Math.round(t * 100)
 
-function pickProduct(products: Product[], sizeKg?: number): Product | undefined {
-  const cylinders = products.filter((p) => p.kind !== "accessory" && p.status === "active")
+function pickProduct(products: Product[], sizeKg?: number, brand?: string): Product | undefined {
+  let cylinders = products.filter((p) => p.kind !== "accessory" && p.status === "active")
+  if (brand) {
+    const branded = cylinders.filter((p) =>
+      `${p.brand ?? ""} ${p.nameEn ?? ""} ${p.nameBn ?? ""}`.toLowerCase().includes(brand)
+    )
+    if (branded.length) cylinders = branded
+  }
   if (sizeKg) {
     const sized = cylinders.find((p) => p.cylinderSizeKg === sizeKg)
     if (sized) return sized
@@ -90,6 +112,8 @@ export function AiAssistant() {
   const [input, setInput] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [listening, setListening] = React.useState(false)
+  const [voiceReply, setVoiceReply] = React.useState(false)
+  const voiceRef = React.useRef(false)
   const [pending, setPending] = React.useState<PendingAction | null>(null)
   const [messages, setMessages] = React.useState<Message[]>([
     {
@@ -103,21 +127,88 @@ export function AiAssistant() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
   }, [messages, pending, open])
 
-  const say = (text: string) => setMessages((m) => [...m, { from: "assistant", text }])
+  const say = (text: string) => {
+    setMessages((m) => [...m, { from: "assistant", text }])
+    if (voiceRef.current && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel()
+      const utterance = new SpeechSynthesisUtterance(text.replace(/[•✅]/g, ""))
+      utterance.lang = "bn-BD"
+      window.speechSynthesis.speak(utterance)
+    }
+  }
 
   async function prepare(cmd: ParsedCommand): Promise<void> {
     switch (cmd.intent) {
-      case "query_today": {
-        const d = await fetchDashboard()
+      case "help": {
+        say(HELP_TEXT)
+        return
+      }
+      case "query_due_list": {
+        const { customers } = await fetchCustomers({ limit: 100 })
+        const due = customers
+          .filter((c) => (c.outstandingDuePoisha ?? 0) > 0)
+          .sort((a, b) => (b.outstandingDuePoisha ?? 0) - (a.outstandingDuePoisha ?? 0))
+        if (!due.length) {
+          say("কারো বাকি নাই। 🎉")
+          return
+        }
         say(
-          `আজকের হিসাব:\n• বিক্রি: ${formatCount(d.today.sales.count, "bn")}টা, ${formatTaka(d.today.sales.totalPoisha, "bn")}\n• নগদ পাইছেন: ${formatTaka(d.today.sales.paidPoisha, "bn")}\n• আজকের বাকি: ${formatTaka(d.today.sales.duePoisha, "bn")}\n• মোট বাকি: ${formatTaka(d.customerDue.outstandingDuePoisha, "bn")}`
+          `বাকি list (${formatCount(due.length, "bn")} জন):\n` +
+            due.slice(0, 10).map((c) => `• ${c.name}: ${formatTaka(c.outstandingDuePoisha ?? 0, "bn")}`).join("\n") +
+            (due.length > 10 ? `\n…আরো ${formatCount(due.length - 10, "bn")} জন` : "")
+        )
+        return
+      }
+      case "query_low_stock": {
+        const d = await fetchDashboard()
+        const full = d.stock.fullQty + d.stock.newQty
+        say(
+          full <= 10
+            ? `⚠️ Stock কম! ভরা গ্যাস মাত্র ${formatCount(full, "bn")}টা। Plant-এ খালি পাঠান / refill আনুন।\n• খালি বোতল: ${formatCount(d.stock.emptyQty, "bn")}টা`
+            : `Stock ঠিক আছে। ভরা গ্যাস: ${formatCount(full, "bn")}টা, খালি: ${formatCount(d.stock.emptyQty, "bn")}টা।`
+        )
+        return
+      }
+      case "query_profit": {
+        const now = new Date()
+        const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+        const [d, exp] = await Promise.all([
+          fetchDashboard(),
+          fetchExpenses({ month }).catch(() => null),
+        ])
+        say(
+          `আজকের বিক্রি: ${formatTaka(d.today.sales.totalPoisha, "bn")}\n` +
+            `নগদ পাইছেন: ${formatTaka(d.today.sales.paidPoisha, "bn")}\n` +
+            (exp ? `এই মাসের মোট খরচ: ${formatTaka(exp.totalAmountPoisha, "bn")}\n` : "") +
+            `সঠিক লাভের হিসাব Report page-এ পাবেন (কেনা দাম বাদ দিয়ে)।`
+        )
+        return
+      }
+      case "query_today": {
+        const now = new Date()
+        const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+        const [d, exp] = await Promise.all([
+          fetchDashboard(),
+          fetchExpenses({ month }).catch(() => null),
+        ])
+        say(
+          `আজকের পুরা হিসাব:\n` +
+            `• বিক্রি: ${formatCount(d.today.sales.count, "bn")}টা sale, ${formatCount(d.today.sales.quantity, "bn")}টা গ্যাস, মোট ${formatTaka(d.today.sales.totalPoisha, "bn")}\n` +
+            `• নগদ পাইছেন: ${formatTaka(d.today.sales.paidPoisha, "bn")}\n` +
+            `• আজকের নতুন বাকি: ${formatTaka(d.today.sales.duePoisha, "bn")}\n` +
+            `• Refill: ভরা আসছে ${formatCount(d.today.refill.fullQty, "bn")}টা, খালি পাঠাইছেন ${formatCount(d.today.refill.dispatchedQty, "bn")}টা\n` +
+            (exp ? `• এই মাসের মোট খরচ: ${formatTaka(exp.totalAmountPoisha, "bn")}\n` : "") +
+            `• Stock: ভরা ${formatCount(d.stock.fullQty + d.stock.newQty, "bn")}টা, খালি ${formatCount(d.stock.emptyQty, "bn")}টা\n` +
+            `• মোট বাকি পাবেন: ${formatTaka(d.customerDue.outstandingDuePoisha, "bn")} (${formatCount(d.customerDue.customersWithDue, "bn")} জন)\n` +
+            `• Supplier/plant-কে দিতে হবে: ${formatTaka(d.supplierDue.purchaseDuePoisha, "bn")}`
         )
         return
       }
       case "query_stock": {
         const d = await fetchDashboard()
         say(
-          `Stock:\n• ভরা গ্যাস: ${formatCount(d.stock.fullQty + d.stock.newQty, "bn")}টা\n• খালি বোতল: ${formatCount(d.stock.emptyQty, "bn")}টা\n• নষ্ট/বাদ: ${formatCount(d.stock.damagedQty + d.stock.rejectedQty, "bn")}টা`
+          `পুরা Stock:\n• ভরা গ্যাস (refill): ${formatCount(d.stock.fullQty, "bn")}টা\n• নতুন ভরা গ্যাস: ${formatCount(d.stock.newQty, "bn")}টা\n• মোট বিক্রি করার মতো: ${formatCount(d.stock.fullQty + d.stock.newQty, "bn")}টা\n• খালি বোতল: ${formatCount(d.stock.emptyQty, "bn")}টা\n• নষ্ট: ${formatCount(d.stock.damagedQty, "bn")}টা, বাদ: ${formatCount(d.stock.rejectedQty, "bn")}টা` +
+            (d.stock.fullQty + d.stock.newQty <= 10 ? "\n⚠️ Stock কম, refill আনার ব্যবস্থা করুন।" : "")
         )
         return
       }
@@ -139,7 +230,7 @@ export function AiAssistant() {
       case "sale": {
         const qty = cmd.quantity ?? 1
         const products = await fetchProducts()
-        const product = pickProduct(products, cmd.sizeKg)
+        const product = pickProduct(products, cmd.sizeKg, cmd.brand)
         if (!product) {
           say("কোনো গ্যাস product পেলাম না। আগে Products page-এ গ্যাস যোগ করুন।")
           return
@@ -288,7 +379,7 @@ export function AiAssistant() {
           return
         }
         const [products, suppliers] = await Promise.all([fetchProducts(), findSupplier(cmd.supplierName)])
-        const product = pickProduct(products, cmd.sizeKg)
+        const product = pickProduct(products, cmd.sizeKg, cmd.brand)
         if (!product) {
           say("কোনো গ্যাস product পেলাম না।")
           return
@@ -332,7 +423,7 @@ export function AiAssistant() {
           return
         }
         const [products, suppliers] = await Promise.all([fetchProducts(), findSupplier(cmd.supplierName)])
-        const product = pickProduct(products, cmd.sizeKg)
+        const product = pickProduct(products, cmd.sizeKg, cmd.brand)
         if (!product || suppliers.length !== 1) {
           say(!product ? "কোনো গ্যাস product পেলাম না।" : "কোন plant/supplier-এ পাঠালেন, নাম বলুন।")
           return
@@ -388,7 +479,7 @@ export function AiAssistant() {
       }
       default:
         say(
-          "বুঝতে পারলাম না। এভাবে বলুন:\n• “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”\n• “Rahim 1000 taka dilo”\n• “van vara 500 taka khoroch”\n• “আজকের হিসাব দাও”"
+          "দুঃখিত, এই কথাটা বুঝতে পারলাম না। আমি বিক্রি, বাকি, খরচ, কেনা, refill আর stock-এর হিসাব বুঝি। এভাবে বলুন:\n• বিক্রি: “Rahim ke 2ta Bashundhara gas dilam 2900 taka, 1000 baki”\n• বাকি টাকা: “Rahim 1000 taka dilo”\n• খরচ: “van vara 500 taka khoroch”\n• হিসাব: “আজকের হিসাব” / “বাকি list” / “stock কত আছে?”\nসব জানতে লিখুন: help"
         )
     }
   }
@@ -401,7 +492,42 @@ export function AiAssistant() {
     setPending(null)
     setBusy(true)
     try {
-      await prepare(parseCommand(trimmed))
+      // Real AI conversation first (backend LLM). If no key is configured
+      // on the server (503) or AI is down, fall back to the rule parser —
+      // the assistant must never break.
+      let handled = false
+      try {
+        const d = await fetchDashboard().catch(() => null)
+        const context = d
+          ? `আজ বিক্রি ${d.today.sales.totalPoisha / 100} টাকা, নগদ ${d.today.sales.paidPoisha / 100} টাকা, মোট বাকি ${d.customerDue.outstandingDuePoisha / 100} টাকা (${d.customerDue.customersWithDue} জন), ভরা stock ${d.stock.fullQty + d.stock.newQty}টা, খালি ${d.stock.emptyQty}টা`
+          : undefined
+        const history = messages.slice(-8).map((m) => ({
+          role: (m.from === "dealer" ? "user" : "assistant") as "user" | "assistant",
+          content: m.text,
+        }))
+        const ai = await askAiAssistant({ message: trimmed, history, context })
+        if (ai.reply) say(ai.reply)
+        if (ai.action?.intent) {
+          const a = ai.action
+          await prepare({
+            intent: a.intent as ParsedCommand["intent"],
+            raw: trimmed,
+            customerName: a.customerName ?? undefined,
+            supplierName: a.supplierName ?? undefined,
+            phone: a.phone ?? undefined,
+            quantity: a.quantity ?? undefined,
+            amountTaka: a.amountTaka ?? undefined,
+            dueTaka: a.dueTaka ?? undefined,
+            paidTaka: a.paidTaka ?? undefined,
+            sizeKg: a.sizeKg ?? undefined,
+            brand: a.brand ?? undefined,
+          })
+        }
+        handled = true
+      } catch {
+        handled = false
+      }
+      if (!handled) await prepare(parseCommand(trimmed))
     } catch (error) {
       say(
         error instanceof ApiError
@@ -481,9 +607,24 @@ export function AiAssistant() {
         <div className="flex items-center gap-2 font-bold">
           <Bot className="h-5 w-5" /> AI সহকারী
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="বন্ধ করুন" className="rounded-full p-1">
-          <X className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={voiceReply ? "Voice reply বন্ধ করুন" : "Voice reply চালু করুন"}
+            onClick={() => {
+              const next = !voiceReply
+              setVoiceReply(next)
+              voiceRef.current = next
+              if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel()
+            }}
+            className="rounded-full p-1"
+          >
+            {voiceReply ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+          </button>
+          <button type="button" onClick={() => setOpen(false)} aria-label="বন্ধ করুন" className="rounded-full p-1">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
