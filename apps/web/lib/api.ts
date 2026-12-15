@@ -2622,6 +2622,13 @@ export interface AiChatAction {
   paidTaka?: number | null
   sizeKg?: number | null
   brand?: string | null
+  name?: string | null
+  email?: string | null
+  address?: string | null
+  priceTaka?: number | null
+  bucket?: string | null
+  newName?: string | null
+  note?: string | null
 }
 export async function askAiAssistant(input: {
   message: string

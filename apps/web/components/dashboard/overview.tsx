@@ -671,8 +671,9 @@ export function DashboardOverview() {
   React.useEffect(() => {
     setBand(greetingBand(new Date()))
   }, [])
+  // Full name in the greeting — "Md Sabbir Hossen", never just "Md"
+  // (splitting on the first word truncated honorific-first names).
   const fullName = (session?.user as { name?: string } | undefined)?.name?.trim()
-  const firstName = fullName ? fullName.split(/\s+/)[0] : undefined
   const greeting = band ? t.overview.greeting[band] : null
 
   // Refresh feedback: only a USER-triggered reload earns a toast — the
@@ -757,7 +758,7 @@ export function DashboardOverview() {
           </p>
           <h1 className="ghd-premium-greeting mt-1.5 font-black tracking-tight [font-family:var(--font-display)]">
             {greeting
-              ? `${greeting}${firstName ? `, ${firstName}` : ""}`
+              ? `${greeting}${fullName ? `, ${fullName}` : ""}`
               : t.overview.heading}
           </h1>
           <p className="mt-1 text-muted-foreground">

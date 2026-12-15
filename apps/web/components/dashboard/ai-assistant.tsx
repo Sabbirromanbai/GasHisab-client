@@ -15,7 +15,28 @@ import { Bot, Mic, Send, Volume2, VolumeX, X } from "lucide-react"
 import {
   ApiError,
   askAiAssistant,
+  createBrand,
   createCustomer,
+  createProduct,
+  createStaff,
+  createSupplier,
+  deactivateCustomer,
+  fetchCustomerPayments,
+  fetchExpenses as fetchExpenseList,
+  fetchPurchases,
+  fetchStaff,
+  fetchSupplierBalance,
+  fetchVanTrips,
+  recordOpeningDuePayment,
+  recordPurchasePayment,
+  recordStockAdjustment,
+  removeStaff,
+  startVanTrip,
+  updateBusinessProfile,
+  updateCustomer,
+  updateProduct,
+  updateSupplier,
+  voidExpense,
   createExpense,
   createPurchase,
   createSale,
@@ -23,6 +44,7 @@ import {
   fetchCustomerSales,
   fetchCustomers,
   fetchBrands,
+  fetchCurrentStockAll,
   fetchDashboard,
   fetchExpenses,
   fetchExpenseCategories,
@@ -48,6 +70,12 @@ interface Message {
 interface PendingAction {
   summary: string
   run: () => Promise<string>
+  confirmations?: number
+}
+interface SlotAsk {
+  cmd: ParsedCommand
+  field: string
+  options?: string[]
 }
 
 const QUICK = [
@@ -116,6 +144,7 @@ export function AiAssistant() {
   const [voiceReply, setVoiceReply] = React.useState(false)
   const voiceRef = React.useRef(false)
   const [pending, setPending] = React.useState<PendingAction | null>(null)
+  const [slot, setSlot] = React.useState<SlotAsk | null>(null)
   const [messages, setMessages] = React.useState<Message[]>([
     {
       from: "assistant",
@@ -138,6 +167,20 @@ export function AiAssistant() {
     }
   }
 
+  function ask(cmd: ParsedCommand, field: string, question: string, options?: string[]) {
+    setSlot({ cmd, field, options })
+    say(question)
+  }
+  async function ensureProduct(cmd: ParsedCommand) {
+    const products = await fetchProducts()
+    let product = cmd.brand ? products.find((x) => x.status === "active" && `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!) && (!cmd.sizeKg || x.cylinderSizeKg === cmd.sizeKg)) : pickProduct(products, cmd.sizeKg, cmd.brand)
+    if (!product && cmd.brand) {
+      const similar = products.find((x) => x.status === "active" && x.cylinderSizeKg === (cmd.sizeKg ?? 12))
+      const price = cmd.priceTaka ? poisha(cmd.priceTaka) : (similar?.sellingPrice ?? 145000)
+      product = await createProduct({ brand: cmd.brand, cylinderSizeKg: cmd.sizeKg ?? 12, purchasePrice: Math.round(price * 0.9), sellingPrice: price, nameEn: `${cmd.brand} ${cmd.sizeKg ?? 12}kg` })
+    }
+    return product
+  }
   async function prepare(cmd: ParsedCommand): Promise<void> {
     switch (cmd.intent) {
       case "greeting": {
@@ -146,10 +189,16 @@ export function AiAssistant() {
       }
       case "query_brands": {
         const [brands, products] = await Promise.all([fetchBrands().catch(() => []), fetchProducts().catch(() => [])])
-        const names = [...new Set([...brands.map((b) => b.nameEn), ...products.map((x) => x.brand).filter(Boolean) as string[]])]
-        const mine = [...new Set(products.map((x) => x.brand).filter(Boolean) as string[])]
+        const byLower = new Map<string, string>()
+        for (const n of [...brands.map((b) => b.nameEn), ...products.map((x) => x.brand).filter(Boolean) as string[]]) {
+          const k = n.trim().toLowerCase()
+          const prev = byLower.get(k)
+          if (!prev || (prev === prev.toLowerCase() && n !== n.toLowerCase())) byLower.set(k, n.trim())
+        }
+        const names = [...byLower.values()]
+        const mine = [...new Set(products.map((x) => x.brand?.trim().toLowerCase()).filter(Boolean) as string[])]
         say(names.length
-          ? `এখন এই brand গুলো আছে:\n${names.map((n) => `• ${n}${mine.some((m) => m.toLowerCase() === n.toLowerCase()) ? " (আপনার stock-এ আছে)" : ""}`).join("\n")}\nকোন brand-এর stock/দাম জানতে চান, নাম বললেই হবে।`
+          ? `এখন এই brand গুলো আছে:\n${names.map((n) => `• ${n}${mine.includes(n.toLowerCase()) ? " (আপনার stock-এ আছে)" : ""}`).join("\n")}\nকোন brand-এর stock/দাম জানতে চান, নাম বললেই হবে।`
           : "এখনো কোনো brand/product যোগ করা নাই। Stock page থেকে product যোগ করলে আমি brand অনুযায়ী হিসাব বলতে পারবো।")
         return
       }
@@ -219,6 +268,20 @@ export function AiAssistant() {
         return
       }
       case "query_stock": {
+        if (cmd.brand) {
+          const [products, stock] = await Promise.all([fetchProducts(), fetchCurrentStockAll().catch(() => null)])
+          const mine = products.filter((x) => `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!))
+          if (!mine.length) {
+            say(`আপনার stock-এ ${cmd.brand} brand-এর কোনো product নাই। "ki ki brand ace?" বললে আপনার brand list দেখাবো।`)
+            return
+          }
+          const rowBy = new Map((stock?.rows ?? []).map((r) => [r.productId, r]))
+          say(`${cmd.brand} stock:\n` + mine.map((x) => {
+            const r = rowBy.get(x._id)
+            return `• ${productLabel(x)}: ভরা ${formatCount((r?.fullQty ?? 0) + (r?.newQty ?? 0), "bn")}টা, খালি ${formatCount(r?.emptyQty ?? 0, "bn")}টা, দাম ${formatTaka(x.sellingPrice, "bn")}`
+          }).join("\n"))
+          return
+        }
         const d = await fetchDashboard()
         say(
           `পুরা Stock:\n• ভরা গ্যাস (refill): ${formatCount(d.stock.fullQty, "bn")}টা\n• নতুন ভরা গ্যাস: ${formatCount(d.stock.newQty, "bn")}টা\n• মোট বিক্রি করার মতো: ${formatCount(d.stock.fullQty + d.stock.newQty, "bn")}টা\n• খালি বোতল: ${formatCount(d.stock.emptyQty, "bn")}টা\n• নষ্ট: ${formatCount(d.stock.damagedQty, "bn")}টা, বাদ: ${formatCount(d.stock.rejectedQty, "bn")}টা` +
@@ -491,11 +554,152 @@ export function AiAssistant() {
         })
         return
       }
+
+      case "stock_add":
+      case "stock_remove": {
+        if (!cmd.brand) { ask(cmd, "brand", "কোন brand-এর stock? যেমন: Delta, Bashundhara, Jamuna — নামটা বলুন।"); return }
+        if (!cmd.quantity) { ask(cmd, "quantity", `${cmd.brand} কয়টা ${cmd.intent === "stock_add" ? "যোগ" : "বাদ"} করবো? সংখ্যাটা বলুন।`); return }
+        if (cmd.intent === "stock_add" && !cmd.bucket) { ask(cmd, "bucket", `${cmd.brand} ${cmd.quantity}টা — নতুন bottle, নাকি refill bottle?`, ["নতুন bottle", "Refill bottle"]); return }
+        const products = await fetchProducts()
+        const existing = products.find((x) => x.status === "active" && `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!))
+        const stock = await fetchCurrentStockAll().catch(() => null)
+        const cur = existing ? (stock?.rows.find((r) => r.productId === existing._id) ?? null) : null
+        const curFull = (cur?.fullQty ?? 0) + (cur?.newQty ?? 0)
+        const delta = cmd.intent === "stock_add" ? cmd.quantity : -cmd.quantity
+        setPending({
+          summary: `Stock ${delta > 0 ? "যোগ" : "বাদ"} করবো?\n• Brand: ${cmd.brand}${existing ? "" : " (নতুন product তৈরি হবে, 12kg)"}\n• ধরন: ${cmd.bucket === "new" ? "নতুন bottle" : "Refill bottle"}\n• পরিমাণ: ${delta > 0 ? "+" : ""}${delta}টা\n• এখন ভরা: ${curFull}টা → হবে: ${curFull + delta}টা`,
+          run: async () => {
+            const product = await ensureProduct(cmd)
+            if (!product) return "Product পেলাম না।"
+            await recordStockAdjustment({ productId: product._id, bucket: "full", delta, reason: `AI assistant: ${cmd.raw}`, idempotencyKey: newIdempotencyKey("ai-stock") })
+            return `✅ ${cmd.brand} stock ${delta > 0 ? "যোগ" : "বাদ"} হয়েছে। এখন ভরা: ${curFull + delta}টা।`
+          },
+        })
+        return
+      }
+      case "add_product": {
+        if (!cmd.brand) { ask(cmd, "brand", "কোন brand-এর product যোগ করবো? নাম বলুন।"); return }
+        setPending({ summary: `নতুন product যোগ করবো?\n• ${cmd.brand} ${cmd.sizeKg ?? 12}kg\n• দাম: ${cmd.priceTaka ? taka(cmd.priceTaka) : "অন্য product-এর মতো"}`, run: async () => { const pr = await ensureProduct(cmd); return pr ? `✅ ${productLabel(pr)} যোগ হয়েছে।` : "হয় নাই।" } })
+        return
+      }
+      case "delete_product": {
+        if (!cmd.brand) { ask(cmd, "brand", "কোন brand-এর product delete করবো? নাম বলুন।"); return }
+        const products = await fetchProducts()
+        const product = products.find((x) => x.status === "active" && `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!))
+        if (!product) { say(`আপনার stock-এ ${cmd.brand} product নাই।`); return }
+        setPending({ confirmations: 2, summary: `⚠️ DELETE: ${productLabel(product)} বন্ধ করে দেবো? পুরনো হিসাব থাকবে, নতুন বিক্রিতে আসবে না।`, run: async () => { await updateProduct(product._id, { status: "inactive" }); return `✅ ${productLabel(product)} delete (বন্ধ) হয়েছে।` } })
+        return
+      }
+      case "price_change": {
+        if (!cmd.brand) { ask(cmd, "brand", "কোন brand-এর দাম বদলাবো?"); return }
+        if (!cmd.priceTaka) { ask(cmd, "priceTaka", `${cmd.brand}-এর নতুন দাম কত টাকা?`); return }
+        const products = await fetchProducts()
+        const product = products.find((x) => x.status === "active" && `${x.brand ?? ""} ${x.nameEn ?? ""}`.toLowerCase().includes(cmd.brand!))
+        if (!product) { say(`${cmd.brand} product নাই। আগে যোগ করুন: "${cmd.brand} add koro"`); return }
+        setPending({ summary: `দাম বদলাবো?\n• ${productLabel(product)}\n• এখন: ${formatTaka(product.sellingPrice, "bn")} → নতুন: ${taka(cmd.priceTaka)}`, run: async () => { await updateProduct(product._id, { sellingPrice: poisha(cmd.priceTaka!) }); return `✅ ${productLabel(product)} দাম এখন ${taka(cmd.priceTaka!)}।` } })
+        return
+      }
+      case "delete_customer":
+      case "edit_customer": {
+        if (!cmd.customerName) { ask(cmd, "customerName", "কোন customer? নামটা বলুন।"); return }
+        const matches = await findCustomer(cmd.customerName)
+        if (matches.length !== 1) { say(matches.length ? `একই নামে ${matches.length} জন: ${matches.map((c) => c.name).join(", ")}। পুরা নাম বলুন।` : `"${cmd.customerName}" নামে customer পেলাম না।`); return }
+        const c = matches[0]!
+        if (cmd.intent === "delete_customer") setPending({ confirmations: 2, summary: `⚠️ DELETE: customer "${c.name}" বন্ধ করে দেবো? বাকি: ${formatTaka(c.outstandingDuePoisha ?? 0, "bn")}`, run: async () => { await deactivateCustomer(c._id); return `✅ ${c.name} delete (বন্ধ) হয়েছে।` } })
+        else setPending({ summary: `Customer বদলাবো?\n• ${c.name}${cmd.phone ? `\n• নতুন phone: ${cmd.phone}` : ""}${cmd.newName ? `\n• নতুন নাম: ${cmd.newName}` : ""}`, run: async () => { await updateCustomer(c._id, { name: cmd.newName ?? c.name, mobile: cmd.phone ?? c.mobile, address: cmd.address ?? c.address }); return `✅ ${c.name} update হয়েছে।` } })
+        return
+      }
+      case "add_supplier": {
+        if (!cmd.supplierName) { ask(cmd, "supplierName", "Supplier/plant-এর নাম কী?"); return }
+        setPending({ summary: `নতুন supplier যোগ করবো?\n• ${cmd.supplierName}${cmd.phone ? `\n• Phone: ${cmd.phone}` : ""}`, run: async () => { await createSupplier({ name: cmd.supplierName!, mobile: cmd.phone }); return `✅ Supplier ${cmd.supplierName} যোগ হয়েছে।` } })
+        return
+      }
+      case "delete_supplier":
+      case "supplier_ledger":
+      case "supplier_payment": {
+        if (!cmd.supplierName) { ask(cmd, "supplierName", "কোন supplier/plant? নাম বলুন।"); return }
+        const matches = await findSupplier(cmd.supplierName)
+        if (matches.length !== 1) { say(matches.length ? `একই নামে ${matches.length}টা supplier আছে, পুরা নাম বলুন।` : `"${cmd.supplierName}" supplier পেলাম না।`); return }
+        const sup = matches[0]!
+        if (cmd.intent === "delete_supplier") { setPending({ confirmations: 2, summary: `⚠️ DELETE: supplier "${sup.name}" বন্ধ করে দেবো?`, run: async () => { await updateSupplier(sup._id, { status: "inactive" }); return `✅ ${sup.name} delete (বন্ধ) হয়েছে।` } }); return }
+        if (cmd.intent === "supplier_ledger") { const b = await fetchSupplierBalance(sup._id).catch(() => null); say(b ? `${sup.name} হিসাব:\n${JSON.stringify(b).slice(0, 400)}` : `${sup.name}-এর balance পেলাম না।`); return }
+        if (!cmd.amountTaka) { ask(cmd, "amountTaka", `${sup.name}-কে কত টাকা দেবেন?`); return }
+        const purchases = await fetchPurchases({ supplierId: sup._id })
+        const duePurchase = purchases.find((x) => x.amountDuePoisha > 0)
+        if (!duePurchase) { say(`${sup.name}-এর কোনো বাকি কেনা নাই।`); return }
+        setPending({ summary: `Supplier payment save করবো?\n• ${sup.name}\n• টাকা: ${taka(cmd.amountTaka)}\n• বাকি ছিল: ${formatTaka(duePurchase.amountDuePoisha, "bn")}`, run: async () => { await recordPurchasePayment(duePurchase._id, { amountPoisha: poisha(cmd.amountTaka!), method: "cash", idempotencyKey: newIdempotencyKey("ai-suppay") }); return `✅ ${sup.name}-কে ${taka(cmd.amountTaka!)} payment save হয়েছে।` } })
+        return
+      }
+      case "delete_expense": {
+        const now = new Date(); const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+        const list = await fetchExpenseList({ month }).catch(() => null)
+        const items = (list?.expenses ?? []).filter((e) => e.status === "posted" && (!cmd.amountTaka || e.amountPoisha === poisha(cmd.amountTaka)))
+        const exp = items[0]
+        if (!exp) { say("এই মাসে মিলিয়ে খরচ পেলাম না। কত টাকার খরচ delete করবেন বলুন।"); return }
+        setPending({ confirmations: 2, summary: `⚠️ DELETE খরচ?\n• ${exp.category}: ${formatTaka(exp.amountPoisha, "bn")}${exp.note ? `\n• ${exp.note}` : ""}`, run: async () => { await voidExpense(exp._id, "AI assistant delete"); return "✅ খরচ delete হয়েছে।" } })
+        return
+      }
+      case "staff_list": {
+        const staff = await fetchStaff().catch(() => [])
+        say(staff.length ? `Staff (${staff.length} জন):\n${staff.map((x) => `• ${x.name} (${x.status}) — আজ বিক্রি ${formatTaka(x.todaySalesAmountPoisha, "bn")}`).join("\n")}` : "কোনো staff নাই। যোগ করতে বলুন: “notun staff Karim, email ..., password ...”")
+        return
+      }
+      case "add_staff": {
+        if (!cmd.name) { ask(cmd, "name", "Staff-এর নাম কী?"); return }
+        if (!cmd.email) { ask(cmd, "email", `${cmd.name}-এর email কী? Login-এর জন্য লাগবে।`); return }
+        if (!cmd.note) { ask(cmd, "note", `${cmd.name}-এর login password কী হবে? (কমপক্ষে 12 অক্ষর)`); return }
+        setPending({ summary: `নতুন staff যোগ করবো?\n• ${cmd.name}\n• Email: ${cmd.email}`, run: async () => { await createStaff({ name: cmd.name!, email: cmd.email!, password: cmd.note!, phone: cmd.phone }); return `✅ Staff ${cmd.name} যোগ হয়েছে।` } })
+        return
+      }
+      case "remove_staff": {
+        if (!cmd.name) { ask(cmd, "name", "কোন staff delete করবো? নাম বলুন।"); return }
+        const staff = await fetchStaff().catch(() => [])
+        const m = staff.filter((x) => x.name.toLowerCase().includes(cmd.name!.toLowerCase()))
+        if (m.length !== 1) { say(m.length ? `একই নামে ${m.length} জন staff আছে।` : `"${cmd.name}" staff পেলাম না।`); return }
+        setPending({ confirmations: 2, summary: `⚠️ DELETE staff "${m[0]!.name}"? তার পুরনো বিক্রির হিসাব থাকবে।`, run: async () => { await removeStaff(m[0]!.userId); return `✅ Staff ${m[0]!.name} delete হয়েছে।` } })
+        return
+      }
+      case "van_list": {
+        const v = await fetchVanTrips().catch(() => null)
+        say(v?.trips.length ? `Van trip (${v.trips.length}টা):\n${v.trips.slice(0, 5).map((t) => `• ${t.driverName ?? "Van"} — ${t.status}`).join("\n")}` : "কোনো van trip নাই। শুরু করতে বলুন: “van e 20ta Delta pathao”")
+        return
+      }
+      case "van_start": {
+        if (!cmd.quantity) { ask(cmd, "quantity", "Van-এ কয়টা গ্যাস দেবো?"); return }
+        if (!cmd.brand) { ask(cmd, "brand", "কোন brand-এর গ্যাস van-এ যাবে?"); return }
+        setPending({ summary: `Van trip শুরু করবো?\n• ${cmd.brand} × ${cmd.quantity}টা`, run: async () => { const pr = await ensureProduct(cmd); if (!pr) return "Product পেলাম না।"; await startVanTrip({ items: [{ productId: pr._id, loadedQty: cmd.quantity! }], idempotencyKey: newIdempotencyKey("ai-van") }); return `✅ Van trip শুরু: ${cmd.brand} ${cmd.quantity}টা।` } })
+        return
+      }
+      case "customer_ledger": {
+        if (!cmd.customerName) { ask(cmd, "customerName", "কোন customer-এর ledger? নাম বলুন।"); return }
+        const matches = await findCustomer(cmd.customerName)
+        if (matches.length !== 1) { say("Customer ঠিকমতো পেলাম না, পুরা নাম বলুন।"); return }
+        const c = matches[0]!
+        const [sales, pays] = await Promise.all([fetchCustomerSales(c._id).catch(() => null), fetchCustomerPayments(c._id).catch(() => null)])
+        say(`${c.name} ledger:\n• বাকি: ${formatTaka(c.outstandingDuePoisha ?? 0, "bn")}\n• বিক্রি: ${sales ? JSON.stringify(sales).slice(0, 300) : "—"}\n• Payment: ${pays ? JSON.stringify(pays).slice(0, 300) : "—"}`)
+        return
+      }
+      case "opening_due_payment": {
+        if (!cmd.customerName) { ask(cmd, "customerName", "কার আগের বাকি নেবো? নাম বলুন।"); return }
+        if (!cmd.amountTaka) { ask(cmd, "amountTaka", "কত টাকা আগের বাকি পাইছেন?"); return }
+        const matches = await findCustomer(cmd.customerName)
+        if (matches.length !== 1) { say("Customer ঠিকমতো পেলাম না।"); return }
+        const c = matches[0]!
+        setPending({ summary: `আগের বাকি payment save করবো?\n• ${c.name}: ${taka(cmd.amountTaka)}`, run: async () => { await recordOpeningDuePayment(c._id, { amountPoisha: poisha(cmd.amountTaka!), method: "cash", idempotencyKey: newIdempotencyKey("ai-opening") }); return `✅ ${c.name}-এর আগের বাকি ${taka(cmd.amountTaka!)} save হয়েছে।` } })
+        return
+      }
+      case "business_update": {
+        if (!cmd.name) { ask(cmd, "name", "Business-এর নতুন নাম কী হবে?"); return }
+        setPending({ summary: `Business-এর নাম বদলাবো?\n• নতুন নাম: ${cmd.name}`, run: async () => { await updateBusinessProfile({ name: cmd.name }); return `✅ Business-এর নাম এখন ${cmd.name}।` } })
+        return
+      }
+      case "report_month": {
+        await prepare({ ...cmd, intent: "query_today" })
+        return
+      }
       default:
-        say(
-          cmd.brand
-            ? `${cmd.brand} brand নিয়ে জানতে চান? “${cmd.brand} stock কত আছে?” বা “ki ki brand ace?” বলুন, আমি আপনার আসল data থেকে বলবো। বিক্রি হলে বলুন: “Rahim ke 2ta ${cmd.brand} gas dilam 2900 taka, 1000 baki”।`
-            : "আমি আপনার GasHisab-এর সবকিছু জানি — brand, stock, বাকি, customer, supplier, refill, লাভ। এভাবে জিজ্ঞেস করুন:\n• “ki ki brand ace?”\n• “আজকের হিসাব” / “বাকি list” / “stock কত আছে?”\n• বিক্রি: “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”\nসব জানতে লিখুন: help"
+        if (cmd.brand) { await prepare({ ...cmd, intent: "query_stock" }); return }
+        say( "আমি আপনার GasHisab-এর সবকিছু জানি — brand, stock, বাকি, customer, supplier, refill, লাভ। এভাবে জিজ্ঞেস করুন:\n• “ki ki brand ace?”\n• “আজকের হিসাব” / “বাকি list” / “stock কত আছে?”\n• বিক্রি: “Rahim ke 2ta gas dilam 2900 taka, 1000 baki”\nসব জানতে লিখুন: help"
         )
     }
   }
@@ -505,6 +709,19 @@ export function AiAssistant() {
     if (!trimmed || busy) return
     setMessages((m) => [...m, { from: "dealer", text: trimmed }])
     setInput("")
+    if (slot) {
+      const cmd = { ...slot.cmd }
+      const low = trimmed.toLowerCase()
+      if (slot.field === "bucket") cmd.bucket = low.includes("refill") || low.includes("রিফিল") ? "refill" : "new"
+      else if (slot.field === "quantity") cmd.quantity = Number(low.match(/\d+/)?.[0]) || undefined
+      else if (slot.field === "amountTaka" || slot.field === "priceTaka") (cmd as Record<string, unknown>)[slot.field] = Number(low.replace(/[^0-9.]/g, "")) || undefined
+      else if (slot.field === "brand") cmd.brand = parseCommand(trimmed).brand ?? low.replace(/[^a-z ]/g, "").trim()
+      else (cmd as Record<string, unknown>)[slot.field] = trimmed
+      setSlot(null)
+      setBusy(true)
+      try { await prepare(cmd) } catch (error) { say(error instanceof ApiError ? `হয় নাই: ${error.message}` : "Server-এর সাথে যোগাযোগ হয় নাই।") } finally { setBusy(false) }
+      return
+    }
     setPending(null)
     setBusy(true)
     try {
@@ -512,7 +729,7 @@ export function AiAssistant() {
       // on the server (503) or AI is down, fall back to the rule parser —
       // the assistant must never break.
       const parsed = parseCommand(trimmed)
-      const clearCommand = !["unknown", "greeting", "help"].includes(parsed.intent)
+      const clearCommand = !["unknown", "greeting", "help"].includes(parsed.intent) || (parsed.intent === "unknown" && !!parsed.brand)
       if (clearCommand) {
         await prepare(parsed)
         return
@@ -543,11 +760,19 @@ export function AiAssistant() {
             paidTaka: a.paidTaka ?? undefined,
             sizeKg: a.sizeKg ?? undefined,
             brand: a.brand ?? undefined,
+            name: a.name ?? undefined,
+            email: a.email ?? undefined,
+            address: a.address ?? undefined,
+            priceTaka: a.priceTaka ?? undefined,
+            bucket: a.bucket ?? undefined,
+            newName: a.newName ?? undefined,
+            note: a.note ?? undefined,
           })
         }
         handled = true
-      } catch {
+      } catch (e) {
         handled = false
+        if (e instanceof ApiError) say(`(Real AI এখন সাড়া দিচ্ছে না — code ${e.status}${e.code ? `/${e.code}` : ""}. নিচে আমার নিজের হিসাব থেকে উত্তর দিচ্ছি।)`)
       }
       if (!handled) await prepare(parsed)
     } catch (error) {
@@ -563,6 +788,11 @@ export function AiAssistant() {
 
   async function confirm() {
     if (!pending || busy) return
+    if ((pending.confirmations ?? 1) > 1) {
+      setPending({ ...pending, confirmations: 1 })
+      say("⚠️ সত্যিই delete করবেন? নিশ্চিত হলে আবার “হ্যাঁ, save করো” চাপুন।")
+      return
+    }
     setBusy(true)
     try {
       const result = await pending.run()
@@ -692,6 +922,13 @@ export function AiAssistant() {
         )}
       </div>
 
+      {slot?.options && (
+        <div className="flex flex-wrap gap-2 px-3 pb-2">
+          {slot.options.map((o) => (
+            <button key={o} type="button" disabled={busy} onClick={() => void submit(o)} className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{o}</button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5 px-3 pb-2">
         {QUICK.map((q) => (
           <button

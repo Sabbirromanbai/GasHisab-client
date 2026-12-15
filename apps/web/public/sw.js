@@ -8,7 +8,7 @@
  *   - auth/session data (nothing credential-shaped is ever stored)
  * Bump VERSION to invalidate the static cache on future releases.
  */
-const VERSION = "gashisab-sw-v1"
+const VERSION = "gashisab-sw-v2"
 const STATIC_CACHE = `${VERSION}-static`
 
 const PRECACHE = [

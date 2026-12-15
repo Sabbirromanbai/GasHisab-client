@@ -20,6 +20,10 @@ export type AssistantIntent =
   | "query_low_stock"
   | "query_profit"
   | "query_brands"
+  | "stock_add" | "stock_remove" | "add_product" | "delete_product" | "price_change"
+  | "edit_customer" | "delete_customer" | "add_supplier" | "delete_supplier" | "supplier_payment"
+  | "delete_expense" | "staff_list" | "add_staff" | "remove_staff" | "van_list" | "van_start"
+  | "customer_ledger" | "supplier_ledger" | "business_update" | "opening_due_payment" | "report_month"
   | "help"
   | "greeting"
   | "unknown"
@@ -39,6 +43,12 @@ export interface ParsedCommand {
   /** LPG brand hint, e.g. "bashundhara" — matched against product.brand. */
   brand?: string
   note?: string
+  name?: string
+  email?: string
+  address?: string
+  priceTaka?: number
+  bucket?: string
+  newName?: string
 }
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯"
@@ -143,7 +153,7 @@ export function parseCommand(input: string): ParsedCommand {
     Number(text.match(/(\d+(?:\.\d+)?)\s*(?:kg|কেজি)/)?.[1]) ||
     wordNumberBefore(text, ["kg", "কেজি"]) ||
     (has(text, ["baro kg", "বারো কেজি"]) ? 12 : undefined)
-  const qtyMatch = text.match(/(\d+)\s*(?:ta|টা|ti|টি|pis|piece)(?![a-z\u0980-\u09ff])/)
+  const qtyMatch = text.match(/(\d+)\s*(?:ta|টা|ti|টি|pis|pcs|pc|piece)(?![a-z\u0980-\u09ff])/)
   const quantity =
     (qtyMatch ? Number(qtyMatch[1]) : undefined) ??
     wordNumberBefore(text, ["ta", "টা", "ti", "টি"])
@@ -152,7 +162,8 @@ export function parseCommand(input: string): ParsedCommand {
   const takaAmounts = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:taka|টাকা)/g)].map((m) => Number(m[1]))
   const mainAmount =
     takaAmounts.find((a) => a !== dueTaka && a !== paidTaka) ?? takaAmounts[0] ?? wordAmount(text)
-  const base = { raw, phone, sizeKg, quantity, dueTaka, paidTaka, brand: detectBrand(text) }
+  const email = text.match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0]
+  const base = { raw, phone, sizeKg, quantity, dueTaka, paidTaka, brand: detectBrand(text), email, priceTaka: mainAmount }
 
   if (/^(hi+|hello|hey|salam|assalamu|আসসালামু|হাই|হ্যালো|কেমন আছো|কেমন আছেন|kemon acho|good morning|good evening|শুভ সকাল|শুভ সন্ধ্যা)[\s!.?]*$/.test(text.trim())) {
     return { ...base, intent: "greeting" }
@@ -172,15 +183,36 @@ export function parseCommand(input: string): ParsedCommand {
   if (has(text, ["labh koto", "লাভ কত", "profit", "লাভ হইছে", "labh hoise", "khoroch koto", "খরচ কত"])) {
     return { ...base, intent: "query_profit" }
   }
-  if (has(text, ["stock", "স্টক", "koto ache", "কত আছে", "koyta ache", "কয়টা আছে"]) && !has(text, ["dilam", "দিলাম", "kinlam", "কিনলাম"])) {
+  if (has(text, ["stock", "স্টক", "koto ache", "কত আছে", "koyta ache", "কয়টা আছে"]) && !has(text, ["dilam", "দিলাম", "kinlam", "কিনলাম", "add", "jog", "যোগ", "komaw"])) {
     return { ...base, intent: "query_stock" }
   }
+  if (has(text, ["maser report", "মাসের report", "monthly report", "maser hisab", "মাসের হিসাব"])) return { ...base, intent: "report_month" }
   if (has(text, ["ajker hisab", "আজকের হিসাব", "ajke koto", "আজকে কত", "report", "রিপোর্ট", "hisab dao", "হিসাব দাও"])) {
     return { ...base, intent: "query_today" }
   }
   if (has(text, ["mot baki", "মোট বাকি", "baki koto", "বাকি কত", "kar baki", "কার বাকি"])) {
     return { ...base, intent: "query_due", customerName: extractName(text) }
   }
+  const isDelete = has(text, ["delete", "muche", "মুছে", "bad dao", "বাদ দাও", "remove", "soriye", "সরিয়ে"])
+  if (has(text, ["staff list", "staff kara", "কর্মচারী list", "team list"])) return { ...base, intent: "staff_list" }
+  if (has(text, ["van list", "van trip", "ভ্যান list", "ajker van"])) return { ...base, intent: "van_list" }
+  if (has(text, ["maser report", "মাসের report", "monthly report", "maser hisab", "মাসের হিসাব"])) return { ...base, intent: "report_month" }
+  if (isDelete && has(text, ["customer", "কাস্টমার"])) return { ...base, intent: "delete_customer", customerName: extractName(text) }
+  if (isDelete && has(text, ["supplier", "plant", "সাপ্লায়ার"])) return { ...base, intent: "delete_supplier", supplierName: extractName(text) }
+  if (isDelete && has(text, ["staff", "কর্মচারী"])) return { ...base, intent: "remove_staff", name: extractName(text) }
+  if (isDelete && has(text, ["khoroch", "খরচ", "expense"])) return { ...base, intent: "delete_expense", amountTaka: mainAmount }
+  if (isDelete && (base.brand || has(text, ["product", "gas", "গ্যাস"]))) return { ...base, intent: "delete_product" }
+  if (has(text, ["dam change", "দাম change", "price change", "dam baraw", "দাম বাড়াও", "dam komaw", "notun dam", "নতুন দাম"]) || (base.brand && has(text, ["dam", "দাম", "price"]) && mainAmount)) return { ...base, intent: "price_change" }
+  if (has(text, ["stock add", "stock e add", "stock jog", "stock e jog", "pcs add", "ta add koro", "টা add", "add koro", "যোগ করো", "jog koro", "stock baraw", "stock বাড়াও"]) || (base.brand && quantity && has(text, ["add", "jog", "যোগ"]))) return { ...base, intent: "stock_add", bucket: has(text, ["notun", "নতুন", "new bottle"]) ? "new" : has(text, ["refill", "রিফিল"]) ? "refill" : undefined }
+  if (has(text, ["stock komaw", "stock theke bad", "stock remove", "stock kom koro"])) return { ...base, intent: "stock_remove" }
+  if (has(text, ["notun product", "নতুন product", "product add", "brand add", "নতুন brand"])) return { ...base, intent: "add_product" }
+  if (has(text, ["notun supplier", "নতুন supplier", "supplier add", "plant add"])) return { ...base, intent: "add_supplier", supplierName: extractName(text) }
+  if (has(text, ["notun staff", "নতুন staff", "staff add", "কর্মচারী যোগ"])) return { ...base, intent: "add_staff", name: extractName(text) }
+  if (has(text, ["van pathao", "van start", "ভ্যান পাঠাও", "van e dao"])) return { ...base, intent: "van_start" }
+  if (has(text, ["customer ledger", "ledger dao", "হিসাবের খাতা"]) && !has(text, ["supplier"])) return { ...base, intent: "customer_ledger", customerName: extractName(text) }
+  if (has(text, ["supplier ledger", "supplier balance", "plant er baki", "supplier ke koto"])) return { ...base, intent: "supplier_ledger", supplierName: extractName(text) }
+  if (has(text, ["ager baki", "আগের বাকি", "opening due"])) return { ...base, intent: "opening_due_payment", amountTaka: mainAmount, customerName: extractName(text) }
+  if (has(text, ["business er nam", "দোকানের নাম", "shop name change", "business update"])) return { ...base, intent: "business_update", name: raw.replace(/.*(?:nam|নাম)\s*/i, "").trim() }
   if (has(text, ["khali patha", "খালি পাঠা", "plant e patha", "প্লান্টে পাঠা", "refill patha", "রিফিল পাঠা"])) {
     return { ...base, intent: "refill_dispatch" }
   }
