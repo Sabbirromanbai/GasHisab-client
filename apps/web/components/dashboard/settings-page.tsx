@@ -173,6 +173,14 @@ function BusinessProfileForm({
     .filter(Boolean)
     .join(", ")
   const [address, setAddress] = React.useState(joinedAddress)
+  // Dealer settings — also changeable by telling the AI assistant in Bangla.
+  const [deliveryCharge, setDeliveryCharge] = React.useState(
+    String(Math.round((business.settings?.deliveryChargePoisha ?? 0) / 100))
+  )
+  const [lowStockThreshold, setLowStockThreshold] = React.useState(
+    String(business.settings?.lowStockThreshold ?? 10)
+  )
+  const [offerNote, setOfferNote] = React.useState(business.settings?.offerNote ?? "")
   const [busy, setBusy] = React.useState(false)
 
   const submit = async (event: React.FormEvent) => {
@@ -183,8 +191,19 @@ function BusinessProfileForm({
     }
     setBusy(true)
     try {
+      const chargeTaka = Number(deliveryCharge)
+      const threshold = Number(lowStockThreshold)
+      if (!Number.isFinite(chargeTaka) || chargeTaka < 0 || !Number.isInteger(threshold) || threshold < 1 || threshold > 1000) {
+        toast.error(t.common.somethingWrong)
+        return
+      }
       await updateBusinessProfile({
         name: name.trim(),
+        settings: {
+          deliveryChargePoisha: Math.round(chargeTaka * 100),
+          lowStockThreshold: threshold,
+          offerNote: offerNote.trim().slice(0, 200),
+        },
         contact: { phone: phone.trim(), email: email.trim() },
         address:
           address.trim() === joinedAddress
@@ -238,6 +257,17 @@ function BusinessProfileForm({
             <input className={INPUT_CLASS} value={email} onChange={(e) => setEmail(e.target.value)} disabled={locked} />
           </Field>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Delivery charge (টাকা)" hint="AI-কে বললেও বদলাবে: “delivery charge 60 টাকা”">
+            <input className={INPUT_CLASS} type="number" min="0" inputMode="numeric" value={deliveryCharge} onChange={(e) => setDeliveryCharge(e.target.value)} disabled={locked} />
+          </Field>
+          <Field label="কম stock সীমা (টা)" hint="এর কম হলে সতর্ক করবে">
+            <input className={INPUT_CLASS} type="number" min="1" max="1000" inputMode="numeric" value={lowStockThreshold} onChange={(e) => setLowStockThreshold(e.target.value)} disabled={locked} />
+          </Field>
+        </div>
+        <Field label="Offer note" hint="যেমন: 2টা নিলে delivery free">
+          <input className={INPUT_CLASS} value={offerNote} maxLength={200} onChange={(e) => setOfferNote(e.target.value)} disabled={locked} placeholder="2টা নিলে delivery free" />
+        </Field>
         <Field label={t.pages.settings.addressLabel} hint={t.pages.settings.addressHint}>
           <input
             className={INPUT_CLASS}

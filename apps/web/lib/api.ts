@@ -49,6 +49,7 @@ export interface BusinessSummary {
     postalCode?: string
     country?: string
   }
+  settings?: BusinessSettings
   createdAt?: string
   updatedAt?: string
 }
@@ -1739,8 +1740,15 @@ export async function fetchBusinessProfile(signal?: AbortSignal): Promise<Busine
   return tenantBusiness()
 }
 
+export interface BusinessSettings {
+  deliveryChargePoisha?: number
+  lowStockThreshold?: number
+  offerNote?: string
+}
+
 export interface BusinessProfileInput {
   name?: string
+  settings?: BusinessSettings
   contact?: { email?: string; phone?: string }
   address?: {
     addressLine1?: string
@@ -2629,6 +2637,8 @@ export interface AiChatAction {
   bucket?: string | null
   newName?: string | null
   note?: string | null
+  settingKey?: string | null
+  settingValue?: number | string | null
 }
 export async function askAiAssistant(input: {
   message: string

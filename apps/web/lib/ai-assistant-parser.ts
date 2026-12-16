@@ -24,7 +24,7 @@ export type AssistantIntent =
   | "stock_add" | "stock_remove" | "add_product" | "delete_product" | "price_change"
   | "edit_customer" | "delete_customer" | "add_supplier" | "delete_supplier" | "supplier_payment"
   | "delete_expense" | "staff_list" | "add_staff" | "remove_staff" | "van_list" | "van_start"
-  | "customer_ledger" | "supplier_ledger" | "business_update" | "opening_due_payment" | "report_month"
+  | "customer_ledger" | "supplier_ledger" | "business_update" | "settings_update" | "query_settings" | "opening_due_payment" | "report_month"
   | "help"
   | "greeting"
   | "unknown"
@@ -51,6 +51,9 @@ export interface ParsedCommand {
   bucket?: string
   priceKind?: "buy" | "sale" | "both"
   newName?: string
+  /** Dealer settings change by Bangla command (delivery charge etc.). */
+  settingKey?: "delivery_charge" | "low_stock_threshold" | "offer_note"
+  settingValue?: number | string
 }
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯"
@@ -190,6 +193,26 @@ export function parseCommand(input: string): ParsedCommand {
         ? "sale"
         : "both"
     return { ...base, intent: "query_price", priceKind }
+  }
+  // Dealer settings by Bangla command: "এখন থেকে delivery charge 60 টাকা",
+  // "low stock সীমা 5টা করো", "offer লিখে দাও: 2টা নিলে delivery free".
+  const isDelivery = has(text, ["delivery charge", "ডেলিভারি চার্জ", "delivery khoroch", "ডেলিভারি খরচ", "home delivery charge"])
+  const isLowStockSetting = has(text, ["low stock", "stock sima", "stock সীমা", "কম stock সীমা", "stock kom hole janaw", "stock কম হলে জানাও"])
+  const isOffer = has(text, ["offer likhe", "offer লিখে", "offer dao", "অফার দাও", "offer note", "discount note", "ছাড়ের note"])
+  if (has(text, ["settings ki", "setting ki", "delivery charge koto", "ডেলিভারি চার্জ কত", "amar settings", "আমার settings"])) {
+    return { ...base, intent: "query_settings" }
+  }
+  if (isDelivery) {
+    const value = mainAmount ?? numbersIn(text).find((n) => n > 0 && n <= 100000)
+    return { ...base, intent: "settings_update", settingKey: "delivery_charge", settingValue: value, amountTaka: value }
+  }
+  if (isLowStockSetting && has(text, ["koro", "করো", "set", "sima", "সীমা", "hole", "হলে"])) {
+    const value = quantity ?? numbersIn(text).find((n) => n >= 1 && n <= 1000)
+    return { ...base, intent: "settings_update", settingKey: "low_stock_threshold", settingValue: value, quantity: value }
+  }
+  if (isOffer) {
+    const note = raw.replace(/^.*?(?:offer|অফার|discount|ছাড়)(?:\s*(?:likhe dao|লিখে দাও|dao|দাও|note))?\s*[:：-]?\s*/i, "").trim()
+    return { ...base, intent: "settings_update", settingKey: "offer_note", settingValue: note || undefined, note: note || undefined }
   }
   if (has(text, ["kar kar baki", "কার কার বাকি", "baki list", "বাকি list", "বাকির list", "ke ke baki", "কারা বাকি"])) {
     return { ...base, intent: "query_due_list" }

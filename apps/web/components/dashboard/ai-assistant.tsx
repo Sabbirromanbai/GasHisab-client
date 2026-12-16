@@ -44,6 +44,7 @@ import {
   fetchCustomerSales,
   fetchCustomers,
   fetchBrands,
+  fetchBusinessProfile,
   fetchCurrentStockAll,
   fetchDashboard,
   fetchExpenses,
@@ -84,6 +85,7 @@ const QUICK = [
   "বাকি list",
   "কম stock আছে?",
   "আজকে লাভ কত?",
+  "এখন থেকে delivery charge 60 টাকা",
   "Rahim ke 2ta Bashundhara gas dilam 2900 taka, 1000 baki",
 ]
 
@@ -97,7 +99,8 @@ const HELP_TEXT =
   "• খালি পাঠানো: “plant e 20ta khali pathailam”\n" +
   "• ভরা আসা: “plant theke 18ta full asche”\n" +
   "• নতুন customer: “notun customer Karim, phone 01712345678”\n" +
-  "• হিসাব জানা: “আজকের হিসাব”, “stock কত আছে?”, “বাকি list”, “আজকে লাভ কত?”\n\n" +
+  "• হিসাব জানা: “আজকের হিসাব”, “stock কত আছে?”, “বাকি list”, “আজকে লাভ কত?”\n" +
+  "• Settings বদলানো: “এখন থেকে delivery charge 60 টাকা”, “low stock সীমা 5টা করো”, “offer লিখে দাও: 2টা নিলে delivery free”\n\n" +
   "নিচের button চাপুন, mic-এ voice-এ বলুন, অথবা লিখুন।"
 
 const taka = (t: number) => formatTaka(Math.round(t * 100), "bn")
@@ -223,10 +226,11 @@ export function AiAssistant() {
         return
       }
       case "query_low_stock": {
-        const d = await fetchDashboard()
+        const [d, profile] = await Promise.all([fetchDashboard(), fetchBusinessProfile().catch(() => null)])
+        const threshold = profile?.settings?.lowStockThreshold ?? 10
         const full = d.stock.fullQty + d.stock.newQty
         say(
-          full <= 10
+          full <= threshold
             ? `⚠️ Stock কম! ভরা গ্যাস মাত্র ${formatCount(full, "bn")}টা। Plant-এ খালি পাঠান / refill আনুন।\n• খালি বোতল: ${formatCount(d.stock.emptyQty, "bn")}টা`
             : `Stock ঠিক আছে। ভরা গ্যাস: ${formatCount(full, "bn")}টা, খালি: ${formatCount(d.stock.emptyQty, "bn")}টা।`
         )
@@ -707,6 +711,59 @@ export function AiAssistant() {
         setPending({ summary: `আগের বাকি payment save করবো?\n• ${c.name}: ${taka(cmd.amountTaka)}`, run: async () => { await recordOpeningDuePayment(c._id, { amountPoisha: poisha(cmd.amountTaka!), method: "cash", idempotencyKey: newIdempotencyKey("ai-opening") }); return `✅ ${c.name}-এর আগের বাকি ${taka(cmd.amountTaka!)} save হয়েছে।` } })
         return
       }
+      case "query_settings": {
+        const profile = await fetchBusinessProfile().catch(() => null)
+        const s = profile?.settings ?? {}
+        say(
+          `আপনার settings:\n• Delivery charge: ${formatTaka(s.deliveryChargePoisha ?? 0, "bn")}\n` +
+          `• Low-stock সীমা: ${formatCount(s.lowStockThreshold ?? 10, "bn")}টা (এর কম হলে সতর্ক করবো)\n` +
+          `• Offer: ${s.offerNote ? s.offerNote : "কিছু লেখা নাই"}\n` +
+          `বদলাতে বলুন: “এখন থেকে delivery charge 60 টাকা”`
+        )
+        return
+      }
+      case "settings_update": {
+        const profile = await fetchBusinessProfile().catch(() => null)
+        const cur = profile?.settings ?? {}
+        if (cmd.settingKey === "delivery_charge") {
+          const value = typeof cmd.settingValue === "number" ? cmd.settingValue : cmd.amountTaka
+          if (value === undefined || value < 0) { ask(cmd, "amountTaka", "Delivery charge কত টাকা হবে? যেমন: 60"); return }
+          setPending({
+            summary: `Delivery charge বদলাবো?\n• এখন: ${formatTaka(cur.deliveryChargePoisha ?? 0, "bn")} → নতুন: ${taka(value)}`,
+            run: async () => {
+              await updateBusinessProfile({ settings: { deliveryChargePoisha: poisha(value) } })
+              return `✅ Delivery charge এখন ${taka(value)}।`
+            },
+          })
+          return
+        }
+        if (cmd.settingKey === "low_stock_threshold") {
+          const value = typeof cmd.settingValue === "number" ? cmd.settingValue : cmd.quantity
+          if (!value || value < 1 || value > 1000) { ask(cmd, "quantity", "Stock কয়টার কম হলে সতর্ক করবো? যেমন: 5"); return }
+          setPending({
+            summary: `Low-stock সীমা বদলাবো?\n• এখন: ${formatCount(cur.lowStockThreshold ?? 10, "bn")}টা → নতুন: ${formatCount(value, "bn")}টা`,
+            run: async () => {
+              await updateBusinessProfile({ settings: { lowStockThreshold: value } })
+              return `✅ Stock ${formatCount(value, "bn")}টার কম হলে সতর্ক করবো।`
+            },
+          })
+          return
+        }
+        if (cmd.settingKey === "offer_note") {
+          const note = (typeof cmd.settingValue === "string" ? cmd.settingValue : cmd.note)?.trim()
+          if (!note) { ask(cmd, "note", "Offer-এ কী লিখবো? যেমন: 2টা নিলে delivery free"); return }
+          setPending({
+            summary: `Offer লিখে save করবো?\n• ${note}`,
+            run: async () => {
+              await updateBusinessProfile({ settings: { offerNote: note.slice(0, 200) } })
+              return `✅ Offer save হয়েছে: ${note}`
+            },
+          })
+          return
+        }
+        say("কোন setting বদলাবেন? যেমন: “এখন থেকে delivery charge 60 টাকা”")
+        return
+      }
       case "business_update": {
         if (!cmd.name) { ask(cmd, "name", "Business-এর নতুন নাম কী হবে?"); return }
         setPending({ summary: `Business-এর নাম বদলাবো?\n• নতুন নাম: ${cmd.name}`, run: async () => { await updateBusinessProfile({ name: cmd.name }); return `✅ Business-এর নাম এখন ${cmd.name}।` } })
@@ -786,6 +843,8 @@ export function AiAssistant() {
             bucket: a.bucket ?? undefined,
             newName: a.newName ?? undefined,
             note: a.note ?? undefined,
+            settingKey: (a.settingKey as ParsedCommand["settingKey"]) ?? undefined,
+            settingValue: a.settingValue ?? undefined,
           })
         }
         handled = true
