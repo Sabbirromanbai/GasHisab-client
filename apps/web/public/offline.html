@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>GasHisab — Offline</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+        background: #0c3527;
+        color: #f6f2e9;
+        font-family: system-ui, "Hind Siliguri", sans-serif;
+        text-align: center;
+      }
+      .card { max-width: 340px; }
+      img { width: 96px; height: 96px; border-radius: 22px; }
+      h1 { font-size: 22px; margin: 20px 0 8px; }
+      p { margin: 0 0 24px; line-height: 1.55; color: #d9e4d4; font-size: 15px; }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        background: #e9a13b;
+        color: #0c3527;
+        font: inherit;
+        font-weight: 700;
+        padding: 12px 28px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="/icons/icon-192.png" alt="GasHisab" />
+      <h1>ইন্টারনেট সংযোগ নেই</h1>
+      <p>
+        You are offline. GasHisab needs an internet connection to load your
+        latest hisab — your data is safe on the server. Check your connection
+        and try again.
+      </p>
+      <button onclick="location.reload()">আবার চেষ্টা করুন · Retry</button>
+    </div>
+  </body>
+</html>

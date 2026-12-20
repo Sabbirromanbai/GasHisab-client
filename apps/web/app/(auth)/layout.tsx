@@ -1,6 +1,8 @@
 import { getServerSession } from "@/lib/server-auth"
 import { redirect } from "next/navigation"
 import { ThemeProvider } from "@/components/theme-provider"
+import { ToastProvider } from "@/components/toast"
+import { AuthLanguageProvider } from "@/components/auth-language"
 
 /**
  * Auth Layout - Server Component
@@ -24,7 +26,9 @@ export default async function AuthLayout({
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      {children}
+      <ToastProvider>
+        <AuthLanguageProvider>{children}</AuthLanguageProvider>
+      </ToastProvider>
     </ThemeProvider>
   )
 }

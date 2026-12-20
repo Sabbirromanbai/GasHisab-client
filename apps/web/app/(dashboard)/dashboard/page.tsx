@@ -1,13 +1,15 @@
-import { DashboardOverview } from "@/components/dashboard/overview"
+import { DashboardHome } from "@/components/dashboard/staff-home"
 
 /**
- * Dashboard Overview Page - Server Component
- * Renders the main dashboard with KPIs, recent transactions, and stock alerts.
- * All data is demo/placeholder — no API integration.
- * Marked as dynamic because the dashboard uses client-side auth hooks.
+ * Dashboard home page - Server Component.
+ * DashboardHome picks the screen by the caller's role in the
+ * business: the owner gets the full overview (real figures from
+ * GET /api/reports/dashboard), a staff member gets his small
+ * আজকের হিসাব screen. Marked dynamic because the dashboard uses
+ * client-side auth hooks.
  */
 export const dynamic = 'force-dynamic'
 
 export default function DashboardPage() {
-  return <DashboardOverview />
+  return <DashboardHome />
 }

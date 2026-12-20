@@ -1,0 +1,1004 @@
+/* GasHisab landing — CSS-only motion. No JS animation libraries. */
+
+/* Smooth in-page anchor scrolling (e.g. the hero's Watch demo button),
+   disabled for users who prefer reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ---- Typography: Fraunces/Archivo (EN) · Noto Serif Bengali/Hind Siliguri (BN) ---- */
+/* The Bengali fonts sit in EVERY stack as per-glyph fallbacks: Latin text
+   keeps Fraunces/Archivo, but a Bengali glyph always resolves to Hind
+   Siliguri / Noto Serif Bengali — never to a random system font. This
+   matters even in English mode, where the copy deliberately mixes Bangla
+   in (hero headline, marquee). Without it, that Bangla rendered in
+   whatever default font the visitor's phone happened to have. */
+.gh-landing {
+  font-family: var(--font-body), var(--font-bn-body), var(--font-sans), system-ui, sans-serif;
+}
+
+.gh-landing h1,
+.gh-landing h2 {
+  font-family: var(--font-display), var(--font-bn-display), Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+.gh-landing[data-lang="bn"] {
+  font-family: var(--font-bn-body), var(--font-body), system-ui, sans-serif;
+}
+
+.gh-landing[data-lang="bn"] h1,
+.gh-landing[data-lang="bn"] h2 {
+  font-family: var(--font-bn-display), serif;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+/* Bangla script needs more vertical room. */
+.gh-landing[data-lang="bn"] :where(p, li, summary) {
+  line-height: 1.9;
+}
+
+/* Wide Latin tracking (eyebrow labels, the hero stamp) spaces Bangla
+   words apart and splits conjuncts (যুক্তাক্ষর) when the browser applies
+   letter-spacing between grapheme clusters — flatten it in Bangla.
+   Same fix dashboard.css already carries for the dashboard. */
+.gh-landing[data-lang="bn"] [class*="tracking-"] {
+  letter-spacing: 0;
+}
+
+/* ---- Art-directed brand surfaces (not default Tailwind emerald/red) ---- */
+/* Warm paper band for light sections; deepens to a warm card tone in dark. */
+.gh-paper {
+  background-color: #f1efff;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%237c3aed' stroke-opacity='0.055'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(124 58 237 / 0.05) 27px 28px);
+}
+.dark .gh-paper {
+  background-color: #1b0f3d;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23f3efe6' stroke-opacity='0.05'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E"),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(243 239 230 / 0.04) 27px 28px);
+}
+
+/* Oversized outlined background word — editorial, hand-set feel. */
+.gh-outline-word {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(124 58 237 / 0.16);
+}
+.dark .gh-outline-word {
+  -webkit-text-stroke-color: rgb(167 139 250 / 0.14);
+}
+
+/* Full-bleed deep bottle-green band. */
+.gh-deepband {
+  background:
+    radial-gradient(60% 80% at 15% 0%, rgb(168 85 247 / 0.45), transparent 60%),
+    radial-gradient(50% 70% at 90% 100%, rgb(16 185 129 / 0.35), transparent 60%),
+    linear-gradient(150deg, #1e0a45, #2a0a5e 55%, #0b2e2a);
+  color: #f5f3ff;
+}
+.gh-deepband .gh-deepband-muted {
+  color: #c4b5fd;
+}
+
+/* Stamp-like badge, slightly rotated — a hand-placed detail. */
+.gh-stamp {
+  transform: rotate(-4deg);
+  border: 1.5px dashed currentColor;
+}
+
+@keyframes gh-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes gh-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes gh-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes gh-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-animate-float {
+  animation: gh-float 7s ease-in-out infinite alternate;
+}
+
+.gh-animate-pulse-soft {
+  animation: gh-pulse-soft 2.4s ease-in-out infinite;
+}
+
+.gh-animate-chip {
+  animation: gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-marquee-track {
+  animation: gh-marquee 22s linear infinite;
+}
+
+.gh-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Gentle flame flicker for the cylinder mark — transform/opacity only. */
+@keyframes gh-flicker {
+  from {
+    transform: scaleY(1) skewX(0deg);
+    opacity: 0.92;
+  }
+  55% {
+    transform: scaleY(1.07) skewX(1.6deg);
+    opacity: 1;
+  }
+  to {
+    transform: scaleY(0.97) skewX(-1.2deg);
+    opacity: 0.96;
+  }
+}
+
+.gh-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: gh-flicker 1.7s ease-in-out infinite alternate;
+}
+
+@keyframes gh-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.gh-bar {
+  transform-origin: left;
+  animation: gh-bar-grow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+/* Scroll reveal — transform + opacity only, GPU-friendly.
+   Progressive enhancement: content is visible by default (no-JS safe).
+   JS adds .gh-reveal-pending only to below-viewport wrappers after
+   hydration, then swaps it for .is-visible on entry. */
+.gh-reveal {
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gh-reveal.gh-reveal-pending {
+  opacity: 0;
+  transform: translateY(22px);
+  will-change: opacity, transform;
+}
+
+.gh-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Hero entrance */
+@keyframes gh-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-hero-in {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gh-hero-in-delay {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.gh-hero-in-delay-2 {
+  animation: gh-hero-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+/* ---- Pricing motion: roll, pop, shine (transform/opacity only) ---- */
+/* Price numbers roll up + fade as they change on a period switch. */
+@keyframes gh-price-roll {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gh-price-roll {
+  display: inline-block;
+  animation: gh-price-roll 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* "You save" pill pops in with a small overshoot when it appears/changes. */
+@keyframes gh-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gh-pop {
+  display: inline-flex;
+  animation: gh-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ---- Hero motion enrichment: staggered words, sway, parallax chips,
+   living bars, pulse ring, scroll cue, drifting grid (transform/opacity) ---- */
+/* Headline phrases rise one after another (delay set inline per phrase). */
+.gh-hero-word {
+  display: inline-block;
+  animation: gh-hero-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The rotated stamp badge gently rocks instead of sitting frozen. */
+@keyframes gh-sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(-2deg);
+  }
+}
+
+.gh-stamp-sway {
+  animation: gh-sway 7s ease-in-out infinite alternate;
+}
+
+/* Floating chips: entrance first, then a slow float whose duration/phase
+   differs per chip, so the mock's layers drift out of sync (depth). */
+.gh-chip-float-a {
+  animation:
+    gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both,
+    gh-float 9s ease-in-out 1.5s infinite alternate;
+}
+
+.gh-chip-float-b {
+  animation:
+    gh-chip-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both,
+    gh-float 11s ease-in-out 1.9s infinite alternate-reverse;
+}
+
+/* Stock bars keep breathing after their entrance grow — like live data.
+   The breathe starts only after the grow has finished (no overlap). */
+@keyframes gh-bar-breathe {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.93);
+  }
+}
+
+.gh-bar-live {
+  transform-origin: left;
+  animation:
+    gh-bar-grow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both,
+    gh-bar-breathe 5s ease-in-out 1.9s infinite alternate;
+}
+
+/* Soft ring expanding out of the demo play button. */
+@keyframes gh-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.gh-ring-pulse {
+  animation: gh-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Scroll cue: a slow, heavy bob — no cartoon bounce. */
+@keyframes gh-cue {
+  from {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  to {
+    transform: translateY(7px);
+    opacity: 1;
+  }
+}
+
+.gh-scroll-cue {
+  animation: gh-cue 2.2s ease-in-out infinite alternate;
+}
+
+/* ---- Hero backdrop: flame-glow aurora + dealer route lines (no grid) ---- */
+.gh-hero-shell {
+  background:
+    radial-gradient(ellipse 70% 55% at 85% -10%, rgb(16 185 129 / 0.14), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 0% 110%, rgb(124 58 237 / 0.10), transparent 65%),
+    linear-gradient(180deg, rgb(250 246 238 / 0.65), transparent 55%);
+}
+.dark .gh-hero-shell {
+  background:
+    radial-gradient(ellipse 70% 55% at 85% -10%, rgb(16 185 129 / 0.10), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 0% 110%, rgb(52 211 153 / 0.07), transparent 65%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent 55%);
+}
+.gh-hero-aurora {
+  background-image:
+    radial-gradient(ellipse 42% 38% at 78% 8%, rgb(232 121 249 / 0.20), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 12% 18%, rgb(168 85 247 / 0.22), transparent 70%),
+    radial-gradient(ellipse 36% 32% at 55% 95%, rgb(16 185 129 / 0.18), transparent 70%);
+  filter: blur(6px);
+  animation: gh-aurora-drift 16s ease-in-out infinite alternate;
+}
+.dark .gh-hero-aurora {
+  background-image:
+    radial-gradient(ellipse 42% 38% at 78% 8%, rgb(232 121 249 / 0.10), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 12% 18%, rgb(52 211 153 / 0.09), transparent 70%),
+    radial-gradient(ellipse 36% 32% at 55% 95%, rgb(52 211 153 / 0.08), transparent 70%);
+}
+@keyframes gh-aurora-drift {
+  from { opacity: 0.7; transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  to { opacity: 1; transform: translate3d(1.5%, 1.5%, 0) scale(1.06); }
+}
+/* Dashed route lines flowing godown → plant → customer */
+.gh-route {
+  stroke-width: 1.6;
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+  animation: gh-route-flow 3.2s linear infinite;
+}
+.gh-route-a { stroke: rgb(124 58 237 / 0.30); }
+.gh-route-b { stroke: rgb(192 38 211 / 0.24); animation-duration: 4.4s; animation-direction: reverse; }
+.gh-route-c { stroke: rgb(16 185 129 / 0.32); animation-duration: 5.2s; }
+.dark .gh-route-a { stroke: rgb(167 139 250 / 0.22); }
+.dark .gh-route-b { stroke: rgb(232 121 249 / 0.20); }
+.dark .gh-route-c { stroke: rgb(52 211 153 / 0.22); }
+@keyframes gh-route-flow {
+  to { stroke-dashoffset: -48; }
+}
+.gh-route-node {
+  fill: #7c3aed;
+  opacity: 0.55;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gh-node-pulse 2.8s ease-in-out infinite;
+}
+.gh-route-node-b { fill: #c026d3; animation-delay: 0.9s; }
+.gh-route-node-c { fill: #10b981; animation-delay: 1.7s; }
+@keyframes gh-node-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.7); opacity: 0.9; }
+}
+/* Soft floating glow orbs — flame amber, brand green, cylinder red */
+.gh-hero-orb { border-radius: 9999px; filter: blur(28px); }
+.gh-hero-orb-a {
+  width: 220px; height: 220px; top: -70px; right: 12%;
+  background: radial-gradient(circle, rgb(16 185 129 / 0.35), transparent 70%);
+  animation: gh-orb-float 11s ease-in-out infinite alternate;
+}
+.gh-hero-orb-b {
+  width: 260px; height: 260px; bottom: -110px; left: -60px;
+  background: radial-gradient(circle, rgb(124 58 237 / 0.30), transparent 70%);
+  animation: gh-orb-float 14s ease-in-out infinite alternate-reverse;
+}
+.gh-hero-orb-c {
+  width: 150px; height: 150px; top: 38%; left: 44%;
+  background: radial-gradient(circle, rgb(192 38 211 / 0.20), transparent 70%);
+  animation: gh-orb-float 9s ease-in-out 1.2s infinite alternate;
+}
+@keyframes gh-orb-float {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.75; }
+  to { transform: translate3d(26px, -30px, 0) scale(1.12); opacity: 1; }
+}
+.gh-hero-cylinder { animation: gh-float 10s ease-in-out infinite alternate; }
+/* Dashboard visual: warm glow halo behind the frame */
+.gh-hero-demo::before {
+  content: "";
+  position: absolute;
+  inset: 6% -3% -4% -3%;
+  border-radius: 32px;
+  background: linear-gradient(135deg, rgb(192 38 211 / 0.20), rgb(16 185 129 / 0.16) 48%, rgb(124 58 237 / 0.24));
+  filter: blur(30px);
+  opacity: 0.75;
+  animation: gh-demo-glow 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes gh-demo-glow {
+  from { opacity: 0.55; transform: scale(0.985); }
+  to { opacity: 0.9; transform: scale(1.015); }
+}
+
+/* Early-access badge: a live green dot breathing beside the stamp text —
+   small enough to stay premium, visible on a phone at a glance. */
+.gh-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #7c3aed;
+  animation: gh-badge-dot-pulse 2.2s ease-in-out infinite;
+}
+
+.dark .gh-badge-dot {
+  background-color: rgb(52 211 153);
+}
+
+@keyframes gh-badge-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.75);
+  }
+}
+
+/* …and a slow sheen sweeping across the badge itself, on the same loop
+   language as the gh-btn sheen (a blurred bar of its own colour). */
+.gh-badge-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.gh-badge-shine::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  background: currentColor;
+  opacity: 0;
+  filter: blur(5px);
+  transform: translateX(-220%) skewX(-18deg);
+  animation: gh-badge-shine-loop 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes gh-badge-shine-loop {
+  0% {
+    opacity: 0;
+    transform: translateX(-220%) skewX(-18deg);
+  }
+  14% {
+    opacity: 0.13;
+  }
+  32%,
+  100% {
+    opacity: 0;
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+/* Navbar Login button: a soft brand-green halo breathes around it (the
+   periodic sheen comes from gh-btn-auto, reused as-is). The button never
+   collapses into the mobile menu, so the invitation reads on phones too.
+   No scale in the keyframes — gh-btn's hover lift keeps working. */
+.gh-login-pulse {
+  animation: gh-login-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes gh-login-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(124 58 237 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(124 58 237 / 0.14);
+  }
+}
+
+.dark .gh-login-pulse {
+  animation-name: gh-login-glow-dark;
+}
+
+@keyframes gh-login-glow-dark {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(52 211 153 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(52 211 153 / 0.16);
+  }
+}
+
+/* ---- Free-month offer ribbon: pulse, glow ring, twinkling sparks.
+   Transform/opacity only, like everything else in this file. ---- */
+/* The ribbon breathes — a slow, confident scale, not a bounce. */
+@keyframes gh-offer-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.025);
+  }
+}
+
+.gh-offer-pulse {
+  animation: gh-offer-pulse 1.6s ease-in-out infinite alternate;
+}
+
+/* An amber ring keeps expanding out of the ribbon and fading away. */
+@keyframes gh-offer-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.06, 1.4);
+    opacity: 0;
+  }
+}
+
+.gh-offer-ring {
+  animation: gh-offer-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Sparkle accents twinkle in and out (stagger via inline delay). */
+@keyframes gh-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(12deg);
+  }
+}
+
+.gh-twinkle {
+  animation: gh-twinkle 1.8s ease-in-out infinite;
+}
+
+/* Slow sheen sweeping across the popular plan's top strip. */
+@keyframes gh-shine {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+.gh-shine-bar {
+  animation: gh-shine 3.4s ease-in-out infinite;
+}
+
+/* ---- Final polish pass: buttons, staggered children, pricing card ---- */
+/* Landing button treatment: a soft sheen sweeps across on hover, the
+   button lifts a touch, and presses down on click. The sheen is a blurred
+   bar of the button's own text colour, so one rule flatters the solid
+   green buttons and the outline ones alike. Transform/opacity only. */
+.gh-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.gh-btn::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 45%;
+  background: currentColor;
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateX(-220%) skewX(-18deg);
+  transition:
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.gh-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.gh-btn:hover::after {
+  opacity: 0.16;
+  transform: translateX(320%) skewX(-18deg);
+}
+
+.gh-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Staggered children: cards/steps/items inside a Reveal section rise in
+   one after another once the section becomes visible — scroll-triggered,
+   so it plays on mobile too, never hover-dependent. The stagger comes
+   from the --gh-delay custom property set inline per item. */
+.gh-reveal.gh-reveal-pending .gh-rise-in {
+  opacity: 0;
+}
+
+.gh-reveal.is-visible .gh-rise-in {
+  animation: gh-hero-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--gh-delay, 0s);
+}
+
+/* The pricing card drifts up and down very slowly — ribbon and card are
+   wrapped together, so the whole offer floats as one piece. */
+.gh-animate-float-slow {
+  animation: gh-float 9s ease-in-out infinite alternate;
+}
+
+/* Soft rings keep expanding out of the pricing card and fading away —
+   an animated border halo in brand green/amber, transform/opacity only. */
+@keyframes gh-card-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(1.04, 1.07);
+    opacity: 0;
+  }
+}
+
+.gh-card-ring {
+  animation: gh-card-ring 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* ---- App-download motion: auto sheen, halo ring, bobbing icon,
+   rotating badge ring. All loop on their own — no hover — so the
+   animation is fully visible on mobile too. Transform/opacity only. ---- */
+/* The gh-btn sheen bar sweeps across on a loop instead of waiting for
+   a hover that touch screens never give. */
+@keyframes gh-btn-shine-loop {
+  0% {
+    opacity: 0;
+    transform: translateX(-220%) skewX(-18deg);
+  }
+  16% {
+    opacity: 0.18;
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+.gh-btn-auto::after {
+  animation: gh-btn-shine-loop 2.8s ease-in-out infinite;
+}
+
+/* A soft ring keeps expanding out of the primary download button. */
+@keyframes gh-btn-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.1, 1.38);
+    opacity: 0;
+  }
+}
+
+.gh-btn-ring {
+  animation: gh-btn-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* The download icon bobs gently, like the scroll cue — an invitation
+   to tap that never sits still. */
+@keyframes gh-arrow-bob {
+  from {
+    transform: translateY(-1.5px);
+  }
+  to {
+    transform: translateY(2px);
+  }
+}
+
+.gh-arrow-bob {
+  animation: gh-arrow-bob 1.15s ease-in-out infinite alternate;
+}
+
+/* Very slow full turn for the dashed ring around the app logo. */
+@keyframes gh-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gh-spin-slow {
+  animation: gh-spin-slow 28s linear infinite;
+}
+
+/* ---- Pain cards (hero-এর নিচের গোডাউন/ঝামেলা section): premium
+   stagger reveal (via .gh-reveal), floating icon, accent bar that
+   draws in, one shine sweep on reveal, hover lift + subtle tilt.
+   Transform/opacity only. ---- */
+.gh-pain-card {
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.45s ease;
+}
+.gh-pain-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.22) 50%, transparent 58%);
+  transform: translateX(-120%);
+}
+.gh-reveal.is-visible .gh-pain-card::after {
+  animation: gh-pain-shine 1s cubic-bezier(0.22, 1, 0.36, 1) calc(0.25s + var(--gh-delay, 0s)) both;
+}
+@keyframes gh-pain-shine {
+  to {
+    transform: translateX(120%);
+  }
+}
+.gh-pain-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, #c026d3, #e879f9 55%, #7c3aed);
+  transform: scaleX(1);
+  transform-origin: left;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(0.15s + var(--gh-delay, 0s));
+}
+.gh-reveal.gh-reveal-pending .gh-pain-bar {
+  transform: scaleX(0);
+}
+.gh-reveal.is-visible .gh-pain-bar {
+  transform: scaleX(1);
+}
+@keyframes gh-pain-float {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+}
+.gh-pain-icon {
+  animation: gh-pain-float 3.2s ease-in-out var(--gh-delay, 0s) infinite alternate;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gh-pain-num {
+  transition:
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.4s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .gh-pain-card:hover {
+    transform: translateY(-8px) rotate(var(--gh-tilt, -0.7deg));
+    border-color: rgb(192 38 211 / 0.45);
+    box-shadow:
+      0 22px 40px -18px rgb(192 38 211 / 0.35),
+      0 10px 24px -14px rgb(30 10 69 / 0.35);
+  }
+  .gh-pain-card:hover .gh-pain-icon {
+    animation-play-state: paused;
+    transform: scale(1.12) rotate(4deg);
+  }
+  .gh-pain-card:hover .gh-pain-num {
+    transform: translateY(-2px) scale(1.15);
+    color: #c026d3;
+  }
+  .dark .gh-pain-card:hover .gh-pain-num {
+    color: rgb(232 121 249);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-pain-card,
+  .gh-pain-icon,
+  .gh-pain-num,
+  .gh-pain-bar {
+    transition: none;
+    animation: none;
+  }
+  .gh-pain-bar {
+    transform: scaleX(1);
+  }
+  .gh-pain-card::after {
+    display: none;
+  }
+  .gh-pain-card:hover {
+    transform: none;
+  }
+  .gh-price-roll,
+  .gh-pop,
+  .gh-shine-bar {
+    animation: none;
+  }
+
+  .gh-period-pill {
+    transition: none;
+  }
+
+  .gh-animate-float,
+  .gh-animate-pulse-soft,
+  .gh-animate-chip,
+  .gh-marquee-track,
+  .gh-bar,
+  .gh-flame,
+  .gh-hero-in,
+  .gh-hero-in-delay,
+  .gh-hero-in-delay-2,
+  .gh-hero-word,
+  .gh-stamp-sway,
+  .gh-chip-float-a,
+  .gh-chip-float-b,
+  .gh-bar-live,
+  .gh-ring-pulse,
+  .gh-scroll-cue,
+  .gh-route,
+  .gh-route-node,
+  .gh-hero-orb,
+  .gh-hero-cylinder,
+  .gh-offer-pulse,
+  .gh-offer-ring,
+  .gh-twinkle {
+    animation: none;
+  }
+
+  .gh-reveal,
+  .gh-reveal.gh-reveal-pending {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .gh-reveal.gh-reveal-pending .gh-rise-in {
+    opacity: 1;
+  }
+
+  .gh-btn {
+    transition: none;
+  }
+
+  .gh-btn:hover,
+  .gh-btn:active {
+    transform: none;
+  }
+
+  .gh-btn::after {
+    display: none;
+  }
+
+  .gh-reveal .gh-rise-in,
+  .gh-reveal.is-visible .gh-rise-in {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+
+  .gh-animate-float-slow,
+  .gh-card-ring {
+    animation: none;
+  }
+
+  .gh-btn-auto::after {
+    animation: none;
+  }
+
+  .gh-hero-aurora,
+  .gh-hero-demo::before,
+  .gh-badge-dot,
+  .gh-badge-shine::after,
+  .gh-login-pulse {
+    animation: none;
+  }
+
+  .gh-badge-shine::after {
+    display: none;
+  }
+
+  .gh-btn-ring,
+  .gh-arrow-bob,
+  .gh-spin-slow {
+    animation: none;
+  }
+}
+
+/* ---- Glass Neon (final preview): frosted glass surfaces + neon CTA ---- */
+.gh-glass {
+  background: rgb(255 255 255 / 0.62);
+  border: 1px solid rgb(124 58 237 / 0.18);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 18px 44px rgb(76 29 149 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+.dark .gh-glass {
+  background: rgb(30 10 69 / 0.45);
+  border-color: rgb(255 255 255 / 0.15);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+.gh-neon-cta {
+  background-image: linear-gradient(115deg, #2563eb, #7c3aed 55%, #e879f9);
+  box-shadow: 0 12px 32px rgb(124 58 237 / 0.5);
+}
+.gh-neon-cta:hover { filter: brightness(1.1); }
+@keyframes gh-neon-drift {
+  from { filter: hue-rotate(0deg); }
+  to { filter: hue-rotate(14deg) saturate(1.12); }
+}
+.gh-hero-aurora { animation: gh-aurora-drift 16s ease-in-out infinite alternate, gh-neon-drift 14s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .gh-hero-aurora { animation: none; }
+}
+
+/* ---- Glass Neon page surface: aurora backdrop + frosted cards.
+   Content, sections and links are untouched — theme only. ---- */
+.gh-landing {
+  background:
+    radial-gradient(60% 40% at 15% 0%, rgb(168 85 247 / 0.20), transparent 60%),
+    radial-gradient(50% 35% at 90% 12%, rgb(16 185 129 / 0.16), transparent 60%),
+    radial-gradient(70% 45% at 50% 100%, rgb(124 58 237 / 0.16), transparent 65%),
+    linear-gradient(160deg, #f5f3ff, #eefcf5 55%, #f5f3ff);
+}
+.dark .gh-landing {
+  background:
+    radial-gradient(60% 40% at 15% 0%, rgb(168 85 247 / 0.45), transparent 60%),
+    radial-gradient(50% 35% at 90% 12%, rgb(16 185 129 / 0.28), transparent 60%),
+    radial-gradient(70% 45% at 50% 100%, rgb(124 58 237 / 0.45), transparent 65%),
+    linear-gradient(150deg, #1e0a45, #160b2e 50%, #0b2e2a);
+}
+/* The page wrapper (direct child) lets the aurora show through. */
+.gh-landing > [class~="bg-background"] { background-color: transparent; }
+.gh-landing [class~="bg-card"] {
+  background-color: rgb(255 255 255 / 0.68);
+  backdrop-filter: blur(14px) saturate(1.35);
+}
+.dark .gh-landing [class~="bg-card"] {
+  background-color: rgb(30 10 69 / 0.52);
+}
+.gh-landing [class~="border-border"] { border-color: rgb(124 58 237 / 0.18); }
+.dark .gh-landing [class~="border-border"] { border-color: rgb(255 255 255 / 0.12); }
