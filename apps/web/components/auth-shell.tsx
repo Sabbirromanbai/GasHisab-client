@@ -3,17 +3,17 @@
 import Link from "next/link"
 import { Check } from "lucide-react"
 
-import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { ThemeToggle } from "@/components/landing/theme-toggle"
 import { AuthLanguageToggle, useAuthLanguage } from "@/components/auth-language"
 
 /**
- * Shared frame for /login and /signup — the GasHisab brand panel beside the
- * form. The deep bottle-green panel carries the hand-drawn cylinder and
- * dealer-language promises; the form side sits on warm paper (light) / the
- * app background (dark). Heading, subheading and panel points come from
- * the auth dictionary (EN/বাং) — the dealer picks the language with the
- * toggle above the form, and the choice is the site-wide "gh-lang" one.
+ * Shared frame for /login, /signup and /forgot-password — Glass Neon
+ * (violet/emerald) theme from the approved final preview: aurora backdrop,
+ * one clean glass card, a small real LPG cylinder on the stage side, and
+ * বাং/EN + light/dark switches together in the clean top bar. Heading,
+ * subheading and panel points come from the auth dictionary; the language
+ * choice is the site-wide "gh-lang" one.
  */
 export function AuthShell({
   variant,
@@ -31,72 +31,106 @@ export function AuthShell({
         : { heading: t.auth.forgot.heading, subheading: t.auth.forgot.body }
 
   return (
-    <div className="min-h-svh bg-[#faf6ee] [font-family:var(--font-body),var(--font-bn-body),sans-serif] dark:bg-background">
-      <div className="mx-auto grid min-h-svh w-full max-w-7xl lg:grid-cols-2">
-        {/* Brand panel — full column on desktop, a compact banner on mobile */}
-        <aside className="relative overflow-hidden bg-[#0c3527] text-white">
-          <CylinderMark
-            className="pointer-events-none absolute -right-10 -bottom-10 w-56 rotate-6 opacity-[0.13] lg:w-80"
-          />
-          <div className="relative flex flex-col px-5 py-6 sm:px-8 lg:h-full lg:justify-between lg:px-12 lg:py-12">
-            <Link
-              href="/"
-              className="mx-auto flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:mx-0"
-              aria-label="GasHisab home"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={LOGO_DATA_URI}
-                alt="GasHisab logo"
-                width={38}
-                height={38}
-                className="size-9.5 shrink-0 rounded-lg object-cover"
-              />
-              <span className="text-xl font-bold tracking-tight">
-                <span className="text-green-300">Gas</span>
-                <span className="text-red-300">Hisab</span>
-              </span>
-            </Link>
+    <div className="relative min-h-svh overflow-hidden bg-[#f1efff] text-foreground [font-family:var(--font-body),var(--font-bn-body),sans-serif] dark:bg-[#160b2e] dark:text-white">
+      {/* Aurora backdrop — violet / emerald / fuchsia glows */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_15%_10%,rgba(168,85,247,0.35),transparent_60%),radial-gradient(50%_45%_at_90%_20%,rgba(16,185,129,0.28),transparent_60%),radial-gradient(70%_60%_at_50%_110%,rgba(124,58,237,0.35),transparent_65%)] dark:bg-[radial-gradient(60%_50%_at_15%_10%,rgba(168,85,247,0.55),transparent_60%),radial-gradient(50%_45%_at_90%_20%,rgba(16,185,129,0.35),transparent_60%),radial-gradient(70%_60%_at_50%_110%,rgba(124,58,237,0.6),transparent_65%),linear-gradient(150deg,#1e0a45,#2a0a5e_45%,#0b2e2a)]"
+      />
+      <div
+        aria-hidden="true"
+        className="gh-auth-float pointer-events-none absolute top-[16%] left-[6%] size-24 rounded-full bg-[radial-gradient(circle_at_35%_35%,#f0abfc,#7c3aed)] opacity-40 blur-[2px] dark:opacity-50"
+      />
+      <div
+        aria-hidden="true"
+        className="gh-auth-float pointer-events-none absolute top-[62%] right-[9%] size-14 rounded-full bg-[radial-gradient(circle_at_35%_35%,#6ee7b7,#059669)] opacity-40 blur-[2px] [animation-delay:1.4s] dark:opacity-50"
+      />
+      <style>{`
+        @keyframes gh-auth-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-14px) } }
+        @keyframes gh-auth-rise { from { opacity: 0; transform: translateY(22px) } to { opacity: 1; transform: none } }
+        .gh-auth-float { animation: gh-auth-float 7s ease-in-out infinite }
+        .gh-auth-rise { animation: gh-auth-rise .7s cubic-bezier(.22,1,.36,1) both }
+        @media (prefers-reduced-motion: reduce) { .gh-auth-float, .gh-auth-rise { animation: none } }
+      `}</style>
 
-            <div className="mt-8 hidden lg:block">
-              <p className="text-xs font-bold tracking-widest text-amber-300/90 uppercase">
-                Bangladesh&apos;s LPG Dealer SaaS
-              </p>
-              <p className="mt-3 max-w-md text-4xl leading-tight font-black [font-family:var(--font-display),var(--font-bn-display),serif]">
-                বাকির খাতা থেকে মুক্তি — one hisab for the whole business.
-              </p>
-              <ul className="mt-8 space-y-3.5">
-                {t.auth.panelPoints.map((point) => (
-                  <li key={point} className="flex items-start gap-3 text-[15px] text-green-50/90">
-                    <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-white/10 p-1">
-                      <Check className="size-3.5 text-amber-300" aria-hidden="true" />
-                    </span>
-                    {point}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-6 hidden lg:block">
-              <RefillRouteLine className="h-5 w-full text-amber-300/40" />
-              <p className="mt-3 text-sm text-green-100/60">
-                Manage Your LPG Business Smarter.
-              </p>
-            </div>
+      <div className="relative mx-auto flex min-h-svh w-full max-w-6xl flex-col px-4 py-5 sm:px-6 lg:py-8">
+        {/* Clean top bar: real logo left, বাং/EN + light/dark right */}
+        <header className="gh-auth-rise flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="flex w-fit items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
+            aria-label="GasHisab home"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={LOGO_DATA_URI}
+              alt="GasHisab logo"
+              width={44}
+              height={44}
+              className="gh-auth-float size-11 shrink-0 rounded-full border-2 border-white/70 bg-white object-cover shadow-[0_0_0_4px_rgba(168,85,247,0.25),0_0_26px_rgba(168,85,247,0.6)]"
+            />
+            <span className="text-xl font-extrabold tracking-tight">
+              <span className="text-violet-700 dark:text-violet-300">Gas</span>
+              <span className="text-emerald-600 dark:text-emerald-300">Hisab</span>
+            </span>
+          </Link>
+          <div className="flex items-center gap-2 [&>div]:border-violet-500/25 [&>div]:bg-white/60 [&>div]:backdrop-blur-md [&_span]:bg-gradient-to-r [&_span]:from-violet-600 [&_span]:to-emerald-500 dark:[&>div]:border-white/15 dark:[&>div]:bg-white/10">
+            <AuthLanguageToggle />
+            <ThemeToggle />
           </div>
-        </aside>
+        </header>
 
-        {/* Form side */}
-        <main className="flex items-center justify-center px-4 py-10 sm:px-8 lg:py-14">
-          <div className="w-full max-w-md">
-            <div className="mb-5 flex justify-center lg:justify-end">
-              <AuthLanguageToggle />
-            </div>
-            <h1 className="text-center text-3xl font-black tracking-tight text-foreground [font-family:var(--font-display),var(--font-bn-display),serif] lg:text-left">
-              {copy.heading}
-            </h1>
-            <p className="mt-2 text-center text-[15px] text-muted-foreground lg:text-left">{copy.subheading}</p>
-            <div className="mt-8">{children}</div>
+        {/* Glass card: stage (small real cylinder) + form */}
+        <main className="flex flex-1 items-center justify-center py-6 lg:py-10">
+          <div className="gh-auth-rise grid w-full max-w-5xl overflow-hidden rounded-[28px] border border-violet-500/20 bg-white/55 shadow-[0_30px_80px_rgba(76,29,149,0.25),inset_0_1px_0_rgba(255,255,255,0.6)] backdrop-blur-xl [animation-delay:0.1s] lg:grid-cols-[1.05fr_1fr] dark:border-white/15 dark:bg-[rgba(30,10,69,0.45)] dark:shadow-[0_30px_80px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.18)]">
+            {/* Stage — small real cylinder, never oversized, no branding on it */}
+            <aside className="relative grid place-items-center overflow-hidden bg-[radial-gradient(70%_60%_at_50%_42%,rgba(232,121,249,0.35),transparent_65%),linear-gradient(160deg,rgba(124,58,237,0.55),rgba(16,185,129,0.22))] px-6 pt-8 pb-6 text-white lg:min-h-[560px] lg:py-12">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-[-20%] bottom-[-32%] h-[55%] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.14)_0_1px,transparent_1px_44px),repeating-linear-gradient(0deg,rgba(255,255,255,0.12)_0_1px,transparent_1px_44px)] [transform:perspective(500px)_rotateX(62deg)]"
+              />
+              <div className="relative flex flex-col items-center text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/real-cylinder.png"
+                  alt="Real LPG cylinder"
+                  width={104}
+                  height={214}
+                  className="gh-auth-float h-32 w-auto drop-shadow-[0_26px_34px_rgba(0,0,0,0.45)] sm:h-40 lg:h-52"
+                />
+                <p className="mt-5 max-w-sm text-xl leading-snug font-black [font-family:var(--font-display),var(--font-bn-display),serif] lg:text-[27px]">
+                  বাকির খাতা থেকে মুক্তি —{" "}
+                  <span className="text-emerald-300">one hisab for the whole business.</span>
+                </p>
+                <ul className="mt-7 hidden space-y-3 text-left lg:block">
+                  {t.auth.panelPoints.map((point) => (
+                    <li key={point} className="flex items-start gap-3 text-[15px] text-violet-50/95">
+                      <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-white/15 p-1">
+                        <Check className="size-3.5 text-emerald-300" aria-hidden="true" />
+                      </span>
+                      {point}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-6 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-1.5 text-sm font-bold text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.35)]">
+                  {t.auth.priceNote}
+                </p>
+              </div>
+            </aside>
+
+            {/* Form side */}
+            <section className="bg-[linear-gradient(165deg,rgba(255,255,255,0.5),rgba(255,255,255,0.15))] px-5 py-8 sm:px-9 lg:py-11 dark:bg-[linear-gradient(165deg,rgba(255,255,255,0.13),rgba(255,255,255,0.04))]">
+              <p className="text-center text-[13px] font-bold tracking-[5px] text-violet-600 uppercase dark:text-violet-300">
+                GasHisab
+              </p>
+              <h1 className="mt-2 text-center text-3xl font-black tracking-tight [font-family:var(--font-display),var(--font-bn-display),serif]">
+                {copy.heading}
+              </h1>
+              <p className="mx-auto mt-2 max-w-md text-center text-[15px] text-muted-foreground dark:text-violet-200/80">
+                {copy.subheading}
+              </p>
+              <div className="mx-auto mt-7 w-full max-w-md">{children}</div>
+            </section>
           </div>
         </main>
       </div>

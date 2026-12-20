@@ -9,6 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { formatNumber } from "@/components/landing/i18n"
 import { useLanguage } from "@/components/landing/language"
 import { Reveal } from "@/components/landing/reveal"
+import { useSession } from "@/lib/auth-client"
 
 /* ------------------------------------------------------------------ */
 /*  PRICING CONFIG — numbers only. Copy lives in i18n.ts.              */
@@ -122,6 +123,8 @@ function AnimatedPrice({ value }: { value: number }) {
 
 export function Pricing() {
   const { t, lang } = useLanguage()
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
   const copy = t.pricing
   const [periodId, setPeriodId] = React.useState<string>("monthly")
   const periodIndex = Math.max(
@@ -138,7 +141,7 @@ export function Pricing() {
     <section id="pricing" aria-labelledby="pricing-heading" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{copy.label}</p>
+          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{copy.label}</p>
           <h2 id="pricing-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {copy.heading}
           </h2>
@@ -158,7 +161,7 @@ export function Pricing() {
           >
             <span
               aria-hidden="true"
-              className="gh-period-pill absolute inset-y-1.5 left-1.5 w-[calc((100%-1.25rem)/3)] rounded-[1.15rem] bg-[#175c3a] shadow-md shadow-[#175c3a]/30 transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.35,0.64,1)] dark:bg-green-700"
+              className="gh-period-pill absolute inset-y-1.5 left-1.5 w-[calc((100%-1.25rem)/3)] rounded-[1.15rem] bg-[#7c3aed] shadow-md shadow-[#7c3aed]/30 transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.35,0.64,1)] dark:bg-violet-600"
               style={{ transform: `translateX(calc(${periodIndex} * (100% + 0.25rem)))` }}
             />
             {PRICING_CONFIG.periods.map((p, index) => {
@@ -184,7 +187,7 @@ export function Pricing() {
                           "rounded-full px-1.5 py-px text-[10px] leading-tight font-bold whitespace-nowrap transition-colors duration-300",
                           active
                             ? "bg-white/20 text-white"
-                            : "bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-300"
+                            : "bg-[#c026d3]/10 text-[#c026d3] dark:bg-fuchsia-400/10 dark:text-fuchsia-200"
                         )}
                       >
                         {p.badge}
@@ -203,15 +206,15 @@ export function Pricing() {
         <div className="gh-animate-float-slow relative mx-auto mt-16 max-w-3xl">
           <div className="absolute inset-x-0 -top-9 z-10 flex justify-center px-3">
             <div className="relative max-w-full">
-              <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-[#e9a13b]" />
-              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-[#b3271e] px-5 py-2.5 text-center text-white shadow-xl shadow-[#b3271e]/30 ring-2 ring-[#e9a13b]">
+              <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-emerald-400" />
+              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 px-5 py-2.5 text-center text-white shadow-[0_16px_40px_rgba(16,185,129,0.55)] ring-2 ring-emerald-300">
                 <span aria-hidden="true" className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/40 blur-[2px]" />
                 <p className="relative flex items-center justify-center gap-2 text-base font-black tracking-tight whitespace-nowrap sm:text-lg">
-                  <Sparkles aria-hidden="true" className="gh-twinkle size-5 shrink-0 text-[#e9a13b]" />
+                  <Sparkles aria-hidden="true" className="gh-twinkle size-5 shrink-0 text-white" />
                   {copy.offerBadge}
                   <Sparkles
                     aria-hidden="true"
-                    className="gh-twinkle size-5 shrink-0 text-[#e9a13b]"
+                    className="gh-twinkle size-5 shrink-0 text-white"
                     style={{ animationDelay: "0.6s" }}
                   />
                 </p>
@@ -227,20 +230,20 @@ export function Pricing() {
                 fade, behind the card itself (transform/opacity only). */}
             <span
               aria-hidden="true"
-              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#175c3a]/40 dark:border-green-400/40"
+              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#7c3aed]/40 dark:border-emerald-400/40"
             />
             <span
               aria-hidden="true"
-              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#e9a13b]/50"
+              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#10b981]/50"
               style={{ animationDelay: "1.7s" }}
             />
             <article
               aria-label={copy.planName}
-              className="relative flex h-full flex-col overflow-hidden rounded-3xl border-2 border-[#175c3a] bg-card px-6 pt-16 pb-7 text-center shadow-xl shadow-[#175c3a]/10 sm:px-9 dark:border-green-500 dark:shadow-green-500/10"
+              className="gh-glass relative flex h-full flex-col overflow-hidden rounded-[28px] border-2 border-violet-500/40 px-6 pt-16 pb-7 text-center shadow-[0_30px_80px_rgba(124,58,237,0.28)] sm:px-9 dark:border-violet-400/40"
             >
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-1.5 overflow-hidden bg-[linear-gradient(to_right,#b3271e,#e9a13b,#175c3a)]"
+                className="absolute inset-x-0 top-0 h-1.5 overflow-hidden bg-[linear-gradient(to_right,#2563eb,#7c3aed,#e879f9,#10b981)]"
               >
                 <span className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/50 blur-[2px]" />
               </span>
@@ -280,14 +283,14 @@ export function Pricing() {
                 {saving > 0 ? (
                   <span
                     key={saving}
-                    className="gh-pop rounded-full bg-[#175c3a]/10 px-2 py-0.5 font-bold text-[#175c3a] dark:bg-green-400/10 dark:text-green-300"
+                    className="gh-pop rounded-full bg-[#7c3aed]/10 px-2 py-0.5 font-bold text-[#7c3aed] dark:bg-emerald-400/10 dark:text-emerald-300"
                   >
                     {copy.save} {PRICING_CONFIG.currency}
                     {formatNumber(saving, lang)}
                   </span>
                 ) : null}
                 {period.months === 12 ? (
-                  <span className="gh-pop rounded-full bg-[#e9a13b]/15 px-2 py-0.5 font-bold text-[#92600f] dark:bg-amber-400/10 dark:text-amber-300">
+                  <span className="gh-pop rounded-full bg-[#10b981]/15 px-2 py-0.5 font-bold text-[#047857] dark:bg-emerald-400/10 dark:text-emerald-300">
                     {copy.bestValue}
                   </span>
                 ) : null}
@@ -300,7 +303,7 @@ export function Pricing() {
                     className="gh-rise-in flex items-start gap-2.5 text-sm leading-snug text-foreground"
                     style={{ "--gh-delay": `${Math.min(index * 0.06, 0.54)}s` } as React.CSSProperties}
                   >
-                    <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-[#175c3a] p-0.5 text-white dark:bg-green-700">
+                    <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-[#7c3aed] p-0.5 text-white dark:bg-violet-600">
                       <Check className="size-3.5" aria-hidden="true" />
                     </span>
                     {feature}
@@ -311,10 +314,10 @@ export function Pricing() {
               <div className="mt-9 flex justify-center">
                 <Button
                   size="lg"
-                  className="gh-btn group h-12 w-full bg-[#175c3a] px-10 text-base font-bold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] sm:w-auto dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                  render={<Link href="/signup" />}
+                  className="gh-btn gh-neon-cta group h-12 w-full rounded-[15px] px-10 text-base font-bold text-white sm:w-auto"
+                  render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
                 >
-                  {copy.cta}
+                  {loggedIn ? t.nav.dashboard : copy.cta}
                   <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
                 </Button>
               </div>

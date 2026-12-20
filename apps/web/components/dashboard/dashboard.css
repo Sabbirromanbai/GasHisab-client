@@ -1,201 +1,590 @@
-/* GasHisab dashboard — brand-scoped theme + CSS-only motion.
-   Everything lives under .gh-dash so the landing page and auth screens keep
-   their own look. Palette stays in the GasHisab world: bottle green
-   (#175c3a / #0c3527), cylinder red (#b3271e), flame amber (#e9a13b),
-   warm paper neutrals. No gradients-as-decoration, no glow orbs. */
+/* GasHisab dashboard — Glass Neon (final preview 2026-12-20).
+   Everything lives under .gh-dash so landing/auth keep their look.
+   Violet (#7c3aed / #a855f7) + emerald (#10b981) aurora, glass cards,
+   Inter + Hind Siliguri, full animation with reduced-motion respect.
+   Dark premium and light premium share the same token names, so every
+   existing page (bg-card, text-muted-foreground, border-border…)
+   re-skins without touching its markup or logic. */
 
-/* ---------- Scoped theme tokens ---------- */
+/* ---------- Scoped theme tokens: light premium ---------- */
 .gh-dash {
-  --background: #f6f2e9;
-  --foreground: #182420;
-  --card: #fffdf7;
-  --card-foreground: #182420;
-  --popover: #fffdf7;
-  --popover-foreground: #182420;
-  --primary: #175c3a;
-  --primary-foreground: #f6f2e9;
-  --secondary: #ede6d6;
-  --secondary-foreground: #274435;
-  --muted: #ede7d9;
-  --muted-foreground: #6e675a;
-  --accent: #efe9da;
-  --accent-foreground: #175c3a;
-  --border: #e2d9c4;
-  --input: #ddd2b8;
-  --ring: #175c3a;
-  /* Deep bottle-green sidebar in BOTH themes — the brand anchor. */
-  --sidebar: #0c3527;
-  --sidebar-foreground: #ece5d3;
-  --sidebar-primary: #1d6a44;
-  --sidebar-primary-foreground: #f6f2e9;
-  --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 0.13);
-  --sidebar-ring: #e9a13b;
+  --background: #f3f0ff;
+  --foreground: #1e1b3a;
+  --card: rgb(255 255 255 / 0.78);
+  --card-foreground: #1e1b3a;
+  --popover: rgb(255 255 255 / 0.94);
+  --popover-foreground: #1e1b3a;
+  --primary: #7c3aed;
+  --primary-foreground: #ffffff;
+  --secondary: rgb(124 58 237 / 0.1);
+  --secondary-foreground: #4c1d95;
+  --muted: rgb(124 58 237 / 0.08);
+  --muted-foreground: #6d6390;
+  --accent: rgb(124 58 237 / 0.1);
+  --accent-foreground: #5b21b6;
+  --destructive: #e11d48;
+  --border: rgb(109 40 217 / 0.16);
+  --input: rgb(109 40 217 / 0.22);
+  --ring: #7c3aed;
+  --chart-1: #7c3aed;
+  --chart-2: #10b981;
+  --chart-3: #0ea5e9;
+  --chart-4: #f59e0b;
+  --chart-5: #e879f9;
+  --radius: 1rem;
+  /* Glass sidebar in both themes (light glass here, deep violet dark). */
+  --sidebar: rgb(255 255 255 / 0.72);
+  --sidebar-foreground: #1e1b3a;
+  --sidebar-primary: #7c3aed;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(124 58 237 / 0.09);
+  --sidebar-accent-foreground: #1e1b3a;
+  --sidebar-border: rgb(109 40 217 / 0.16);
+  --sidebar-ring: #7c3aed;
   font-feature-settings: "ss01", "cv11";
-  /* Base stack carries the Bengali font as a per-glyph fallback (the
-     landing fix, mirrored): Latin stays on the sans, Bangla glyphs always
-     land on Hind Siliguri instead of a random system font — including in
-     English mode, where Bangla strings still appear. */
+  /* Latin on Inter, Bangla glyphs always on Hind Siliguri — including
+     in English mode, where Bangla strings still appear. */
   font-family: var(--font-sans), var(--font-bn-body), system-ui, sans-serif;
 }
 
+/* ---------- Scoped theme tokens: dark premium ---------- */
 .dark .gh-dash {
-  /* Warm green-charcoal depth — never flat black. */
-  --background: #10140f;
-  --foreground: #ede8da;
-  --card: #171d17;
-  --card-foreground: #ede8da;
-  --popover: #1a201a;
-  --popover-foreground: #ede8da;
-  --primary: #3da56e;
-  --primary-foreground: #0b1a11;
-  --secondary: #21281f;
-  --secondary-foreground: #d9e4d4;
-  --muted: #1e251e;
-  --muted-foreground: #a49d8b;
-  --accent: #232b21;
-  --accent-foreground: #8fd3ab;
-  --border: rgb(237 232 218 / 0.1);
-  --input: rgb(237 232 218 / 0.16);
-  --ring: #57b57f;
-  --sidebar: #0a281c;
-  --sidebar-foreground: #e9e2cf;
-  --sidebar-primary: #1d6a44;
-  --sidebar-primary-foreground: #f6f2e9;
-  --sidebar-accent: rgb(255 255 255 / 0.07);
+  --background: #160b2e;
+  --foreground: #f5f3ff;
+  --card: rgb(255 255 255 / 0.08);
+  --card-foreground: #f5f3ff;
+  --popover: rgb(36 18 67 / 0.96);
+  --popover-foreground: #f5f3ff;
+  --primary: #a855f7;
+  --primary-foreground: #ffffff;
+  --secondary: rgb(255 255 255 / 0.1);
+  --secondary-foreground: #ede9fe;
+  --muted: rgb(255 255 255 / 0.08);
+  --muted-foreground: #c4b5fd;
+  --accent: rgb(168 85 247 / 0.18);
+  --accent-foreground: #e9d5ff;
+  --destructive: #fb7185;
+  --border: rgb(255 255 255 / 0.16);
+  --input: rgb(255 255 255 / 0.2);
+  --ring: #e879f9;
+  --sidebar: rgb(30 14 66 / 0.74);
+  --sidebar-foreground: #f5f3ff;
+  --sidebar-primary: #7c3aed;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(255 255 255 / 0.08);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 0.1);
-  --sidebar-ring: #e9a13b;
+  --sidebar-border: rgb(255 255 255 / 0.16);
+  --sidebar-ring: #e879f9;
 }
 
-/* ---------- Bangla typography (mirrors .gh-landing[data-lang="bn"]) ---------- */
+/* ---------- Aurora background (drifting, fixed behind the glass) ---------- */
+@keyframes ghd-aurora-drift {
+  from {
+    background-position: 0% 0%, 100% 0%, 50% 100%, 0% 0%;
+  }
+  to {
+    background-position: 18% 12%, 82% 20%, 38% 82%, 0% 0%;
+  }
+}
+
+.gh-dash[data-lang] {
+  background-color: #f3f0ff;
+  background-image:
+    radial-gradient(60% 50% at 15% 10%, rgb(196 181 253 / 0.75), transparent 60%),
+    radial-gradient(50% 45% at 90% 18%, rgb(167 243 208 / 0.8), transparent 60%),
+    radial-gradient(70% 60% at 50% 112%, rgb(221 214 254 / 0.9), transparent 65%),
+    linear-gradient(150deg, #faf8ff, #efe9ff 48%, #e6fff4);
+  background-size: 140% 140%, 140% 140%, 140% 140%, 100% 100%;
+  background-attachment: fixed;
+  animation: ghd-aurora-drift 16s ease-in-out infinite alternate;
+}
+
+.dark .gh-dash[data-lang] {
+  background-color: #160b2e;
+  background-image:
+    radial-gradient(60% 50% at 15% 10%, rgb(168 85 247 / 0.55), transparent 60%),
+    radial-gradient(50% 45% at 90% 20%, rgb(16 185 129 / 0.35), transparent 60%),
+    radial-gradient(70% 60% at 50% 110%, rgb(124 58 237 / 0.6), transparent 65%),
+    linear-gradient(150deg, #1e0a45, #2a0a5e 45%, #0b2e2a);
+}
+
+/* ---------- Glass surfaces ---------- */
+/* Every existing card becomes frosted glass over the aurora. */
+.gh-dash [class*="bg-card"],
+.gh-dash [class*="bg-popover"] {
+  backdrop-filter: blur(14px) saturate(1.45);
+  -webkit-backdrop-filter: blur(14px) saturate(1.45);
+}
+
+.gh-dash [class*="bg-card"] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 16px 38px -18px rgb(109 40 217 / 0.28);
+}
+.dark .gh-dash [class*="bg-card"] {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 16px 38px -16px rgb(0 0 0 / 0.55);
+}
+
+/* Hover lift for cards that are links/buttons (shadow + border only
+   on plain cards, so fixed sheets inside them never re-anchor). */
+.ghd-lift {
+  transition:
+    transform 0.28s cubic-bezier(0.2, 1.4, 0.3, 1),
+    box-shadow 0.28s ease,
+    border-color 0.28s ease;
+}
+.ghd-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px -16px rgb(124 58 237 / 0.55);
+}
+.ghd-lift:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Brand + gradient helpers ---------- */
+.ghd-brand-text {
+  background: linear-gradient(100deg, #7c3aed, #e879f9 55%, #10b981);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ghd-grad-btn {
+  background: linear-gradient(115deg, #2563eb, #7c3aed 55%, #e879f9);
+  box-shadow: 0 12px 30px -10px rgb(124 58 237 / 0.65);
+  transition:
+    transform 0.22s cubic-bezier(0.2, 1.4, 0.3, 1),
+    box-shadow 0.22s ease;
+}
+.ghd-grad-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 40px -12px rgb(124 58 237 / 0.8);
+}
+.ghd-grad-btn:active {
+  transform: scale(0.97);
+}
+
+.ghd-grad-bar {
+  background: linear-gradient(90deg, #7c3aed, #e879f9, #10b981);
+}
+
+@keyframes ghd-logo-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(2deg);
+  }
+}
+.ghd-logo-float {
+  animation: ghd-logo-float 4.5s ease-in-out infinite;
+  box-shadow:
+    0 0 0 4px rgb(168 85 247 / 0.2),
+    0 0 24px rgb(168 85 247 / 0.55);
+}
+
+/* Primary actions + the old brand-green hardcodes become Glass Neon.
+   (Pages still carrying bg-[#175c3a] / text-[#175c3a] re-skin here;
+   emerald semantic classes are untouched.) */
+.gh-dash [class~="bg-primary"],
+.gh-dash [class~="bg-[#175c3a]"] {
+  background-image: linear-gradient(115deg, #2563eb, #7c3aed 55%, #a855f7);
+  box-shadow: 0 12px 30px -12px rgb(124 58 237 / 0.65);
+}
+.gh-dash [class~="bg-[#0c3527]"] {
+  background-image: linear-gradient(150deg, #2a0a5e, #1e0a45 55%, #0b2e2a);
+}
+.gh-dash [class~="text-[#175c3a]"] {
+  color: #6d28d9;
+}
+.dark .gh-dash [class~="text-[#175c3a]"] {
+  color: #c4b5fd;
+}
+
+/* Inputs glow violet on focus (preview form treatment). */
+.gh-dash input,
+.gh-dash select,
+.gh-dash textarea {
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+.gh-dash input:focus,
+.gh-dash select:focus,
+.gh-dash textarea:focus {
+  border-color: #e879f9;
+  box-shadow:
+    0 0 0 4px rgb(232 121 249 / 0.2),
+    0 0 22px rgb(168 85 247 / 0.35);
+  outline: none;
+}
+
+/* ---------- Colourful gradient icon chips (exact preview mapping) ---------- */
+.ghd-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+  transition: transform 0.3s cubic-bezier(0.2, 1.8, 0.3, 1);
+}
+.ghd-ic-p {
+  background: linear-gradient(140deg, #8b5cf6, #6d28d9);
+  box-shadow: 0 10px 24px -8px rgb(147 51 234 / 0.65);
+}
+.ghd-ic-g {
+  background: linear-gradient(140deg, #10b981, #047857);
+  box-shadow: 0 10px 24px -8px rgb(16 185 129 / 0.6);
+}
+.ghd-ic-b {
+  background: linear-gradient(140deg, #0ea5e9, #0369a1);
+  box-shadow: 0 10px 24px -8px rgb(14 165 233 / 0.6);
+}
+.ghd-ic-o {
+  background: linear-gradient(140deg, #f59e0b, #b45309);
+  box-shadow: 0 10px 24px -8px rgb(245 158 11 / 0.6);
+}
+.ghd-ic-r {
+  background: linear-gradient(140deg, #fb7185, #be123c);
+  box-shadow: 0 10px 24px -8px rgb(244 63 94 / 0.6);
+}
+a:hover > .ghd-ic,
+button:hover > .ghd-ic,
+.group:hover .ghd-ic {
+  transform: translateY(-3px) scale(1.08) rotate(-4deg);
+}
+.ghd-ic-on {
+  transform: translateY(-2px) scale(1.1);
+}
+
+/* ---------- Bangla typography: Inter + Hind only ---------- */
 .gh-dash[data-lang="bn"] {
   font-family: var(--font-bn-body), var(--font-sans), system-ui, sans-serif;
 }
 
 .gh-dash[data-lang="bn"] h1,
 .gh-dash[data-lang="bn"] h2 {
-  font-family: var(--font-bn-display), serif;
+  font-family: var(--font-bn-body), var(--font-sans), sans-serif;
+  font-weight: 700;
   letter-spacing: 0;
   line-height: 1.35;
 }
 
-/* Bangla script needs more vertical room in body copy. */
 .gh-dash[data-lang="bn"] p {
   line-height: 1.9;
 }
 
-/* Wide Latin tracking (uppercase eyebrow labels, the sidebar "Menu"
-   heading, tracked card titles) spaces Bangla words apart — flatten it
-   whenever the dashboard is in Bangla. */
+/* Wide Latin tracking spaces Bangla words apart — flatten it. */
 .gh-dash[data-lang="bn"] [class*="tracking-"] {
   letter-spacing: 0;
 }
 
-/* Elements that force the Latin display font through the arbitrary
-   [font-family:var(--font-display)] utility (page titles, card headings)
-   get the Bengali display font as the stack's fallback, so a Bangla
-   heading never drops to a system font in either language mode. In
-   Bangla mode the h1/h2 rule above still wins for real headings. */
+/* Old display-font utility now resolves to Inter/Hind, never serif. */
 .gh-dash [class*="font-family:var(--font-display)"] {
-  font-family: var(--font-display), var(--font-bn-display), Georgia, serif;
+  font-family: var(--font-sans), var(--font-bn-body), system-ui, sans-serif;
 }
 
 /* ---------- Selection / focus / scrollbars ---------- */
 .gh-dash ::selection {
-  background: #175c3a;
-  color: #f6f2e9;
+  background: #7c3aed;
+  color: #fff;
 }
 .dark .gh-dash ::selection {
-  background: #e9a13b;
-  color: #221a08;
+  background: #e879f9;
+  color: #2a0a5e;
 }
 
 .gh-dash * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(23 92 58 / 0.35) transparent;
+  scrollbar-color: rgb(124 58 237 / 0.4) transparent;
 }
 .dark .gh-dash * {
-  scrollbar-color: rgb(233 161 59 / 0.35) transparent;
+  scrollbar-color: rgb(232 121 249 / 0.4) transparent;
 }
 .gh-dash ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .gh-dash ::-webkit-scrollbar-thumb {
-  background: rgb(23 92 58 / 0.3);
+  background: rgb(124 58 237 / 0.35);
   border-radius: 999px;
 }
 .dark .gh-dash ::-webkit-scrollbar-thumb {
-  background: rgb(233 161 59 / 0.3);
+  background: rgb(232 121 249 / 0.35);
 }
 .gh-dash ::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* Sidebar's own scrollbar stays nearly invisible until hovered. */
 .gh-dash .ghd-nav-scroll {
   scrollbar-color: transparent transparent;
 }
 .gh-dash .ghd-nav-scroll:hover {
-  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+  scrollbar-color: rgb(168 85 247 / 0.35) transparent;
 }
 .gh-dash .ghd-nav-scroll::-webkit-scrollbar-thumb {
   background: transparent;
 }
 .gh-dash .ghd-nav-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgb(255 255 255 / 0.22);
+  background: rgb(168 85 247 / 0.3);
 }
 
-/* Faint hand-drawn cylinder pattern over the deep-green sidebar. */
-.ghd-sidebar-texture {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23f3efe6' stroke-opacity='0.05'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
+/* ---------- Shell glass: sidebar / topbar / bottom bar ---------- */
+.ghd-sidebar {
+  background: linear-gradient(
+    170deg,
+    rgb(255 255 255 / 0.88),
+    rgb(243 240 255 / 0.78) 55%,
+    rgb(230 255 244 / 0.78)
+  );
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.5),
+    18px 0 44px -22px rgb(109 40 217 / 0.45);
+}
+.dark .ghd-sidebar {
+  background: linear-gradient(
+    170deg,
+    rgb(255 255 255 / 0.13),
+    rgb(30 14 66 / 0.82) 50%,
+    rgb(11 46 42 / 0.8)
+  );
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.12),
+    18px 0 44px -20px rgb(0 0 0 / 0.7);
 }
 
-/* ---------- Motion: entrances ---------- */
+.ghd-topbar {
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.92), rgb(237 233 255 / 0.78));
+  border: 1px solid rgb(109 40 217 / 0.18);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 20px 50px -22px rgb(109 40 217 / 0.4);
+  animation: ghd-header-in 0.8s cubic-bezier(0.2, 1.3, 0.3, 1) backwards;
+}
+.dark .ghd-topbar {
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.16), rgb(30 14 66 / 0.55));
+  border-color: rgb(255 255 255 / 0.24);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 20px 50px -22px rgb(0 0 0 / 0.65);
+}
+@keyframes ghd-header-in {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ghd-bell-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+.ghd-bell-badge {
+  animation: ghd-bell-pop 2.2s ease-in-out infinite;
+}
+
+/* Nav active: More-sheet tile ring on phones, gradient pill on desktop. */
+.ghd-nav-active {
+  background: linear-gradient(150deg, rgb(168 85 247 / 0.22), rgb(16 185 129 / 0.16));
+  box-shadow:
+    inset 0 0 0 1.5px rgb(168 85 247 / 0.65),
+    0 14px 32px -14px rgb(124 58 237 / 0.6);
+}
+@media (min-width: 1024px) {
+  .ghd-nav-active {
+    background: linear-gradient(120deg, #7c3aed, #10b981);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.4),
+      0 12px 28px -10px rgb(124 58 237 / 0.7);
+  }
+}
+
+@keyframes ghd-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ghd-tile-in {
+  animation: ghd-tile-in 0.5s cubic-bezier(0.2, 1.3, 0.3, 1) backwards;
+}
+
+/* ---------- Bottom bar: floating glass + sliding pill + AI pulse ---------- */
+.ghd-bottombar {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.92), rgb(237 233 255 / 0.85));
+  border: 1px solid rgb(109 40 217 / 0.2);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 24px 54px -18px rgb(109 40 217 / 0.45);
+  animation: ghd-nav-in 0.8s cubic-bezier(0.2, 1.4, 0.3, 1) backwards;
+}
+.dark .ghd-bottombar {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(22 11 46 / 0.78) 55%);
+  border-color: rgb(255 255 255 / 0.24);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 24px 54px -14px rgb(0 0 0 / 0.65);
+}
+@keyframes ghd-nav-in {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ghd-navpill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 20px;
+  background: linear-gradient(130deg, rgb(168 85 247 / 0.32), rgb(16 185 129 / 0.28));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 0 0 1px rgb(168 85 247 / 0.35),
+    0 8px 26px -8px rgb(124 58 237 / 0.55);
+  transition:
+    left 0.5s cubic-bezier(0.65, -0.25, 0.25, 1.35),
+    width 0.5s cubic-bezier(0.65, -0.25, 0.25, 1.35),
+    opacity 0.3s ease;
+  pointer-events: none;
+}
+.dark .ghd-navpill {
+  background: linear-gradient(130deg, rgb(168 85 247 / 0.85), rgb(16 185 129 / 0.75));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 8px 26px -6px rgb(124 58 237 / 0.75),
+    0 0 22px -6px rgb(52 211 153 / 0.6);
+}
+
+@keyframes ghd-icon-bounce {
+  0% {
+    transform: translateY(2px) scale(0.85);
+  }
+  55% {
+    transform: translateY(-7px) scale(1.28);
+  }
+  100% {
+    transform: translateY(-2px) scale(1.1);
+  }
+}
+.ghd-tab-on .ghd-ic {
+  animation: ghd-icon-bounce 0.55s cubic-bezier(0.2, 1.8, 0.3, 1);
+}
+
+@keyframes ghd-ai-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 14px 34px -8px rgb(37 99 235 / 0.75),
+      0 0 0 0 rgb(96 165 250 / 0.55);
+  }
+  50% {
+    box-shadow:
+      0 14px 38px -8px rgb(124 58 237 / 0.85),
+      0 0 0 13px rgb(96 165 250 / 0);
+  }
+}
+.ghd-ai-fab {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-top: -30px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(140deg, #38bdf8, #2563eb 52%, #7c3aed);
+  border: 2px solid rgb(255 255 255 / 0.6);
+  animation: ghd-ai-pulse 2.4s ease-in-out infinite;
+  transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+button:active > .ghd-ai-fab {
+  transform: scale(0.88) rotate(-8deg);
+}
+
+/* ---------- Motion: entrances + page stagger ---------- */
+/* Fill mode "backwards", never "both": a retained transform would
+   make the element a containing block for fixed-position sheets. */
 @keyframes ghd-rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(22px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
-/* Staggered entrance — delay set inline per element.
-   Fill mode is "backwards", never "both", on every entrance class
-   below: their end state (opacity 1, translateY(0)) IS the natural
-   state, so nothing is lost — but a forwards fill would retain
-   `transform: translateY(0)` forever, and any non-none transform makes
-   the element a containing block for fixed-position descendants.
-   That silently re-anchored every Sheet / dialog inside .ghd-page-in
-   to the (very tall) page wrapper instead of the viewport: open a
-   sheet while scrolled down and it rendered at the page's top —
-   "the form went up, I had to scroll to see it". */
 .ghd-rise {
-  animation: ghd-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: ghd-rise 0.65s cubic-bezier(0.2, 1.15, 0.3, 1) backwards;
 }
 
-/* Route change inside the dashboard: a soft settle, nothing theatrical. */
 @keyframes ghd-page-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(26px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .ghd-page-in {
-  animation: ghd-page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: ghd-page-in 0.55s cubic-bezier(0.2, 1.15, 0.3, 1) backwards;
 }
 
-/* Topbar page title cross-fades as the route changes (keyed by pathname). */
+/* Stagger the page's top-level blocks in, preview-style. */
+.ghd-page-in > * {
+  animation: ghd-rise 0.65s cubic-bezier(0.2, 1.15, 0.3, 1) backwards;
+}
+.ghd-page-in > *:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.ghd-page-in > *:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.ghd-page-in > *:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.ghd-page-in > *:nth-child(5) {
+  animation-delay: 0.24s;
+}
+.ghd-page-in > *:nth-child(6) {
+  animation-delay: 0.3s;
+}
+.ghd-page-in > *:nth-child(7) {
+  animation-delay: 0.36s;
+}
+.ghd-page-in > *:nth-child(n + 8) {
+  animation-delay: 0.42s;
+}
+
 @keyframes ghd-title-in {
   from {
     opacity: 0;
@@ -203,7 +592,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -212,7 +601,6 @@
   animation: ghd-title-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* Sidebar active indicator: an amber rule that grows into place. */
 @keyframes ghd-ind-in {
   from {
     opacity: 0;
@@ -229,7 +617,7 @@
   animation: ghd-ind-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* ---------- Skeleton shimmer (warm sweep, mirrors the real layout) ---------- */
+/* ---------- Skeleton shimmer ---------- */
 @keyframes ghd-shimmer {
   from {
     background-position: 200% 0;
@@ -242,9 +630,9 @@
 .ghd-shimmer {
   background-image: linear-gradient(
     100deg,
-    rgb(23 92 58 / 0.05) 40%,
-    rgb(23 92 58 / 0.11) 50%,
-    rgb(23 92 58 / 0.05) 60%
+    rgb(124 58 237 / 0.06) 40%,
+    rgb(168 85 247 / 0.14) 50%,
+    rgb(124 58 237 / 0.06) 60%
   );
   background-size: 200% 100%;
   animation: ghd-shimmer 1.6s linear infinite;
@@ -252,13 +640,13 @@
 .dark .ghd-shimmer {
   background-image: linear-gradient(
     100deg,
-    rgb(237 232 218 / 0.04) 40%,
-    rgb(237 232 218 / 0.1) 50%,
-    rgb(237 232 218 / 0.04) 60%
+    rgb(255 255 255 / 0.04) 40%,
+    rgb(232 121 249 / 0.12) 50%,
+    rgb(255 255 255 / 0.04) 60%
   );
 }
 
-/* ---------- Stock bars: grow in, then breathe like live data ---------- */
+/* ---------- Stock bars: grow in, then breathe ---------- */
 @keyframes ghd-bar-grow {
   from {
     transform: scaleX(0);
@@ -299,26 +687,27 @@
     ghd-bar-breathe 7s ease-in-out 2.2s infinite alternate;
 }
 
-/* ---------- Stock page: card hover lift + bucket bar grow-in ---------- */
-/* The product cards settle with a deeper shadow on hover; the bucket
-   bars grow from the left on mount (same keyframes as the overview
-   bars). The global reduced-motion block below collapses both. */
-.ghd-stock-card {
+/* ---------- Card hover (stock / products) ---------- */
+.ghd-stock-card,
+.ghd-product-card {
   transition:
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
+    transform 0.28s cubic-bezier(0.2, 1.4, 0.3, 1),
+    box-shadow 0.28s ease,
+    border-color 0.28s ease;
 }
-.ghd-stock-card:hover {
-  border-color: rgb(23 92 58 / 0.35);
+.ghd-stock-card:hover,
+.ghd-product-card:hover {
+  transform: translateY(-4px);
+  border-color: rgb(232 121 249 / 0.55);
   box-shadow:
-    0 2px 3px rgb(12 53 39 / 0.06),
-    0 22px 44px -18px rgb(12 53 39 / 0.32);
+    0 24px 54px -20px rgb(109 40 217 / 0.45),
+    0 0 26px -8px rgb(168 85 247 / 0.45);
 }
-.dark .ghd-stock-card:hover {
-  border-color: rgb(87 181 127 / 0.35);
+.dark .ghd-stock-card:hover,
+.dark .ghd-product-card:hover {
   box-shadow:
-    0 2px 3px rgb(0 0 0 / 0.45),
-    0 22px 44px -18px rgb(0 0 0 / 0.85);
+    0 24px 54px -18px rgb(0 0 0 / 0.7),
+    0 0 26px -8px rgb(168 85 247 / 0.55);
 }
 
 .ghd-stock-bar {
@@ -326,28 +715,7 @@
   animation: ghd-bar-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* ---------- Products page: card hover lift (mirrors the stock cards) --- */
-/* Same settle-into-a-deeper-shadow hover as .ghd-stock-card; the global
-   reduced-motion block below collapses the transition. */
-.ghd-product-card {
-  transition:
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
-}
-.ghd-product-card:hover {
-  border-color: rgb(23 92 58 / 0.35);
-  box-shadow:
-    0 2px 3px rgb(12 53 39 / 0.06),
-    0 22px 44px -18px rgb(12 53 39 / 0.32);
-}
-.dark .ghd-product-card:hover {
-  border-color: rgb(87 181 127 / 0.35);
-  box-shadow:
-    0 2px 3px rgb(0 0 0 / 0.45),
-    0 22px 44px -18px rgb(0 0 0 / 0.85);
-}
-
-/* ---------- Cylinder flame (dashboard-local copy of the landing flicker) ---------- */
+/* ---------- Cylinder flame / float / retry ---------- */
 @keyframes ghd-flicker {
   from {
     transform: scaleY(1) skewX(0deg);
@@ -363,21 +731,13 @@
   }
 }
 
-.ghd-flame {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: ghd-flicker 1.7s ease-in-out infinite alternate;
-}
-
-/* The shared CylinderMark carries the landing's gh-flame class; inside the
-   dashboard the same flicker runs off the dashboard keyframes. */
+.ghd-flame,
 .gh-dash .gh-flame {
   transform-box: fill-box;
   transform-origin: 50% 100%;
   animation: ghd-flicker 1.7s ease-in-out infinite alternate;
 }
 
-/* Slow, heavy float for the empty-state cylinder motif. */
 @keyframes ghd-float {
   from {
     transform: translateY(0);
@@ -391,7 +751,6 @@
   animation: ghd-float 6s ease-in-out infinite alternate;
 }
 
-/* Retry icon spins once per hover — a small invitation, not a loop. */
 .ghd-retry-icon {
   transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -399,10 +758,7 @@
   transform: rotate(180deg);
 }
 
-/* ---------- Charts (hand-rolled SVG, see components/dashboard/charts.tsx) ---------- */
-/* Bars rise from the baseline; transform-box: fill-box anchors each rect to
-   its own box so scaleY grows it upward from the axis. The global
-   reduced-motion block below collapses this like every other animation. */
+/* ---------- Charts ---------- */
 @keyframes ghd-bar-rise {
   from {
     transform: scaleY(0);
@@ -419,17 +775,17 @@
 }
 
 .ghd-chart-bar {
-  fill: #175c3a;
+  fill: #7c3aed;
   cursor: pointer;
   transition:
     fill 0.2s ease,
     opacity 0.2s ease;
 }
 .dark .ghd-chart-bar {
-  fill: #3da56e;
+  fill: #a855f7;
 }
 .ghd-chart-bar-today {
-  fill: #e9a13b;
+  fill: #10b981;
 }
 .ghd-chart-bar-dim {
   opacity: 0.42;
@@ -455,32 +811,30 @@
   fill: var(--muted-foreground);
 }
 .ghd-chart-axis-today {
-  fill: #9a6a14;
+  fill: #047857;
   font-weight: 700;
 }
 .dark .ghd-chart-axis-today {
-  fill: #e9a13b;
+  fill: #34d399;
 }
 
 .ghd-donut-track {
   stroke: var(--muted);
 }
 .ghd-donut-collected {
-  stroke: #175c3a;
+  stroke: #10b981;
 }
 .dark .ghd-donut-collected {
-  stroke: #3da56e;
+  stroke: #34d399;
 }
 .ghd-donut-due {
-  stroke: #b3271e;
+  stroke: #e11d48;
 }
 .dark .ghd-donut-due {
-  stroke: #e05a4e;
+  stroke: #fb7185;
 }
 
-/* ---------- Billing: subscription ring sweep + badge shine ---------- */
-/* The ring arc sweeps from empty to its value on mount; --ring-circ and
-   --ring-offset are set inline from the subscription's own dates. */
+/* ---------- Billing: ring sweep + badge shine ---------- */
 @keyframes ghd-ring-sweep {
   from {
     stroke-dashoffset: var(--ring-circ, 327);
@@ -494,8 +848,6 @@
   animation: ghd-ring-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
 }
 
-/* A light sweep across the trial badge — the landing offer ribbon's
-   shine, sized for a pill. */
 @keyframes ghd-shine-sweep {
   0%,
   55% {
@@ -527,12 +879,7 @@
   pointer-events: none;
 }
 
-/* ---------- Billing: locked (expired / cancelled) notice card ---------- */
-/* The paused-plan card: a slow brand-toned shimmer rides the top edge
-   (LPG red -> warm amber -> brand green, no gradients-as-decoration —
-   a single moving accent line), the clock icon breathes inside a
-   pulse ring, and the copy settles in line by line. Transforms and
-   opacity only, so it stays at 60fps on a cheap phone. */
+/* ---------- Billing: locked notice ---------- */
 @keyframes ghd-lock-shimmer {
   from {
     background-position: 0% 0;
@@ -545,11 +892,11 @@
 .ghd-lock-shimmer {
   background-image: linear-gradient(
     90deg,
-    #b3271e 0%,
-    #e9a13b 25%,
-    #175c3a 50%,
-    #e9a13b 75%,
-    #b3271e 100%
+    #e11d48 0%,
+    #f59e0b 25%,
+    #7c3aed 50%,
+    #10b981 75%,
+    #e11d48 100%
   );
   background-size: 200% 100%;
   animation: ghd-lock-shimmer 7s linear infinite;
@@ -579,7 +926,7 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  border: 2px solid #e9a13b;
+  border: 2px solid #f59e0b;
   animation: ghd-lock-ring 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   pointer-events: none;
 }
@@ -591,7 +938,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -600,19 +947,17 @@
   animation: ghd-lock-line-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* The renewal CTA while locked: a tasteful brand-green breathing
-   shadow — an invitation, not an alarm. */
 @keyframes ghd-cta-pulse {
   0%,
   100% {
     box-shadow:
-      0 1px 2px rgb(12 53 39 / 0.08),
-      0 14px 30px -12px rgb(23 92 58 / 0.55);
+      0 1px 2px rgb(30 10 69 / 0.08),
+      0 14px 30px -12px rgb(124 58 237 / 0.55);
   }
   50% {
     box-shadow:
-      0 1px 2px rgb(12 53 39 / 0.08),
-      0 18px 40px -10px rgb(23 92 58 / 0.8);
+      0 1px 2px rgb(30 10 69 / 0.08),
+      0 18px 42px -10px rgb(168 85 247 / 0.85);
   }
 }
 
@@ -620,7 +965,7 @@
   animation: ghd-cta-pulse 2.8s ease-in-out infinite;
 }
 
-/* ---------- Premium crown: gentle float on the avatar ---------- */
+/* ---------- Premium crown ---------- */
 @keyframes ghd-crown-float {
   0%,
   100% {
@@ -646,9 +991,17 @@
     transition-duration: 0.01ms !important;
   }
 
+  .gh-dash[data-lang] {
+    animation: none;
+  }
+
   .ghd-rise,
   .ghd-page-in,
+  .ghd-page-in > *,
   .ghd-title-in,
+  .ghd-tile-in,
+  .ghd-topbar,
+  .ghd-bottombar,
   .ghd-lock-line {
     opacity: 1;
     transform: none;
@@ -657,7 +1010,11 @@
   .ghd-lock-shimmer,
   .ghd-lock-pulse::after,
   .ghd-cta-pulse,
-  .ghd-crown {
+  .ghd-crown,
+  .ghd-ai-fab,
+  .ghd-bell-badge,
+  .ghd-logo-float,
+  .ghd-shine::after {
     animation: none;
   }
 
@@ -674,51 +1031,35 @@
   }
 }
 
-/* ---------- Mobile app shell polish ----------
-   Installed-app (PWA / APK wrapper) ergonomics: the dashboard should
-   feel like a native app on a phone — no tap flash, no rubber-band
-   scroll chaining, no iOS focus auto-zoom, and nothing hidden under
-   notches or gesture bars. Shell-level only; pages keep their design. */
-
+/* ---------- Mobile app shell polish ---------- */
 .gh-dash {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
 
-/* Text inputs at >=16px stop iOS Safari's focus auto-zoom, which
-   otherwise makes every form feel broken on iPhones. */
+/* Text inputs at >=16px stop iOS Safari's focus auto-zoom. */
 .gh-dash input,
 .gh-dash select,
 .gh-dash textarea {
   font-size: max(16px, 1em);
 }
 
-/* Topbar grows over the notch/status-bar area in standalone mode:
-   viewport-fit=cover (root layout) lets it draw there, the inset
-   keeps its content clear. On devices without insets this is 0. */
+/* Floating topbar height + notch clearance (standalone mode). */
 .gh-dash .gh-topbar {
   height: calc(4rem + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
 }
 
-/* Scroll-into-view targets (e.g. the stock page's inline adjust form)
-   land below the sticky topbar — its full height (4rem + safe-area
-   inset) plus a 12px breathing gap — never hidden underneath it. */
 .ghd-scroll-anchor {
-  scroll-margin-top: calc(4rem + env(safe-area-inset-top) + 0.75rem);
+  scroll-margin-top: calc(5rem + env(safe-area-inset-top) + 0.75rem);
 }
 
-/* Side insets for landscape phones with notches. */
 .gh-dash {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
 
-/* ---------- Installed-app splash ----------
-   Rendered by AppSplash only in standalone display mode, once per
-   session. Solid brand field (no gradients, no glow): the cylinder
-   mark zooms/fades in, the wordmark rises under it, then the overlay
-   fades away. Total visible life ~1.25s. */
+/* ---------- Installed-app splash ---------- */
 .gh-splash {
   position: fixed;
   inset: 0;
@@ -729,8 +1070,11 @@
   justify-content: center;
   gap: 14px;
   padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
-  background: #0c3527;
-  color: #f6f2e9;
+  background:
+    radial-gradient(60% 50% at 20% 15%, rgb(168 85 247 / 0.55), transparent 60%),
+    radial-gradient(50% 45% at 85% 85%, rgb(16 185 129 / 0.4), transparent 60%),
+    linear-gradient(150deg, #1e0a45, #2a0a5e 50%, #0b2e2a);
+  color: #f5f3ff;
   opacity: 1;
   transition: opacity 280ms ease;
 }
@@ -748,22 +1092,25 @@
   display: block;
   width: 96px;
   height: 96px;
-  border-radius: 24px;
-  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.55);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px rgb(168 85 247 / 0.25),
+    0 18px 44px rgb(0 0 0 / 0.5),
+    0 0 34px rgb(232 121 249 / 0.55);
 }
 
 .gh-splash-word {
   margin: 6px 0 0;
-  font-family: var(--font-display), var(--font-bn-display), serif;
+  font-family: var(--font-sans), var(--font-bn-body), sans-serif;
   font-size: 34px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: -0.01em;
-  color: #8fd3ab;
+  color: #e9d5ff;
   animation: gh-splash-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
 }
 
 .gh-splash-word span {
-  color: #e2574c;
+  color: #34d399;
 }
 
 .gh-splash-tag {
@@ -771,7 +1118,7 @@
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #e9a13b;
+  color: #fbbf24;
   animation: gh-splash-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
 }
 
@@ -793,7 +1140,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -809,10 +1156,7 @@
   }
 }
 
-/* Sale receipt printing: while the receipt sheet is open the body
-   carries .gh-print-receipt, and Print then prints ONLY the receipt
-   card. Without the class (e.g. the Reports page) printing is the
-   browser default, exactly as before. */
+/* Sale receipt printing: only the receipt card prints. */
 @media print {
   body.gh-print-receipt * {
     visibility: hidden;
@@ -826,5 +1170,13 @@
     inset: 0 auto auto 0;
     width: 100%;
     border: none;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
   }
+}
+
+/* Faint cylinder pattern (overview hero overlay still uses it). */
+.ghd-sidebar-texture {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill='none' stroke='%23e9d5ff' stroke-opacity='0.14'%3E%3Crect x='34' y='22' width='20' height='46' rx='9'/%3E%3Cpath d='M40 22v-7h8v7'/%3E%3C/g%3E%3C/svg%3E");
 }

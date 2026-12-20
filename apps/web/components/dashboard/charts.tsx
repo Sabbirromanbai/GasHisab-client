@@ -20,7 +20,9 @@ import { useDashboardLanguage, type Lang } from "./language"
 // Same layered card shadow as the overview panels (kept local so this file
 // has no import cycle with overview.tsx).
 const CARD_SHADOW =
-  "shadow-[0_1px_2px_rgb(12_53_39/0.05),0_14px_34px_-18px_rgb(12_53_39/0.22)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_14px_34px_-18px_rgb(0_0_0/0.7)]"
+  "shadow-[0_18px_44px_-20px_rgb(124_58_237/0.45),inset_0_1px_0_rgb(255_255_255/0.55)] dark:shadow-[0_22px_54px_-22px_rgb(0_0_0/0.8),0_0_28px_-12px_rgb(168_85_247/0.55),inset_0_1px_0_rgb(255_255_255/0.16)]"
+const GLASS_CARD =
+  "border-violet-300/50 bg-[linear-gradient(160deg,rgb(255_255_255/0.92),rgb(245_243_255/0.72))] backdrop-blur-xl dark:border-white/15 dark:bg-[linear-gradient(160deg,rgb(255_255_255/0.11),rgb(255_255_255/0.035))]"
 
 /** Round a chart ceiling up to a 1 / 2 / 2.5 / 5 / 10 step so gridlines land on readable taka values. */
 function niceCeil(value: number): number {
@@ -83,10 +85,10 @@ export function SalesTrendCard({ points }: { points: SalesTrendPoint[] | null })
     : 0
 
   return (
-    <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
+    <Card className={cn("h-full rounded-[22px]", GLASS_CARD, CARD_SHADOW)}>
       <CardHeader className="px-6 pt-6 pb-1">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
-          <span className="inline-flex rounded-xl bg-[#175c3a]/10 p-2 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400">
+          <span className="inline-flex rounded-[14px] bg-gradient-to-br from-violet-500 to-fuchsia-600 p-2.5 text-white shadow-[0_8px_20px_rgb(168_85_247/0.5)]">
             <TrendingUp className="h-4 w-4" aria-hidden="true" />
           </span>
           {t.charts.trendTitle}
@@ -109,6 +111,16 @@ export function SalesTrendCard({ points }: { points: SalesTrendPoint[] | null })
                 role="img"
                 aria-label={t.charts.trendAria(formatTaka(grandTotal, lang))}
               >
+                <defs>
+                  <linearGradient id="ghd-bar-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#e879f9" />
+                    <stop offset="100%" stopColor="#7c3aed" />
+                  </linearGradient>
+                  <linearGradient id="ghd-bar-today-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34d399" />
+                    <stop offset="100%" stopColor="#059669" />
+                  </linearGradient>
+                </defs>
                 {/* Gridlines + value labels */}
                 {[0, 0.5, 1].map((fraction) => {
                   const y = PAD_T + PLOT_H * (1 - fraction)
@@ -160,7 +172,13 @@ export function SalesTrendCard({ points }: { points: SalesTrendPoint[] | null })
                         isToday && "ghd-chart-bar-today",
                         active !== null && active !== i && "ghd-chart-bar-dim"
                       )}
-                      style={{ animationDelay: `${i * 40}ms` }}
+                      style={{
+                        animationDelay: `${i * 40}ms`,
+                        fill: isToday ? "url(#ghd-bar-today-grad)" : "url(#ghd-bar-grad)",
+                        filter: isToday
+                          ? "drop-shadow(0 0 8px rgb(52_211_153/0.65))"
+                          : "drop-shadow(0 0 6px rgb(168_85_247/0.45))",
+                      }}
                       onMouseEnter={() => setActive(i)}
                       onClick={() => setActive(i)}
                       onFocus={() => setActive(i)}
@@ -189,22 +207,22 @@ export function SalesTrendCard({ points }: { points: SalesTrendPoint[] | null })
               {/* Readout tooltip for the active bar (today by default) */}
               {activePoint && (
                 <div
-                  className="pointer-events-none absolute z-10 rounded-xl bg-[#0c3527] px-3 py-2 text-center whitespace-nowrap shadow-[0_14px_28px_-12px_rgb(12_53_39/0.6)] ring-1 ring-white/10"
+                  className="pointer-events-none absolute z-10 rounded-xl bg-[linear-gradient(135deg,#4c1d95,#065f46)] px-3 py-2 text-center whitespace-nowrap shadow-[0_14px_28px_-12px_rgb(124_58_237/0.7)] ring-1 ring-white/25"
                   style={{
                     left: `${Math.min(86, Math.max(14, (activeCx / W) * 100))}%`,
                     top: `calc(${activeTopPct}% - 8px)`,
                     transform: "translate(-50%, -100%)",
                   }}
                 >
-                  <p className="text-[10px] font-bold tracking-wide text-[#b9cdc2] uppercase">
+                  <p className="text-[10px] font-bold tracking-wide text-violet-200 uppercase">
                     {dayLabel(activePoint.dayStart, lang)}
                     {active === todayIndex && (
-                      <span className="ml-1.5 rounded-full bg-[#e9a13b] px-1.5 py-px text-[9px] font-black text-[#221a08]">
+                      <span className="ml-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600 px-1.5 py-px text-[9px] font-black text-white">
                         {t.charts.today}
                       </span>
                     )}
                   </p>
-                  <p className="mt-0.5 text-sm font-black text-[#f3efe6] tabular-nums">
+                  <p className="mt-0.5 text-sm font-black text-white tabular-nums">
                     {formatTaka(activePoint.totalPoisha, lang)}
                   </p>
                 </div>
@@ -270,10 +288,10 @@ export function MoneySplitCard({
   const percent = Math.round(animated * 100)
 
   return (
-    <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
+    <Card className={cn("h-full rounded-[22px]", GLASS_CARD, CARD_SHADOW)}>
       <CardHeader className="px-6 pt-6 pb-1">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
-          <span className="inline-flex rounded-xl bg-[#e9a13b]/15 p-2 text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/20 dark:text-amber-300">
+          <span className="inline-flex rounded-[14px] bg-gradient-to-br from-emerald-500 to-emerald-700 p-2.5 text-white shadow-[0_8px_20px_rgb(16_185_129/0.45)]">
             <HandCoins className="h-4 w-4" aria-hidden="true" />
           </span>
           {t.charts.splitTitle}
@@ -286,6 +304,16 @@ export function MoneySplitCard({
             <svg viewBox="0 0 168 168" className="h-[168px] w-[168px]" role="img"
               aria-label={`${t.charts.collected}: ${formatTaka(collectedPoisha, lang)} · ${t.charts.due}: ${formatTaka(duePoisha, lang)}`}
             >
+              <defs>
+                <linearGradient id="ghd-donut-collected-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#34d399" />
+                  <stop offset="100%" stopColor="#047857" />
+                </linearGradient>
+                <linearGradient id="ghd-donut-due-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#fb7185" />
+                  <stop offset="100%" stopColor="#be123c" />
+                </linearGradient>
+              </defs>
               <circle cx="84" cy="84" r={DONUT_R} fill="none" strokeWidth="20" className="ghd-donut-track" />
               {total > 0 && (
                 <g transform="rotate(-90 84 84)">
@@ -297,6 +325,7 @@ export function MoneySplitCard({
                       fill="none"
                       strokeWidth="20"
                       className="ghd-donut-due"
+                      style={{ stroke: "url(#ghd-donut-due-grad)", filter: "drop-shadow(0 0 6px rgb(244_63_94/0.45))" }}
                       strokeDasharray={`${Math.max(0, dueFraction) * DONUT_C} ${DONUT_C}`}
                       strokeDashoffset={-animated * DONUT_C}
                     />
@@ -309,6 +338,7 @@ export function MoneySplitCard({
                       fill="none"
                       strokeWidth="20"
                       className="ghd-donut-collected"
+                      style={{ stroke: "url(#ghd-donut-collected-grad)", filter: "drop-shadow(0 0 6px rgb(16_185_129/0.5))" }}
                       strokeDasharray={`${animated * DONUT_C} ${DONUT_C}`}
                     />
                   )}
@@ -328,14 +358,14 @@ export function MoneySplitCard({
           <dl className="mt-5 w-full space-y-2.5">
             <div className="flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-sm">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#175c3a] dark:bg-[#3da56e]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-700 shadow-[0_0_8px_rgb(16_185_129/0.6)]" aria-hidden="true" />
                 {t.charts.collected}
               </dt>
               <dd className="font-black tabular-nums">{formatTaka(collectedPoisha, lang)}</dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-sm">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#b3271e] dark:bg-[#e05a4e]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-rose-400 to-rose-700 shadow-[0_0_8px_rgb(244_63_94/0.55)]" aria-hidden="true" />
                 {t.charts.due}
               </dt>
               <dd className="font-black tabular-nums">{formatTaka(duePoisha, lang)}</dd>

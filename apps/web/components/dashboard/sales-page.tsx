@@ -2,21 +2,23 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { MessageCircle, Package, Plus, Printer, Receipt, ShoppingCart, Trash2 } from "lucide-react"
+import { MessageCircle, Package, Plus, Printer, Receipt, Search, ShoppingCart, Trash2, Wrench } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
   ApiError,
   createSale,
   fetchBusinesses,
+  fetchCurrentStockAll,
   fetchCustomers,
   fetchProducts,
-  fetchReport,
   fetchSalePayments,
   fetchSales,
   formatCount,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   poishaToTakaInput,
   recordSalePayment,
@@ -25,10 +27,10 @@ import {
   type Sale,
   type SaleLineSource,
   type StockRow,
-  type StockTotals,
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
@@ -46,6 +48,7 @@ import {
   StatusBadge,
   formatDate,
   productLabel,
+  saleItemLabel,
   todayInputValue,
   useApiData,
 } from "./ui-bits"
@@ -60,7 +63,11 @@ import {
  * credited to empty stock by the backend's exchange rule.
  */
 export function SalesPage() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
+  const [search, setSearch] = React.useState("")
+  const [dueOnly, setDueOnly] = React.useState(false)
+  const [refreshing, setRefreshing] = React.useState(false)
   const [formOpen, setFormOpen] = React.useState(false)
   const [receiptSale, setReceiptSale] = React.useState<Sale | null>(null)
   const [businessName, setBusinessName] = React.useState("")
@@ -77,7 +84,7 @@ export function SalesPage() {
     return () => controller.abort()
   }, [])
 
-  const { data, error, loading, reload } = useApiData(
+  const { data, error, loading, reload: reloadRaw } = useApiData(
     async (signal) => {
       // The sales list is primary: its failure is the page error state.
       // Customers/products only feed the sale form, so a failure there
@@ -89,16 +96,20 @@ export function SalesPage() {
           fetchCustomers({ limit: 100, signal }),
           fetchProducts(signal),
           // Bucket counts (newQty / fullQty) feed the sale form's
-          // per-line availability hint — a hint only, so its failure
-          // degrades like the other supporting fetches.
-          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+          // per-line availability hint — every stock page, so products
+          // past the first 100 rows still show true availability.
+          fetchCurrentStockAll(signal),
         ])
       if (salesResult.status === "rejected") throw salesResult.reason
       return {
         sales: salesResult.value,
         customers: customersResult.status === "fulfilled" ? customersResult.value.customers : [],
+        customersTotal:
+          customersResult.status === "fulfilled"
+            ? customersResult.value.total
+            : 0,
         products: productsResult.status === "fulfilled" ? productsResult.value : [],
-        stockRows: stockResult.status === "fulfilled" ? stockResult.value.items : [],
+        stockRows: stockResult.status === "fulfilled" ? stockResult.value.rows : [],
         stockKnown: stockResult.status === "fulfilled",
         partial:
           customersResult.status === "rejected" ||
@@ -109,13 +120,39 @@ export function SalesPage() {
     []
   )
 
+  // useApiData keeps the previous list while refetching — after a sale
+  // or payment the dealer saw stale figures for seconds. Show loading
+  // (and never the empty state) until fresh data lands.
+  React.useEffect(() => {
+    if (data || error) setRefreshing(false)
+  }, [data, error])
+  const reload = React.useCallback(() => {
+    setRefreshing(true)
+    reloadRaw()
+  }, [reloadRaw])
+
+  // Name on the sale row itself wins (server sends customerName);
+  // the first-100 customers map is only the fallback for older rows.
   const customerName = React.useCallback(
-    (id?: string | null) => {
-      if (!id) return null
-      return data?.customers.find((c) => c._id === id)?.name ?? null
+    (sale: Sale) => {
+      const fromRow = sale.customerName?.trim()
+      if (fromRow) return fromRow
+      if (!sale.customerId) return null
+      return data?.customers.find((c) => c._id === sale.customerId)?.name ?? null
     },
     [data]
   )
+
+  const visibleSales = React.useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return (data?.sales ?? []).filter((sale) => {
+      if (dueOnly && sale.dueAmount <= 0) return false
+      if (!query) return true
+      const name = (customerName(sale) ?? "").toLowerCase()
+      return name.includes(query) || sale.invoiceNumber.toLowerCase().includes(query)
+    })
+  }, [data, search, dueOnly, customerName])
+  const filtering = search.trim() !== "" || dueOnly
 
   return (
     <div className="space-y-6">
@@ -130,22 +167,57 @@ export function SalesPage() {
         }
       />
 
-      {loading && <SkeletonRows />}
+      {data && data.sales.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              className={cn(INPUT_CLASS, "pl-10")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="কাস্টমার বা ইনভয়েস খুঁজুন (Search customer / invoice)"
+              aria-label="কাস্টমার বা ইনভয়েস খুঁজুন (Search customer / invoice)"
+            />
+          </div>
+          <button
+            type="button"
+            aria-pressed={dueOnly}
+            onClick={() => setDueOnly((v) => !v)}
+            className={cn(
+              "min-h-11 shrink-0 rounded-full px-4 py-2 text-sm font-bold ring-1 ring-inset transition-all",
+              dueOnly
+                ? "bg-[#b3271e] text-white ring-[#b3271e]"
+                : "bg-card text-foreground ring-border hover:bg-accent"
+            )}
+          >
+            শুধু বাকি (Due only)
+          </button>
+        </div>
+      )}
+
+      {(loading || refreshing) && <SkeletonRows rows={2} />}
       {error && <ErrorState onRetry={reload} />}
       {data && data.partial && <PartialNotice onRetry={reload} />}
-      {data && data.sales.length === 0 && data.products.length === 0 && (
+      {data && data.sales.length === 0 && data.products.length === 0 && !refreshing && (
         <EmptyState
           icon={Package}
           title={t.pages.sales.noProductsTitle}
           body={t.pages.sales.noProductsBody}
           action={
-            <Link href="/dashboard/products" className={BTN_PRIMARY}>
-              {t.pages.sales.setupProductsButton}
-            </Link>
+            // Products is owner-only — staff never get a button that
+            // would bounce them off the route guard.
+            isStaff ? undefined : (
+              <Link href="/dashboard/products" className={BTN_PRIMARY}>
+                {t.pages.sales.setupProductsButton}
+              </Link>
+            )
           }
         />
       )}
-      {data && data.sales.length === 0 && data.products.length > 0 && (
+      {data && data.sales.length === 0 && data.products.length > 0 && !refreshing && (
         <EmptyState
           icon={ShoppingCart}
           title={t.pages.sales.emptyTitle}
@@ -159,29 +231,50 @@ export function SalesPage() {
         />
       )}
 
-      {data && data.sales.length > 0 && (
-        <ul className="space-y-3" role="list">
-          {data.sales.map((sale, i) => (
+      {data && data.sales.length > 0 && visibleSales.length === 0 && !refreshing && (
+        <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground dark:bg-white/[0.04]">
+          {dueOnly && search.trim() === ""
+            ? "বাকি আছে এমন বিক্রি নেই। (No sales with due.)"
+            : "এই খোঁজে কোনো বিক্রি পাওয়া যায়নি। (No matching sale.)"}
+        </p>
+      )}
+      {data && visibleSales.length > 0 && (
+        <>
+          <p className="text-sm font-semibold text-muted-foreground">
+            {lang === "bn"
+              ? `${formatCount(visibleSales.length, lang)}টি বিক্রি`
+              : visibleSales.length === 1
+                ? "1 sale"
+                : `${formatCount(visibleSales.length, lang)} sales`}
+            {filtering ? " · ফিল্টার করা (filtered)" : ""}
+          </p>
+          <ul
+            className={cn("space-y-3", refreshing && "pointer-events-none opacity-60")}
+            role="list"
+            aria-busy={refreshing}
+          >
+            {visibleSales.map((sale, i) => (
             <SaleRow
               key={sale._id}
               sale={sale}
               index={i}
-              customerName={customerName(sale.customerId)}
+              customerName={customerName(sale)}
               onChanged={reload}
               onReceipt={() => setReceiptSale(sale)}
-            />
-          ))}
-        </ul>
+              />
+            ))}
+          </ul>
+        </>
       )}
 
       {data && (
         <Sheet open={formOpen} title={t.pages.sales.formTitle} onClose={() => setFormOpen(false)}>
           <SaleForm
             customers={data.customers}
+            customersTotal={data.customersTotal}
             products={data.products}
             stockRows={data.stockRows}
             stockKnown={data.stockKnown}
-            salesCount={data.sales.length}
             onDone={() => {
               setFormOpen(false)
               reload()
@@ -200,8 +293,9 @@ export function SalesPage() {
           <SaleReceipt
             sale={receiptSale}
             businessName={businessName}
-            customerName={customerName(receiptSale.customerId)}
+            customerName={customerName(receiptSale)}
             customerPhone={
+              receiptSale.customerPhone ??
               data?.customers.find((c) => c._id === receiptSale.customerId)?.mobile ??
               data?.customers.find((c) => c._id === receiptSale.customerId)?.phone ??
               null
@@ -233,11 +327,36 @@ function SaleReceipt({
   customerPhone: string | null
 }) {
   const { lang, t } = useDashboardLanguage()
+  const [payments, setPayments] = React.useState<
+    Awaited<ReturnType<typeof fetchSalePayments>> | null
+  >(null)
 
   React.useEffect(() => {
     document.body.classList.add("gh-print-receipt")
     return () => document.body.classList.remove("gh-print-receipt")
   }, [])
+
+  // Payment method(s) live on the payment records, not the sale.
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchSalePayments(sale._id, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setPayments(rows)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPayments([])
+      })
+    return () => controller.abort()
+  }, [sale._id])
+
+  const emptiesReturned = sale.items.reduce(
+    (sum, item) => sum + (item.returnedEmptyQty ?? 0),
+    0
+  )
+  const methodLabel =
+    payments && payments.length > 0
+      ? [...new Set(payments.map((payment) => t.common.methods[payment.method]))].join(", ")
+      : null
 
   const digits = (customerPhone ?? "").replace(/\D/g, "")
   const intl = digits.startsWith("880")
@@ -250,67 +369,151 @@ function SaleReceipt({
     `${t.pages.customers.invoice} ${sale.invoiceNumber} · ${formatDate(sale.saleDate, lang)}`,
     ...sale.items.map(
       (item) =>
-        `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
+        `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)} — ${formatTaka(item.lineTotal, lang)}`
     ),
+    ...(customerName ? [`কাস্টমার (Customer): ${customerName}`] : []),
+    ...(customerPhone ? [`মোবাইল (Phone): ${customerPhone}`] : []),
+    ...(emptiesReturned > 0
+      ? [`খালি বোতল ফেরত (Empties returned): ${formatCount(emptiesReturned, lang)}টা`]
+      : []),
     `${t.common.total}: ${formatTaka(sale.total, lang)}`,
-    `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}`,
-    `${t.common.due}: ${formatTaka(sale.dueAmount, lang)}`,
+    `${t.common.paid}: ${formatTaka(sale.paidAmount, lang)}${methodLabel ? ` (${methodLabel})` : ""}`,
+    `বাকি (Due): ${formatTaka(sale.dueAmount, lang)}`,
     t.pages.sales.receiptThanks,
   ]
   const whatsappHref = intl
     ? `https://wa.me/${intl}?text=${encodeURIComponent(lines.join("\n"))}`
     : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`
 
+
+  // Print: real browsers use window.print() with the print CSS (only
+  // the slip). Inside the Android APK WebView window.print() silently
+  // does nothing — there we render the slip to a PNG and open the
+  // share sheet (or download), so the button always does something.
+  const handlePrint = React.useCallback(async () => {
+    const w = window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean }
+    }
+    const isNative =
+      w.Capacitor?.isNativePlatform?.() === true ||
+      /; wv\)/.test(navigator.userAgent)
+    if (!isNative) {
+      window.print()
+      return
+    }
+    try {
+      const scale = 2
+      const width = 640
+      const lineH = 34
+      const pad = 36
+      const canvas = document.createElement("canvas")
+      canvas.width = width * scale
+      canvas.height = (pad * 2 + lines.length * lineH + 20) * scale
+      const ctx = canvas.getContext("2d")
+      if (!ctx) throw new Error("no canvas")
+      ctx.scale(scale, scale)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, width, canvas.height / scale)
+      ctx.fillStyle = "#000000"
+      ctx.textBaseline = "top"
+      lines.forEach((line, i) => {
+        ctx.font = i === 0 ? "bold 30px sans-serif" : "24px sans-serif"
+        ctx.textAlign = i === 0 ? "center" : "left"
+        ctx.fillText(line, i === 0 ? width / 2 : pad, pad + i * lineH, width - pad * 2)
+      })
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png")
+      )
+      if (!blob) throw new Error("no blob")
+      const file = new File([blob], `receipt-${sale.invoiceNumber}.png`, {
+        type: "image/png",
+      })
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: sale.invoiceNumber })
+      } else {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = file.name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 4000)
+      }
+    } catch {
+      window.print()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sale.invoiceNumber, lines.join("\n")])
+
   return (
     <div className="space-y-4">
-      <div id="gh-sale-receipt" className="rounded-2xl border border-border/70 bg-card px-5 py-4">
+      <div id="gh-sale-receipt" className="rounded-xl border border-neutral-300 bg-white px-5 py-5 text-black shadow-sm">
         {businessName && (
-          <p className="text-center text-lg font-black tracking-tight">{businessName}</p>
+          <p className="text-center text-[22px] leading-tight font-black tracking-tight">{businessName}</p>
         )}
-        <p className="mt-1 text-center text-sm text-muted-foreground">
+        <p className="mt-0.5 text-center text-sm font-bold">বিক্রির রসিদ</p>
+        <p className="mt-2 text-center text-[15px] font-semibold">
           {t.pages.customers.invoice} {sale.invoiceNumber} · {formatDate(sale.saleDate, lang)}
         </p>
-        <p className="text-center text-sm text-muted-foreground">
+        <p className="text-center text-[15px]">
           {customerName ?? t.common.walkIn}
+          {customerPhone ? ` · ${customerPhone}` : ""}
         </p>
-        <ul className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-sm" role="list">
+        <ul className="mt-4 space-y-3 border-t-2 border-dashed border-neutral-400 pt-4 text-base" role="list">
           {sale.items.map((item) => (
-            <li key={item._id ?? `${item.brand}-${item.cylinderSizeKg}`} className="flex items-baseline justify-between gap-3">
+            <li key={item._id ?? `${item.kind}-${saleItemLabel(item)}`} className="flex items-baseline justify-between gap-3">
               <span>
-                {item.brand} {item.cylinderSizeKg}kg ×{formatCount(item.quantity, lang)}
-                <span className="block text-xs text-muted-foreground">
+                {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
+                <span className="block text-sm text-neutral-600">
                   {formatTaka(item.unitPrice, lang)} · {t.pages.sales.receiptEach}
+                  {item.returnedEmptyQty
+                    ? ` · খালি বোতল ফেরত ${formatCount(item.returnedEmptyQty, lang)}টা`
+                    : ""}
                 </span>
               </span>
-              <span className="font-bold tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
+              <span className="text-lg font-black tabular-nums">{formatTaka(item.lineTotal, lang)}</span>
             </li>
           ))}
         </ul>
-        <dl className="mt-3 space-y-1 border-t border-dashed border-border pt-3 text-sm tabular-nums">
+        <dl className="mt-4 space-y-1.5 border-t-2 border-dashed border-neutral-400 pt-4 text-base tabular-nums">
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">{t.pages.sales.itemsLabel}</dt>
+            <dt>{t.pages.sales.itemsLabel}</dt>
             <dd>{formatTaka(sale.subtotal, lang)}</dd>
           </div>
           {sale.discount > 0 && (
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">{t.pages.sales.discountLabel}</dt>
+              <dt>{t.pages.sales.discountLabel}</dt>
               <dd>−{formatTaka(sale.discount, lang)}</dd>
             </div>
           )}
-          <div className="flex justify-between font-black">
+          <div className="flex justify-between border-t border-neutral-300 pt-2 text-xl font-black">
             <dt>{t.common.total}</dt>
             <dd>{formatTaka(sale.total, lang)}</dd>
           </div>
+          {emptiesReturned > 0 && (
+            <div className="flex justify-between">
+              <dt>খালি বোতল ফেরত (Empties)</dt>
+              <dd>{formatCount(emptiesReturned, lang)}টা</dd>
+            </div>
+          )}
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">{t.common.paid}</dt>
+            <dt>
+              {t.common.paid}
+              {methodLabel ? ` · ${methodLabel}` : ""}
+            </dt>
             <dd>{formatTaka(sale.paidAmount, lang)}</dd>
           </div>
-          <div className="flex justify-between font-bold">
-            <dt>{t.common.due}</dt>
+          <div className="flex justify-between text-lg font-black">
+            <dt>বাকি (Due)</dt>
             <dd>{formatTaka(sale.dueAmount, lang)}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-center text-xs text-muted-foreground">{t.pages.sales.receiptThanks}</p>
+        <p className="mt-3 border-t-2 border-dashed border-neutral-400 pt-3 text-center text-base font-black">
+          {sale.dueAmount > 0
+            ? `বাকি আছে: ${formatTaka(sale.dueAmount, lang)}`
+            : "পরিশোধিত ✓"}
+        </p>
+        <p className="mt-2 text-center text-sm">{t.pages.sales.receiptThanks}</p>
+        <p className="text-center text-xs text-neutral-500">GasHisab দিয়ে তৈরি</p>
       </div>
       <div className="flex gap-2">
         <a
@@ -324,7 +527,7 @@ function SaleReceipt({
         </a>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={handlePrint}
           className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold shadow-sm transition-transform hover:-translate-y-0.5"
         >
           <Printer className="size-4" aria-hidden="true" />
@@ -352,6 +555,10 @@ function SaleRow({
   const toast = useToast()
   const [open, setOpen] = React.useState(false)
   const [payments, setPayments] = React.useState<Awaited<ReturnType<typeof fetchSalePayments>> | null>(null)
+  // Persisted payment key: retrying after an uncertain failure —
+  // including a paid-now payment from the create form that closed —
+  // reuses it (no double payment); editing amount/method mints a
+  // new one. See persistedIdempotencyAttempt in lib/api.ts.
 
   React.useEffect(() => {
     if (!open || payments !== null) return
@@ -367,12 +574,17 @@ function SaleRow({
   }, [open, payments, sale._id])
 
   const submitPayment = async (amountPoisha: number, method: PaymentMethod) => {
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([sale._id, amountPoisha, method]),
+      "salepay"
+    )
     try {
       await recordSalePayment(sale._id, {
         amountPoisha,
         method,
-        idempotencyKey: newIdempotencyKey("salepay"),
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("salepay", attempt.fingerprint, attempt.key)
       toast.success(t.pages.sales.paymentRecorded)
       setPayments(null)
       onChanged()
@@ -383,7 +595,7 @@ function SaleRow({
 
   const itemSummary = sale.items
     .map((item) => {
-      let base = `${item.brand} ${item.cylinderSizeKg}kg ×${formatCount(item.quantity, lang)}`
+      let base = `${saleItemLabel(item)} ×${formatCount(item.quantity, lang)}`
       if (item.source === "refill") base = `${base} (${t.pages.sales.sources.refill})`
       return item.returnedEmptyQty ? `${base} (−${formatCount(item.returnedEmptyQty, lang)})` : base
     })
@@ -408,6 +620,11 @@ function SaleRow({
             <StatusBadge status={sale.status} />
           </span>
           <span className="mt-1 block truncate text-sm text-muted-foreground">{itemSummary}</span>
+          {sale.soldByName && (
+            <span className="mt-1 block text-[13px] font-semibold text-muted-foreground">
+              {t.staff.soldBy(sale.soldByName)}
+            </span>
+          )}
           <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
             <span>
               {t.common.total}: <strong>{formatTaka(sale.total, lang)}</strong>
@@ -416,7 +633,7 @@ function SaleRow({
               {t.common.paid}: <strong>{formatTaka(sale.paidAmount, lang)}</strong>
             </span>
             <span>
-              {t.common.due}: <strong>{formatTaka(sale.dueAmount, lang)}</strong>
+              বাকি (Due): <strong>{formatTaka(sale.dueAmount, lang)}</strong>
             </span>
           </span>
         </button>
@@ -440,6 +657,9 @@ function SaleRow({
                   <li key={payment._id} className="flex items-center justify-between gap-3 py-2 text-sm">
                     <span className="text-muted-foreground">
                       {formatDate(payment.paidAt ?? payment.createdAt, lang)} · {t.common.methods[payment.method]}
+                      {payment.receivedByName
+                        ? ` · ${t.staff.receivedBy(payment.receivedByName)}`
+                        : ""}
                     </span>
                     <span className="font-bold tabular-nums">{formatTaka(payment.amount, lang)}</span>
                   </li>
@@ -463,6 +683,37 @@ function SaleRow({
   )
 }
 
+/**
+ * Stock hint that always says WHICH pool and, at zero, WHY and what to
+ * do — never a bare "In stock: 0" that leaves the dealer guessing.
+ */
+function stockHint(
+  line: SaleLine,
+  available: number,
+  lang: "en" | "bn",
+  accessory = false,
+  isStaff = false
+): string {
+  const count = formatCount(available, lang)
+  if (available > 0) {
+    if (accessory) return `মজুদ আছে: ${count}টা (In stock)`
+    const pool = line.source === "refill" ? "ভরা বোতল" : "নতুন বোতল"
+    return `মজুদ আছে: ${count}টা (${pool} · In stock)`
+  }
+  if (isStaff) {
+    // Purchases / refill / products are owner-only screens — the
+    // salesman's next step is simply to tell the owner.
+    return "স্টক নেই — মালিককে জানান। (Out of stock — please tell the owner.)"
+  }
+  if (accessory) {
+    return "স্টক নেই — Products পেজ থেকে এই জিনিসের স্টক যোগ করুন। (Out of stock.)"
+  }
+  if (line.source === "refill") {
+    return "স্টক নেই — ভরা বোতল মজুদে নেই। আগে Refill ফেরত আনুন বা কেনা থেকে স্টক আনুন, অথবা New বেছে দেখুন। (No refilled stock.)"
+  }
+  return "স্টক নেই — নতুন বোতল মজুদে নেই। আগে কেনা (Purchase) থেকে স্টক আনুন, অথবা Refill বেছে দেখুন। (No new stock.)"
+}
+
 interface SaleLine {
   productId: string
   qty: string
@@ -473,32 +724,97 @@ interface SaleLine {
 
 function SaleForm({
   customers,
+  customersTotal,
   products,
   stockRows,
   stockKnown,
-  salesCount,
   onDone,
   onCreated,
 }: {
-  customers: { _id: string; name: string }[]
+  customers: { _id: string; name: string; status?: string }[]
+  customersTotal: number
   products: Awaited<ReturnType<typeof fetchProducts>>
   stockRows: StockRow[]
   stockKnown: boolean
-  salesCount: number
   onDone: () => void
   onCreated?: (sale: Sale) => void
 }) {
   const { lang, t } = useDashboardLanguage()
+  const { isStaff } = useBusinessRole()
   const toast = useToast()
+  const [productSearch, setProductSearch] = React.useState("")
   const activeProducts = products.filter((p) => p.status === "active")
+  const productQuery = productSearch.trim().toLowerCase()
+  const visibleProducts = productQuery
+    ? activeProducts.filter(
+        (p) =>
+          productLabel(p, lang).toLowerCase().includes(productQuery) ||
+          (p.nameEn ?? "").toLowerCase().includes(productQuery) ||
+          (p.nameBn ?? "").includes(productSearch.trim()) ||
+          (p.brand ?? "").toLowerCase().includes(productQuery)
+      )
+    : activeProducts
+  // A line's already-picked product stays in its dropdown even when
+  // the search text would filter it out.
+  const lineProducts = (line: SaleLine) => {
+    if (!line.productId || visibleProducts.some((p) => p._id === line.productId)) {
+      return visibleProducts
+    }
+    const picked = activeProducts.find((p) => p._id === line.productId)
+    return picked ? [picked, ...visibleProducts] : visibleProducts
+  }
   const [customerId, setCustomerId] = React.useState("")
-  const [invoice, setInvoice] = React.useState(() => {
-    const today = todayInputValue().replaceAll("-", "")
-    return `INV-${today}-${String(salesCount + 1).padStart(3, "0")}`
-  })
+  // Customer picker: the initial list is the first 100; typing searches
+  // the SERVER (debounced), so customers past 100 are always reachable.
+  const [customerSearch, setCustomerSearch] = React.useState("")
+  const [searchedCustomers, setSearchedCustomers] = React.useState<
+    { _id: string; name: string; status?: string }[] | null
+  >(null)
+  const [searchedTotal, setSearchedTotal] = React.useState<number | null>(null)
+  const [selectedCustomer, setSelectedCustomer] = React.useState<{
+    _id: string
+    name: string
+  } | null>(null)
+  React.useEffect(() => {
+    const query = customerSearch.trim()
+    if (!query) {
+      setSearchedCustomers(null)
+      setSearchedTotal(null)
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      fetchCustomers({ search: query, limit: 50, signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return
+          setSearchedCustomers(result.customers)
+          setSearchedTotal(result.total)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSearchedCustomers([])
+            setSearchedTotal(0)
+          }
+        })
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [customerSearch])
+  const customerOptions = React.useMemo(() => {
+    const base = (searchedCustomers ?? customers).filter((c) => c.status !== "inactive")
+    // Keep the picked customer selectable even when a new search
+    // would filter them out of the option list.
+    if (selectedCustomer && !base.some((c) => c._id === selectedCustomer._id)) {
+      return [selectedCustomer, ...base]
+    }
+    return base
+  }, [searchedCustomers, customers, selectedCustomer])
+  const customerOptionsTotal = searchedTotal ?? customersTotal
   const [date, setDate] = React.useState(todayInputValue())
   const [lines, setLines] = React.useState<SaleLine[]>([
-    { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" },
+    { productId: "", qty: "1", priceTaka: "", returnedQty: "1", source: "refill" },
   ])
   const [paidNow, setPaidNow] = React.useState("")
   const [method, setMethod] = React.useState<PaymentMethod>("cash")
@@ -506,6 +822,10 @@ function SaleForm({
   const [busy, setBusy] = React.useState(false)
   const [invalid, setInvalid] = React.useState(false)
   const saleKeyRef = React.useRef(newIdempotencyKey("sale"))
+  // Persisted key for the paid-now payment: if it fails after the
+  // sale posted, this form closes — the list-row retry must reuse
+  // the same key so a committed-but-lost payment replays instead
+  // of double-recording.
 
   const stockByProduct = React.useMemo(
     () => new Map(stockRows.map((row) => [row.productId, row])),
@@ -513,10 +833,14 @@ function SaleForm({
   )
 
   /** Bucket availability for a line's chosen source; null = unknown (stock fetch failed). */
+  const productOf = (line: SaleLine) => activeProducts.find((p) => p._id === line.productId)
+  const isAccessory = (line: SaleLine) => productOf(line)?.kind === "accessory"
+
   const availableFor = (line: SaleLine): number | null => {
     if (!line.productId || !stockKnown) return null
     const row = stockByProduct.get(line.productId)
     if (!row) return 0
+    if (isAccessory(line)) return row.accessoryQty ?? 0
     return line.source === "refill" ? row.fullQty : row.newQty
   }
 
@@ -528,6 +852,22 @@ function SaleForm({
         if (patch.productId !== undefined) {
           const product = activeProducts.find((p) => p._id === patch.productId)
           if (product) next.priceTaka = poishaToTakaInput(product.sellingPrice)
+          // Accessories are ordinary goods: no refill source, no empty return.
+          if (product?.kind === "accessory") {
+            next.source = "new"
+            next.returnedQty = "0"
+          } else if (product) {
+            // Refill/exchange is the dealer's main sale — default to it
+            // (empty back for every full one) whenever a cylinder is picked.
+            next.source = "refill"
+            const qty = Number(next.qty)
+            if (Number.isSafeInteger(qty) && qty >= 0) next.returnedQty = String(qty)
+          }
+        }
+        // Keep খালি ফেরত in step with qty on a refill line while the
+        // dealer has not edited the return count away from qty.
+        if (patch.qty !== undefined && next.source === "refill" && line.returnedQty === line.qty) {
+          next.returnedQty = patch.qty
         }
         // An exchange sale hands an empty back for every full one —
         // prefill the return with the line quantity (still editable).
@@ -555,19 +895,18 @@ function SaleForm({
       .filter((line) => line.productId)
       .map((line) => {
         const qty = Number(line.qty)
-        const returned = Number(line.returnedQty || "0")
+        const returned = isAccessory(line) ? 0 : Number(line.returnedQty || "0")
         return {
           productId: line.productId,
           quantity: qty,
           unitSellingPricePoisha: takaToPoisha(line.priceTaka) ?? -1,
-          source: line.source,
+          ...(isAccessory(line) ? {} : { source: line.source }),
           ...(returned > 0 ? { returnedEmptyQty: returned } : {}),
           _qty: qty,
           _returned: returned,
         }
       })
     const valid =
-      invoice.trim() !== "" &&
       items.length > 0 &&
       items.every(
         (item) =>
@@ -589,7 +928,7 @@ function SaleForm({
     try {
       const sale = await createSale({
         customerId: customerId || undefined,
-        invoiceNumber: invoice.trim(),
+        // No invoice number from the dealer — the server generates it.
         saleDate: date || undefined,
         items: items.map(({ _qty, _returned, ...item }) => item),
         note: note.trim() || undefined,
@@ -597,12 +936,17 @@ function SaleForm({
       })
       let paidRecorded = 0
       if (paidPoisha > 0) {
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([sale._id, paidPoisha, method]),
+          "salepay"
+        )
         try {
           await recordSalePayment(sale._id, {
             amountPoisha: paidPoisha,
             method,
-            idempotencyKey: newIdempotencyKey("salepay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("salepay", attempt.fingerprint, attempt.key)
           paidRecorded = paidPoisha
           toast.success(t.pages.sales.createdPaidToast)
         } catch {
@@ -616,6 +960,12 @@ function SaleForm({
       // a separate record), so the display copy carries the truth.
       onCreated?.({
         ...sale,
+        // Keep খালি বোতল ফেরত on the receipt even if the create
+        // response omits returnedEmptyQty on its items.
+        items: sale.items.map((item, i) => ({
+          ...item,
+          returnedEmptyQty: item.returnedEmptyQty ?? items[i]?._returned ?? 0,
+        })),
         paidAmount: paidRecorded,
         dueAmount: sale.total - paidRecorded,
       })
@@ -623,7 +973,9 @@ function SaleForm({
     } catch (error) {
       // Stock conflicts get their own words — the dealer needs to know
       // WHICH bucket ran out, not a generic failure.
-      if (error instanceof ApiError && error.code === "INSUFFICIENT_REFILL_CYLINDER") {
+      if (error instanceof ApiError && error.code === "INSUFFICIENT_ACCESSORY_STOCK") {
+        toast.error(t.pages.sales.insufficientAccessory)
+      } else if (error instanceof ApiError && error.code === "INSUFFICIENT_REFILL_CYLINDER") {
         toast.error(t.pages.sales.insufficientRefill)
       } else if (error instanceof ApiError && error.code === "INSUFFICIENT_NEW_CYLINDER") {
         toast.error(t.pages.sales.insufficientNew)
@@ -640,9 +992,11 @@ function SaleForm({
         <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
           {t.pages.sales.noProductsFormNote}
         </p>
-        <Link href="/dashboard/products" className={cn(BTN_PRIMARY, "w-full")}>
-          {t.pages.sales.setupProductsButton}
-        </Link>
+        {!isStaff && (
+          <Link href="/dashboard/products" className={cn(BTN_PRIMARY, "w-full")}>
+            {t.pages.sales.setupProductsButton}
+          </Link>
+        )}
       </div>
     )
   }
@@ -650,28 +1004,51 @@ function SaleForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label={t.pages.sales.customerLabel}>
-        <select className={SELECT_CLASS} value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+        <input
+          className={cn(INPUT_CLASS, "mb-2")}
+          value={customerSearch}
+          onChange={(event) => setCustomerSearch(event.target.value)}
+          placeholder={t.common.searchCustomerPlaceholder}
+          aria-label={t.common.searchCustomerPlaceholder}
+        />
+        <select
+          className={SELECT_CLASS}
+          value={customerId}
+          onChange={(event) => {
+            setCustomerId(event.target.value)
+            const picked = customerOptions.find((c) => c._id === event.target.value)
+            setSelectedCustomer(picked ? { _id: picked._id, name: picked.name } : null)
+          }}
+        >
           <option value="">{t.common.walkIn}</option>
-          {customers
-            .filter((c) => (c as { status?: string }).status !== "inactive")
-            .map((customer) => (
-              <option key={customer._id} value={customer._id}>
-                {customer.name}
-              </option>
-            ))}
+          {customerOptions.map((customer) => (
+            <option key={customer._id} value={customer._id}>
+              {customer.name}
+            </option>
+          ))}
         </select>
+        {customerOptionsTotal > customerOptions.length && (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {t.common.typeToSearchMore(
+              formatCount(customerOptions.length, lang),
+              formatCount(customerOptionsTotal, lang)
+            )}
+          </span>
+        )}
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t.pages.sales.invoiceLabel}>
-          <input className={INPUT_CLASS} value={invoice} onChange={(event) => setInvoice(event.target.value)} />
-        </Field>
-        <Field label={t.pages.sales.dateLabel}>
-          <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
-        </Field>
-      </div>
+      <Field label={t.pages.sales.dateLabel}>
+        <input type="date" className={INPUT_CLASS} value={date} onChange={(event) => setDate(event.target.value)} />
+      </Field>
 
       <fieldset>
         <legend className="mb-2 text-[13px] font-semibold text-foreground/85">{t.pages.sales.itemsLabel}</legend>
+        <input
+          className={cn(INPUT_CLASS, "mb-3")}
+          value={productSearch}
+          onChange={(event) => setProductSearch(event.target.value)}
+          placeholder={t.common.searchProductPlaceholder}
+          aria-label={t.common.searchProductPlaceholder}
+        />
         <div className="space-y-3">
           {lines.map((line, index) => (
             <div key={index} className="rounded-2xl border border-border/70 p-3.5">
@@ -683,11 +1060,26 @@ function SaleForm({
                   aria-label={t.pages.sales.productLabel}
                 >
                   <option value="">{t.pages.sales.productLabel}</option>
-                  {activeProducts.map((product) => (
-                    <option key={product._id} value={product._id}>
-                      {productLabel(product)}
-                    </option>
-                  ))}
+                  <optgroup label={t.pages.sales.cylindersGroup}>
+                    {lineProducts(line)
+                      .filter((product) => product.kind !== "accessory")
+                      .map((product) => (
+                        <option key={product._id} value={product._id}>
+                          {productLabel(product, lang)}
+                        </option>
+                      ))}
+                  </optgroup>
+                  {lineProducts(line).some((product) => product.kind === "accessory") && (
+                    <optgroup label={t.pages.sales.accessoriesGroup}>
+                      {lineProducts(line)
+                        .filter((product) => product.kind === "accessory")
+                        .map((product) => (
+                          <option key={product._id} value={product._id}>
+                            {productLabel(product, lang)}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                 </select>
                 {lines.length > 1 && (
                   <button
@@ -700,11 +1092,18 @@ function SaleForm({
                   </button>
                 )}
               </div>
+              {isAccessory(line) ? (
+                <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e9a13b]/15 px-3 py-1.5 text-xs font-bold text-[#8a5a10] ring-1 ring-inset ring-[#e9a13b]/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30">
+                  <Wrench className="size-3.5" aria-hidden="true" />
+                  {t.pages.sales.accessoryBadge}
+                </p>
+              ) : (
+                <>
               <p className="mt-3 text-[13px] font-semibold text-foreground/85">
                 {t.pages.sales.sourceLabel}
               </p>
               <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label={t.pages.sales.sourceLabel}>
-                {(["new", "refill"] as const).map((source) => (
+                {(["refill", "new"] as const).map((source) => (
                   <button
                     key={source}
                     type="button"
@@ -717,11 +1116,16 @@ function SaleForm({
                         : "bg-card text-muted-foreground ring-border hover:bg-accent hover:text-foreground"
                     )}
                   >
-                    {t.pages.sales.sources[source]}
+                    {source === "refill" ? "Refill (বদলি)" : "New (নতুন বোতল)"}
                   </button>
                 ))}
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2.5">
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                Refill = খালি বোতল ফেরত দিয়ে ভরা নেওয়া; New = নতুন বোতলসহ কেনা।
+              </p>
+                </>
+              )}
+              <div className={cn("mt-3 grid gap-2.5", isAccessory(line) ? "grid-cols-2" : "grid-cols-3")}>
                 <Field label={t.pages.sales.qtyLabel}>
                   <input
                     className={INPUT_CLASS}
@@ -738,20 +1142,29 @@ function SaleForm({
                     onChange={(event) => updateLine(index, { priceTaka: event.target.value })}
                   />
                 </Field>
-                <Field label={t.pages.sales.returnedLabel}>
-                  <input
-                    className={INPUT_CLASS}
-                    inputMode="numeric"
-                    value={line.returnedQty}
-                    onChange={(event) => updateLine(index, { returnedQty: event.target.value })}
-                  />
-                </Field>
+                {!isAccessory(line) && (
+                  <Field label="খালি বোতল ফেরত (Empties)">
+                    <input
+                      className={INPUT_CLASS}
+                      inputMode="numeric"
+                      value={line.returnedQty}
+                      onChange={(event) => updateLine(index, { returnedQty: event.target.value })}
+                    />
+                  </Field>
+                )}
               </div>
               {(availableFor(line) !== null || linePoisha(line) > 0) && (
                 <div className="mt-2 flex items-baseline justify-between gap-3">
-                  <span className="text-xs font-semibold text-muted-foreground">
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      availableFor(line) === 0
+                        ? "text-[#b3271e] dark:text-red-300"
+                        : "text-muted-foreground"
+                    )}
+                  >
                     {availableFor(line) !== null &&
-                      t.pages.sales.availableLabel(formatCount(availableFor(line)!, lang))}
+                      stockHint(line, availableFor(line)!, lang, isAccessory(line), isStaff)}
                   </span>
                   {linePoisha(line) > 0 && (
                     <span className="text-sm font-bold tabular-nums">
@@ -768,7 +1181,7 @@ function SaleForm({
           onClick={() =>
             setLines((current) => [
               ...current,
-              { productId: "", qty: "1", priceTaka: "", returnedQty: "0", source: "new" as const },
+              { productId: "", qty: "1", priceTaka: "", returnedQty: "1", source: "refill" as const },
             ])
           }
           className="mt-3 text-sm font-bold text-[#175c3a] hover:underline dark:text-green-300"

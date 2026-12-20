@@ -30,11 +30,15 @@ const API_BASE =
         "http://localhost:3001"
       ).replace(/\/+$/, "")
 
+/** The caller's role inside one business (GET /api/businesses). */
+export type BusinessRole = "owner" | "admin" | "staff"
+
 export interface BusinessSummary {
   _id: string
   name: string
   slug?: string
-  role?: string
+  /** Caller's own role in THIS business — drives the staff dashboard. */
+  role?: BusinessRole
   status?: string
   contact?: { email?: string; phone?: string }
   address?: {
@@ -60,6 +64,15 @@ export interface DashboardData {
       totalPoisha: number
       paidPoisha: number
       duePoisha: number
+      // Optional cylinder/accessory split (server is adding these).
+      // Absent on older payloads — every reader must treat them as
+      // possibly-undefined and fall back to the combined count.
+      cylinderCount?: number
+      accessoryCount?: number
+      cylinderQuantity?: number
+      accessoryQuantity?: number
+      cylinderTotalPoisha?: number
+      accessoryTotalPoisha?: number
     }
     refill: {
       receiptCount: number
@@ -123,11 +136,13 @@ export async function fetchBusinesses(signal?: AbortSignal): Promise<BusinessSum
   return Array.isArray(data.businesses) ? data.businesses : []
 }
 
-/** Create the caller's business (owner membership) — used after sign-up. */
+/** Create the caller's business (owner membership) — used after sign-up.
+ * One free trial per user: `trialGranted` is true only for the user's
+ * first business; later businesses start unpaid until payment. */
 export async function createBusiness(input: {
   name: string
   contact?: { phone?: string; email?: string }
-}): Promise<void> {
+}): Promise<{ trialGranted: boolean }> {
   const response = await fetch(`${API_BASE}/api/businesses`, {
     method: "POST",
     credentials: "include",
@@ -138,6 +153,8 @@ export async function createBusiness(input: {
   if (!response.ok) {
     throw new Error(`Business creation failed (${response.status})`)
   }
+  const data = (await response.json().catch(() => null)) as { trialGranted?: unknown } | null
+  return { trialGranted: data?.trialGranted === true }
 }
 
 /** The caller's first active business — the tenant every report reads. */
@@ -260,21 +277,24 @@ export async function fetchSalesTrend(
 
 /**
  * Format integer poisha as taka with lakh-style grouping (en-IN / bn-BD),
- * matching the landing page's formatNumber. Whole taka show no decimals;
- * a poisha remainder shows exactly two.
+ * matching the landing page's formatNumber. Money NEVER shows decimals
+ * in the UI — a poisha remainder rounds to the nearest taka for display
+ * (the stored poisha value itself is untouched; editable inputs still
+ * use poishaToTakaInput, which keeps the exact remainder).
  */
 export function formatTaka(poisha: number, lang: "en" | "bn" = "en"): string {
-  const taka = poisha / 100
+  const taka = Math.round((poisha ?? 0) / 100)
   const formatted = taka.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN", {
-    minimumFractionDigits: Number.isInteger(taka) ? 0 : 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })
   return `৳${formatted}`
 }
 
 /** Plain grouped count (cylinders, customers) in the same style. */
 export function formatCount(value: number, lang: "en" | "bn" = "en"): string {
-  return value.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN")
+  // Defensive: a missing quantity from the API reads as 0, never crashes.
+  return (value ?? 0).toLocaleString(lang === "bn" ? "bn-BD" : "en-IN")
 }
 
 // =====================================================================
@@ -311,7 +331,7 @@ function tenantBusiness(): Promise<BusinessSummary> {
 }
 
 async function tenantRequest<T>(
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal
@@ -338,6 +358,10 @@ async function tenantRequest<T>(
     // only useful screen is Billing — send them there once.
     if (
       data?.code === "SUBSCRIPTION_INACTIVE" &&
+      // Staff never see Billing — sending a salesman there would only
+      // bounce him off the staff route guard. The error itself still
+      // surfaces on his page; renewing is the owner's job.
+      business.role !== "staff" &&
       typeof window !== "undefined" &&
       window.location.pathname.startsWith("/dashboard") &&
       window.location.pathname !== "/dashboard/billing"
@@ -360,6 +384,168 @@ export function newIdempotencyKey(prefix: string): string {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   return `${prefix}-${random}`
+}
+
+/**
+ * One logical payment attempt and the idempotency key minted for it.
+ * Hold it in a ref across submits of the same form: a retry after an
+ * uncertain failure (network drop / lost response — the server may
+ * already have committed) MUST reuse the same key so the server
+ * replays instead of recording a second payment. `fingerprint`
+ * identifies the attempt (target + amount + method + any other
+ * payload fields); editing any of them is a genuinely new operation
+ * and mints a fresh key. Clear the ref on success so the next
+ * payment — even an identical one — is a new operation.
+ */
+export interface IdempotencyAttempt {
+  fingerprint: string
+  key: string
+}
+
+export function idempotencyKeyForAttempt(
+  current: IdempotencyAttempt | null,
+  fingerprint: string,
+  prefix: string
+): IdempotencyAttempt {
+  return current?.fingerprint === fingerprint
+    ? current
+    : { fingerprint, key: newIdempotencyKey(prefix) }
+}
+
+/**
+ * Persisted pending attempts — for chained create+pay flows.
+ *
+ * A ref-held attempt dies with its form: when the create succeeds but
+ * the paid-now payment fails (possibly committed server-side with the
+ * response lost), the form closes and the dealer retries from a list /
+ * account form, which would mint a NEW key and double-record the
+ * payment. So these attempts live in sessionStorage, keyed by
+ * `prefix + fingerprint`: the retry surface recomputes the same
+ * fingerprint (same target + material payload fields) and reuses the
+ * same key, even after a page reload. Editing a material field
+ * changes the fingerprint and mints a fresh key; success clears the
+ * entry so the next identical payment is a new operation.
+ *
+ * Fingerprints must therefore contain ONLY the material fields both
+ * surfaces share (target, amount/quantity, method/bucket). Fields
+ * that differ by construction between the chained origin and the
+ * retry surface (receipt id, payment timing, note text) stay out:
+ * reusing the key replays the original record, which is the truth.
+ *
+ * sessionStorage (not localStorage) scopes entries to the tab
+ * session — they survive reloads but not a closed tab, and hold no
+ * amounts or customer data beyond the fingerprint the form itself
+ * computed. When storage is unavailable/blocked, an in-memory copy
+ * still covers form-unmount retries within the page session.
+ */
+export interface IdempotencyStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
+
+const PENDING_ATTEMPTS_STORAGE_KEY = "gashisab:pending-idempotency-attempts:v1"
+/** Oldest entries are evicted past this many pending attempts. */
+const MAX_PENDING_ATTEMPTS = 100
+
+type PendingAttempts = Record<string, { key: string; at: number }>
+
+const memoryPendingAttempts: PendingAttempts = {}
+
+function defaultIdempotencyStorage(): IdempotencyStorage | null {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null
+  } catch {
+    return null
+  }
+}
+
+function readPendingAttempts(storage: IdempotencyStorage | null): PendingAttempts {
+  let stored: PendingAttempts = {}
+  try {
+    const raw = storage?.getItem(PENDING_ATTEMPTS_STORAGE_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [id, entry] of Object.entries(parsed)) {
+        const candidate = entry as { key?: unknown; at?: unknown } | null
+        if (candidate && typeof candidate.key === "string" && candidate.key !== "") {
+          stored[id] = {
+            key: candidate.key,
+            at: typeof candidate.at === "number" ? candidate.at : 0,
+          }
+        }
+      }
+    }
+  } catch {
+    stored = {}
+  }
+  // In-memory entries are at least as fresh as stored ones (they are
+  // written on every mutation, storage only when it accepts writes).
+  return { ...stored, ...memoryPendingAttempts }
+}
+
+function writePendingAttempts(
+  storage: IdempotencyStorage | null,
+  pending: PendingAttempts
+): void {
+  for (const id of Object.keys(memoryPendingAttempts)) delete memoryPendingAttempts[id]
+  Object.assign(memoryPendingAttempts, pending)
+  try {
+    if (Object.keys(pending).length === 0) {
+      storage?.removeItem(PENDING_ATTEMPTS_STORAGE_KEY)
+    } else {
+      storage?.setItem(PENDING_ATTEMPTS_STORAGE_KEY, JSON.stringify(pending))
+    }
+  } catch {
+    // Blocked/full storage: the in-memory copy above still applies.
+  }
+}
+
+const pendingAttemptId = (prefix: string, fingerprint: string) => `${prefix}\n${fingerprint}`
+
+/**
+ * The pending attempt for this fingerprint, minting + persisting a
+ * key on first use. Call BEFORE the request so the key survives a
+ * lost response, a closed form and a page reload.
+ */
+export function persistedIdempotencyAttempt(
+  fingerprint: string,
+  prefix: string,
+  storage: IdempotencyStorage | null = defaultIdempotencyStorage()
+): IdempotencyAttempt {
+  const pending = readPendingAttempts(storage)
+  const id = pendingAttemptId(prefix, fingerprint)
+  const existing = pending[id]
+  if (existing) return { fingerprint, key: existing.key }
+  const attempt = { fingerprint, key: newIdempotencyKey(prefix) }
+  pending[id] = { key: attempt.key, at: Date.now() }
+  const ids = Object.keys(pending)
+  if (ids.length > MAX_PENDING_ATTEMPTS) {
+    ids
+      .sort((a, b) => pending[a]!.at - pending[b]!.at)
+      .slice(0, ids.length - MAX_PENDING_ATTEMPTS)
+      .forEach((staleId) => delete pending[staleId])
+  }
+  writePendingAttempts(storage, pending)
+  return attempt
+}
+
+/**
+ * Drop a pending attempt after the server confirms success. Pass the
+ * attempt's key so a newer attempt for the same fingerprint (minted
+ * after an edit) is never cleared by an older request finishing late.
+ */
+export function clearPersistedIdempotencyAttempt(
+  prefix: string,
+  fingerprint: string,
+  key?: string,
+  storage: IdempotencyStorage | null = defaultIdempotencyStorage()
+): void {
+  const pending = readPendingAttempts(storage)
+  const id = pendingAttemptId(prefix, fingerprint)
+  if (!pending[id] || (key !== undefined && pending[id].key !== key)) return
+  delete pending[id]
+  writePendingAttempts(storage, pending)
 }
 
 /**
@@ -389,8 +575,9 @@ export const PAYMENT_METHODS: PaymentMethod[] = ["cash", "bkash", "nagad", "bank
 
 export interface Product {
   _id: string
-  brand: string
-  cylinderSizeKg: number
+  /** Legacy cylinder identity — absent on accessories. */
+  brand?: string
+  cylinderSizeKg?: number
   purchasePrice: number
   sellingPrice: number
   status: string
@@ -490,13 +677,15 @@ export async function createCylinderSize(input: {
  */
 export async function createProduct(input: {
   kind?: string
-  brandId: string
-  cylinderSizeId: string
-  brand: string
-  cylinderSizeKg: number
+  brandId?: string
+  cylinderSizeId?: string
+  brand?: string
+  cylinderSizeKg?: number
   purchasePrice: number
   sellingPrice: number
   sku?: string
+  nameEn?: string
+  nameBn?: string
   status?: string
 }): Promise<Product> {
   const data = await tenantRequest<{ product: Product }>("POST", "/api/catalog/products", input)
@@ -516,6 +705,8 @@ export async function updateProduct(
     purchasePrice?: number
     sellingPrice?: number
     sku?: string
+    nameEn?: string
+    nameBn?: string
     status?: string
   }
 ): Promise<Product> {
@@ -529,6 +720,12 @@ export async function updateProduct(
 
 // ---------- customers ----------
 
+export interface CustomerLocation {
+  lat?: number
+  lng?: number
+  mapsUrl?: string
+}
+
 export interface Customer {
   _id: string
   name: string
@@ -536,8 +733,24 @@ export interface Customer {
   mobile?: string
   address?: string
   notes?: string
+  location?: CustomerLocation
+  /** আগের বাকি — due carried over from before GasHisab (poisha). */
+  openingDuePoisha?: number
+  openingDueRemainingPoisha?: number
+  outstandingDuePoisha?: number
   status: string
   createdAt: string
+}
+
+/** The one Maps link for a customer pin — pasted link wins, else coordinates. */
+export function customerMapsUrl(customer: Customer): string | null {
+  const loc = customer.location
+  if (!loc) return null
+  if (loc.mapsUrl) return loc.mapsUrl
+  if (typeof loc.lat === "number" && typeof loc.lng === "number") {
+    return `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`
+  }
+  return null
 }
 
 export interface CustomerDue {
@@ -547,6 +760,9 @@ export interface CustomerDue {
   totalSoldPoisha: number
   totalPaidPoisha: number
   outstandingDuePoisha: number
+  openingDuePoisha?: number
+  openingDuePaidPoisha?: number
+  openingDueRemainingPoisha?: number
 }
 
 export interface Paged<T> {
@@ -574,6 +790,9 @@ export async function createCustomer(input: {
   mobile?: string
   address?: string
   notes?: string
+  location?: CustomerLocation | null
+  /** আগের বাকি in integer poisha (optional). */
+  openingDuePoisha?: number
 }): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("POST", "/api/customers", input)
   return data.customer
@@ -581,10 +800,24 @@ export async function createCustomer(input: {
 
 export async function updateCustomer(
   customerId: string,
-  input: { name: string; mobile?: string; address?: string; notes?: string }
+  input: {
+    name: string
+    mobile?: string
+    address?: string
+    notes?: string
+    location?: CustomerLocation | null
+  }
 ): Promise<Customer> {
   const data = await tenantRequest<{ customer: Customer }>("PATCH", `/api/customers/${customerId}`, input)
   return data.customer
+}
+
+/** Collect আগের বাকি (opening due) payment for a customer. */
+export async function recordOpeningDuePayment(
+  customerId: string,
+  input: { amountPoisha: number; method: PaymentMethod; idempotencyKey: string }
+): Promise<void> {
+  await tenantRequest("POST", `/api/customers/${customerId}/opening-due/payments`, input)
 }
 
 export async function deactivateCustomer(customerId: string): Promise<Customer> {
@@ -598,6 +831,27 @@ export async function deactivateCustomer(customerId: string): Promise<Customer> 
 
 export async function fetchCustomerDue(customerId: string, signal?: AbortSignal): Promise<CustomerDue> {
   return tenantRequest<CustomerDue>("GET", `/api/customers/${customerId}/due`, undefined, signal)
+}
+
+/**
+ * Dues for a whole page of customers in ONE request
+ * (GET /api/customers/due/batch?ids=a,b,c → { dues }). Empty input
+ * short-circuits without a request. Callers map by `customerId`;
+ * a customer missing from the response is "unknown", never zero.
+ */
+export async function fetchCustomerDuesBatch(
+  customerIds: string[],
+  signal?: AbortSignal
+): Promise<CustomerDue[]> {
+  const ids = [...new Set(customerIds.filter(Boolean))]
+  if (ids.length === 0) return []
+  const data = await tenantRequest<{ dues: CustomerDue[] }>(
+    "GET",
+    `/api/customers/due/batch?ids=${encodeURIComponent(ids.join(","))}`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.dues) ? data.dues : []
 }
 
 export interface CustodyBreakdownEntry {
@@ -664,8 +918,10 @@ export interface SaleItem {
   _id?: string
   productId: string
   kind: string
-  brand: string
-  cylinderSizeKg: number
+  /** Cylinder snapshot — absent on accessory lines (they carry `name`). */
+  brand?: string
+  cylinderSizeKg?: number
+  name?: string
   quantity: number
   source?: SaleLineSource
   returnedEmptyQty?: number
@@ -676,6 +932,8 @@ export interface SaleItem {
 export interface Sale {
   _id: string
   customerId?: string | null
+  customerName?: string | null
+  customerPhone?: string | null
   invoiceNumber: string
   saleDate: string
   items: SaleItem[]
@@ -686,6 +944,8 @@ export interface Sale {
   dueAmount: number
   status: "unpaid" | "partially_paid" | "paid" | "cancelled"
   note?: string
+  /** Who made this sale (owner or staff name) — absent on older rows. */
+  soldByName?: string | null
   createdAt: string
 }
 
@@ -698,6 +958,8 @@ export interface SalePayment {
   paidAt?: string
   reference?: string
   note?: string
+  /** Who collected this payment (owner or staff name) — absent on older rows. */
+  receivedByName?: string | null
   createdAt: string
 }
 
@@ -735,7 +997,8 @@ export interface SaleItemInput {
 
 export async function createSale(input: {
   customerId?: string
-  invoiceNumber: string
+  /** Omit it — the server auto-generates the invoice number. */
+  invoiceNumber?: string
   saleDate?: string
   items: SaleItemInput[]
   note?: string
@@ -789,11 +1052,39 @@ export interface SupplierBalance {
 
 export async function fetchSuppliers(params?: {
   search?: string
+  page?: number
+  limit?: number
   signal?: AbortSignal
 }): Promise<Paged<Supplier> & { suppliers: Supplier[] }> {
-  const query = new URLSearchParams({ page: "1", limit: "100" })
+  const query = new URLSearchParams({
+    page: String(params?.page ?? 1),
+    limit: String(params?.limit ?? 100),
+  })
   if (params?.search) query.set("search", params.search)
   return tenantRequest("GET", `/api/suppliers?${query}`, undefined, params?.signal)
+}
+
+/**
+ * Every supplier, page by page (100/page, sequential) — for dropdowns
+ * and name lookups that must not silently stop at the first 100.
+ * Bounded: past MAX_ALL_PAGES it throws instead of truncating, so the
+ * caller shows its partial/error state rather than a short list that
+ * looks complete.
+ */
+const MAX_ALL_PAGES = 100
+
+export async function fetchAllSuppliers(signal?: AbortSignal): Promise<Supplier[]> {
+  const first = await fetchSuppliers({ page: 1, limit: 100, signal })
+  const suppliers = [...(first.suppliers ?? [])]
+  const totalPages = first.totalPages ?? 1
+  if (totalPages > MAX_ALL_PAGES) {
+    throw new Error(`Too many supplier pages (${totalPages}) to load completely.`)
+  }
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await fetchSuppliers({ page, limit: 100, signal })
+    suppliers.push(...(next.suppliers ?? []))
+  }
+  return suppliers
 }
 
 export interface SupplierInput {
@@ -831,6 +1122,27 @@ export async function fetchSupplierBalance(supplierId: string, signal?: AbortSig
     signal
   )
   return data.balance
+}
+
+/**
+ * Balances for a whole page of suppliers in ONE request
+ * (GET /api/suppliers/balance/batch?ids=a,b,c → { balances }).
+ * Empty input short-circuits; map by `supplierId` — a missing
+ * supplier is "unknown", never zero.
+ */
+export async function fetchSupplierBalancesBatch(
+  supplierIds: string[],
+  signal?: AbortSignal
+): Promise<SupplierBalance[]> {
+  const ids = [...new Set(supplierIds.filter(Boolean))]
+  if (ids.length === 0) return []
+  const data = await tenantRequest<{ balances: SupplierBalance[] }>(
+    "GET",
+    `/api/suppliers/balance/batch?ids=${encodeURIComponent(ids.join(","))}`,
+    undefined,
+    signal
+  )
+  return Array.isArray(data.balances) ? data.balances : []
 }
 
 export interface PurchaseItem {
@@ -948,6 +1260,42 @@ export async function fetchReport<TItem, TTotals>(params: {
   return data.report
 }
 
+/**
+ * Every current-stock row, page by page (100/page, sequential) — the
+ * report endpoint is paginated, so a single limit=100/200 read used to
+ * silently drop products past that count (wrong availability hints,
+ * missing low-stock warnings). Bounded like fetchAllSuppliers: past
+ * the cap it throws rather than returning a short list as if complete.
+ * `totals` come from the first page (they cover the whole report).
+ */
+export async function fetchCurrentStockAll(signal?: AbortSignal): Promise<{
+  rows: StockRow[]
+  totals: StockTotals
+  total: number
+}> {
+  const first = await fetchReport<StockRow, StockTotals>({
+    type: "current-stock",
+    page: 1,
+    limit: 100,
+    signal,
+  })
+  const rows = [...(first.items ?? [])]
+  const totalPages = first.totalPages ?? 1
+  if (totalPages > MAX_ALL_PAGES) {
+    throw new Error(`Too many stock pages (${totalPages}) to load completely.`)
+  }
+  for (let page = 2; page <= totalPages; page += 1) {
+    const next = await fetchReport<StockRow, StockTotals>({
+      type: "current-stock",
+      page,
+      limit: 100,
+      signal,
+    })
+    rows.push(...(next.items ?? []))
+  }
+  return { rows, totals: first.totals, total: first.total ?? rows.length }
+}
+
 export interface StockRow {
   _id: string
   productId: string
@@ -956,6 +1304,7 @@ export interface StockRow {
   damagedQty: number
   rejectedQty: number
   newQty: number
+  accessoryQty?: number
 }
 
 export interface StockTotals {
@@ -964,6 +1313,7 @@ export interface StockTotals {
   damagedQty: number
   rejectedQty: number
   newQty: number
+  accessoryQty?: number
 }
 
 export interface LowStockItem {
@@ -984,12 +1334,13 @@ export const LOW_STOCK_THRESHOLD = 5
  * failure so callers can degrade silently.
  */
 export async function fetchLowStock(signal?: AbortSignal): Promise<LowStockItem[]> {
-  const [report, products] = await Promise.all([
-    fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+  const [stock, products] = await Promise.all([
+    fetchCurrentStockAll(signal),
     fetchProducts(signal),
   ])
   const byId = new Map(products.map((product) => [product._id, product]))
-  return (report.items ?? [])
+  return stock.rows
+    .filter((row) => byId.get(row.productId)?.kind !== "accessory")
     .map((row) => {
       const product = byId.get(row.productId)
       return {
@@ -1008,7 +1359,7 @@ export interface StockMovementRow {
   productId: string
   movementType: string
   quantity: number
-  stockBucket: "full" | "empty" | "damaged" | "rejected" | "new"
+  stockBucket: "full" | "empty" | "damaged" | "rejected" | "new" | "accessory"
   direction: "in" | "out"
   sourceType?: string
   reference?: string
@@ -1028,7 +1379,7 @@ export async function recordOpeningStock(input: {
 }
 
 /** Buckets a manual adjustment may touch — "new" is purchase-only by design. */
-export type StockAdjustmentBucket = "full" | "empty" | "damaged" | "rejected"
+export type StockAdjustmentBucket = "full" | "empty" | "damaged" | "rejected" | "accessory"
 
 /**
  * Manual stock correction for ONE refill bucket: `delta` is a signed
@@ -1594,6 +1945,9 @@ export interface AutomationNotificationData {
   ageDays?: number
   // low stock
   productId?: string
+  productName?: string
+  kind?: string
+  accessoryQty?: number
   brand?: string | null
   cylinderSizeKg?: number | null
   fullQty?: number
@@ -1610,6 +1964,8 @@ export interface AutomationNotificationData {
   expenseTotalPoisha?: number
   estimatedProfitPoisha?: number
   totalQuantitySold?: number
+  cylinderQuantitySold?: number
+  accessoryQuantitySold?: number
   comparison?: AutomationComparison
 }
 
@@ -1661,6 +2017,11 @@ export async function markNotificationRead(
     {}
   )
   return data.notification
+}
+
+/** Mark ALL alerts read — bell opened / alerts page checked, badge clears. */
+export async function markAllNotificationsRead(): Promise<{ markedRead: number; unreadCount: number }> {
+  return tenantRequest("PATCH", "/api/automation/notifications/read-all", {})
 }
 
 export interface AutomationRunCounts {
@@ -1992,4 +2353,257 @@ export async function adminPermanentDeleteDealer(
   businessId: string
 ): Promise<{ deleted: boolean; removedDocuments: number; removedUsers: number }> {
   return adminRequest("DELETE", `/api/admin/dealers/${businessId}/permanent`)
+}
+
+// ---------- staff (salesman) accounts ----------
+
+/**
+ * Staff accounts: the owner creates a login for his salesman, who then
+ * gets a small dashboard (today's hisab, sales, customers, stock).
+ * Every call rides the same tenant flow as the modules above — session
+ * cookie + X-Business-Id of the caller's first active business — and
+ * the backend enforces owner-only on the management routes. Money is
+ * integer poisha, as everywhere in this client.
+ */
+export interface StaffMember {
+  userId: string
+  name: string
+  email: string
+  phone?: string | null
+  /** "active" can log in; "suspended" is turned off by the owner. */
+  status: string
+  createdAt: string
+  todaySalesCount: number
+  todaySalesAmountPoisha: number
+  todayCollectedPoisha: number
+}
+
+/** One recent thing a staff member did — a sale or a due collection. */
+export interface StaffActivityItem {
+  type: "sale" | "collection"
+  staffName: string
+  amountPoisha: number
+  customerName?: string | null
+  invoiceNumber?: string | null
+  createdAt: string
+}
+
+/** The signed-in staff member's own numbers for today. */
+export interface MyTodaySummary {
+  salesCount: number
+  salesAmountPoisha: number
+  collectedPoisha: number
+}
+
+/**
+ * The staff endpoints answer with a bare list/object in the contract;
+ * older module endpoints wrap theirs ({ sales: [...] }). Accept both
+ * shapes so a wrapper added server-side never breaks this screen.
+ */
+function unwrapList<T>(data: unknown, keys: string[]): T[] {
+  if (Array.isArray(data)) return data as T[]
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>
+    for (const key of keys) {
+      if (Array.isArray(record[key])) return record[key] as T[]
+    }
+  }
+  return []
+}
+
+function unwrapObject<T>(data: unknown, keys: string[]): T {
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>
+    for (const key of keys) {
+      const value = record[key]
+      if (value && typeof value === "object") return value as T
+    }
+  }
+  return data as T
+}
+
+/** All staff of the business with each one's today numbers (owner). */
+export async function fetchStaff(signal?: AbortSignal): Promise<StaffMember[]> {
+  const data = await tenantRequest<unknown>("GET", "/api/businesses/staff", undefined, signal)
+  return unwrapList<StaffMember>(data, ["staff", "members", "items"])
+}
+
+/**
+ * Create a staff login (owner). A duplicate email comes back as an
+ * ApiError (409) — the settings screen turns that into plain words.
+ */
+export async function createStaff(input: {
+  name: string
+  email: string
+  password: string
+  phone?: string
+}): Promise<void> {
+  await tenantRequest("POST", "/api/businesses/staff", input)
+}
+
+/** Turn a staff member on/off (owner) — suspended staff cannot log in. */
+export async function setStaffStatus(
+  userId: string,
+  status: "active" | "suspended"
+): Promise<void> {
+  await tenantRequest("PATCH", `/api/businesses/members/${userId}`, { status })
+}
+
+/** Remove a staff member from the business (owner). Past sales stay. */
+export async function removeStaff(userId: string): Promise<void> {
+  await tenantRequest("DELETE", `/api/businesses/members/${userId}`)
+}
+
+/** Set a fresh password for a staff member (owner). */
+export async function resetStaffPassword(userId: string, password: string): Promise<void> {
+  await tenantRequest("POST", `/api/businesses/staff/${userId}/reset-password`, { password })
+}
+
+/** Recent sales + collections by staff, newest first (owner). */
+export async function fetchStaffActivity(
+  userId?: string,
+  signal?: AbortSignal
+): Promise<StaffActivityItem[]> {
+  const suffix = userId ? `?userId=${encodeURIComponent(userId)}` : ""
+  const data = await tenantRequest<unknown>(
+    "GET",
+    `/api/businesses/staff/activity${suffix}`,
+    undefined,
+    signal
+  )
+  return unwrapList<StaffActivityItem>(data, ["activity", "items"])
+}
+
+/** My own today numbers — the staff home screen's three figures. */
+export async function fetchMyToday(signal?: AbortSignal): Promise<MyTodaySummary> {
+  const data = await tenantRequest<unknown>(
+    "GET",
+    "/api/businesses/staff/me/today",
+    undefined,
+    signal
+  )
+  const summary = unwrapObject<
+    Partial<MyTodaySummary> & {
+      todaySalesCount?: number
+      todaySalesAmountPoisha?: number
+      todayCollectedPoisha?: number
+    }
+  >(data, ["today", "summary"])
+  return {
+    salesCount: summary?.salesCount ?? summary?.todaySalesCount ?? 0,
+    salesAmountPoisha:
+      summary?.salesAmountPoisha ?? summary?.todaySalesAmountPoisha ?? 0,
+    collectedPoisha:
+      summary?.collectedPoisha ?? summary?.todayCollectedPoisha ?? 0,
+  }
+}
+
+// ---------- van load / delivery trip (ভ্যান হিসাব) ----------
+
+export interface VanTripItem {
+  _id: string
+  productId: string
+  productLabel?: string
+  loadedQty: number
+  returnedFullQty: number
+  emptyReturnedQty: number
+  soldQty: number
+  unitSellingPricePoisha: number
+}
+
+export type VanExpenseKind = "transport" | "food" | "other"
+
+export interface VanTripExpense {
+  kind: VanExpenseKind
+  amountPoisha: number
+  note?: string
+}
+
+export interface VanTrip {
+  _id: string
+  staffUserId?: string | null
+  driverName: string
+  items: VanTripItem[]
+  status: "open" | "closed" | "cancelled"
+  openedAt: string
+  closedAt?: string
+  note?: string
+  expenses: VanTripExpense[]
+  totalExpensePoisha: number
+  expensePostedToMain: boolean
+  expectedDepositPoisha: number
+  cashCollectedPoisha: number
+  dueGivenPoisha: number
+  expectedAmountPoisha: number
+  cashDifferencePoisha: number
+  emptyDifferenceQty: number
+  summary: {
+    totalLoaded: number
+    totalReturnedFull: number
+    totalEmptyReturned: number
+    totalSold: number
+  }
+  recordedSales?: { count: number; amountPoisha: number }
+}
+
+export interface VanTodaySummary {
+  trips: number
+  open: number
+  loaded: number
+  sold: number
+  emptyBack: number
+  cashPoisha: number
+  expensePoisha: number
+}
+
+export async function fetchVanTrips(
+  signal?: AbortSignal
+): Promise<{ trips: VanTrip[]; today: VanTodaySummary }> {
+  const data = await tenantRequest<{ trips: VanTrip[]; today: VanTodaySummary }>(
+    "GET",
+    "/api/delivery-trips?limit=50",
+    undefined,
+    signal
+  )
+  return { trips: data.trips ?? [], today: data.today }
+}
+
+export async function startVanTrip(input: {
+  staffUserId?: string
+  driverName?: string
+  items: { productId: string; loadedQty: number }[]
+  /** Stable per logical attempt — the caller owns it (see IdempotencyAttempt). */
+  idempotencyKey: string
+}): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>("POST", "/api/delivery-trips", input)
+  return data.trip
+}
+
+export async function closeVanTrip(
+  tripId: string,
+  input: {
+    items: { productId: string; returnedFullQty: number; emptyReturnedQty: number }[]
+    cashCollectedPoisha: number
+    dueGivenPoisha: number
+    expenses: VanTripExpense[]
+    addExpenseToMain: boolean
+    /** Stable per logical attempt — the caller owns it (see IdempotencyAttempt). */
+    idempotencyKey: string
+  }
+): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>(
+    "POST",
+    `/api/delivery-trips/${tripId}/close`,
+    input
+  )
+  return data.trip
+}
+
+export async function cancelVanTrip(tripId: string): Promise<VanTrip> {
+  const data = await tenantRequest<{ trip: VanTrip }>(
+    "POST",
+    `/api/delivery-trips/${tripId}/cancel`,
+    {}
+  )
+  return data.trip
 }

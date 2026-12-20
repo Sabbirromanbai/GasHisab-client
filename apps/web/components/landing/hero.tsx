@@ -26,20 +26,36 @@ export function Hero() {
   ]
 
   return (
-    <section className="relative overflow-hidden border-b border-border">
-      {/* Faint blueprint grid + one big hand-drawn cylinder watermark — no glow blobs */}
-      <div aria-hidden="true" className="gh-hero-grid pointer-events-none absolute inset-0" />
-      {/* Subtle slow-drifting brand-green ambient wash behind the hero —
-          restrained, transform/opacity only, off for reduced motion. */}
-      <div aria-hidden="true" className="gh-hero-ambient pointer-events-none absolute inset-0" />
-      <CylinderMark className="pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.05] lg:block xl:right-16" />
+    <section className="gh-hero-shell relative overflow-hidden border-b border-border">
+      {/* Unique hero backdrop (no square grid): warm flame glow + bottle-green
+          aurora blobs drifting slowly, with dashed dealer route lines —
+          godown → plant → customer — flowing underneath the copy. */}
+      <div aria-hidden="true" className="gh-hero-aurora pointer-events-none absolute inset-0" />
+      <svg
+        aria-hidden="true"
+        className="gh-hero-routes pointer-events-none absolute inset-0 h-full w-full"
+        viewBox="0 0 1440 720"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+      >
+        <path className="gh-route gh-route-a" d="M-40 560 C 240 470, 360 640, 640 540 S 1120 380, 1500 470" />
+        <path className="gh-route gh-route-b" d="M-40 640 C 300 560, 520 700, 820 600 S 1240 470, 1500 560" />
+        <path className="gh-route gh-route-c" d="M180 -40 C 260 180, 120 320, 300 520 S 560 720, 520 780" />
+        <circle className="gh-route-node" cx="640" cy="540" r="5" />
+        <circle className="gh-route-node gh-route-node-b" cx="1120" cy="438" r="4" />
+        <circle className="gh-route-node gh-route-node-c" cx="300" cy="520" r="4" />
+      </svg>
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-a pointer-events-none absolute" />
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-b pointer-events-none absolute" />
+      <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-c pointer-events-none absolute" />
+      <CylinderMark className="gh-hero-cylinder pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.06] lg:block xl:right-16" />
 
       <div className="relative mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 sm:pt-20 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           {/* Copy — left-aligned editorial column on desktop */}
           <div className="text-center lg:col-span-6 lg:text-left">
             <p className="gh-hero-in inline-flex items-center gap-2.5">
-              <span className="gh-stamp gh-stamp-sway gh-badge-shine inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#b3271e] uppercase dark:text-red-300">
+              <span className="gh-stamp gh-stamp-sway gh-badge-shine inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tracking-widest text-[#c026d3] uppercase dark:text-fuchsia-200">
                 <span aria-hidden="true" className="gh-badge-dot shrink-0" />
                 {h.stamp}
               </span>
@@ -47,9 +63,9 @@ export function Hero() {
 
             <h1 className="mt-6 text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
               <span className="gh-hero-word" style={{ animationDelay: "0.1s" }}>{h.titleA}</span>{" "}
-              <span className="gh-hero-word text-[#b3271e] dark:text-red-400" style={{ animationDelay: "0.26s" }}>{h.titleB}</span>{" "}
+              <span className="gh-hero-word text-[#c026d3] dark:text-fuchsia-300" style={{ animationDelay: "0.26s" }}>{h.titleB}</span>{" "}
               <span className="gh-hero-word" style={{ animationDelay: "0.42s" }}>{h.titleC}</span>{" "}
-              <span className="gh-hero-word text-[#175c3a] italic dark:text-green-400" style={{ animationDelay: "0.58s" }}>{h.titleD}</span>
+              <span className="gh-hero-word text-emerald-600 italic dark:text-emerald-300" style={{ animationDelay: "0.58s" }}>{h.titleD}</span>
             </h1>
 
             <p className="gh-hero-in-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg lg:mx-0">
@@ -59,8 +75,8 @@ export function Hero() {
             <div className="gh-hero-in-delay-2 mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
               <Button
                 size="lg"
-                className="gh-btn group h-12 bg-[#175c3a] px-7 text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
-                render={<Link href={loggedIn ? "/dashboard" : "/login"} />}
+                className="gh-btn gh-neon-cta group h-12 rounded-[15px] px-7 text-base font-bold text-white"
+                render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
               >
                 {loggedIn ? t.nav.dashboard : h.ctaPrimary}
                 <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
@@ -68,10 +84,10 @@ export function Hero() {
               {/* Watch demo — scrolls to the live dashboard preview below. */}
               <a
                 href="#demo"
-                className="group inline-flex h-12 items-center gap-3 rounded-full border border-border bg-card py-1.5 pr-7 pl-1.5 text-base font-semibold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="group inline-flex h-12 items-center gap-3 rounded-[15px] border-[1.5px] border-emerald-500/60 bg-emerald-400/10 py-1.5 pr-7 pl-1.5 text-base font-bold text-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.30)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-emerald-200"
               >
-                <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-[#b3271e] text-white shadow-md shadow-[#b3271e]/30 transition-transform duration-300 group-hover:scale-110 dark:bg-red-600">
-                  <span aria-hidden="true" className="gh-ring-pulse absolute inset-0 rounded-full border-2 border-[#b3271e]/50 dark:border-red-400/50" />
+                <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-500/40 transition-transform duration-300 group-hover:scale-110">
+                  <span aria-hidden="true" className="gh-ring-pulse absolute inset-0 rounded-full border-2 border-[#c026d3]/50 dark:border-fuchsia-400/50" />
                   <Play className="relative ml-0.5 size-4 fill-current" aria-hidden="true" />
                 </span>
                 {h.demo}
@@ -85,7 +101,7 @@ export function Hero() {
                   className="gh-animate-chip flex items-center gap-2 text-sm font-medium text-foreground"
                   style={{ animationDelay: `${0.55 + index * 0.12}s` }}
                 >
-                  <point.icon className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  <point.icon className="size-4.5 shrink-0 text-[#7c3aed] dark:text-emerald-300" aria-hidden="true" />
                   {point.label}
                 </li>
               ))}
@@ -95,9 +111,9 @@ export function Hero() {
                   href="https://wa.me/8801608941748"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-2 rounded text-foreground underline decoration-[#175c3a]/40 underline-offset-4 transition-colors hover:text-[#175c3a] hover:decoration-[#175c3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-green-400"
+                  className="flex items-center gap-2 rounded text-foreground underline decoration-[#7c3aed]/40 underline-offset-4 transition-colors hover:text-[#7c3aed] hover:decoration-[#7c3aed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-emerald-300"
                 >
-                  <MessageCircle className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                  <MessageCircle className="size-4.5 shrink-0 text-[#7c3aed] dark:text-emerald-300" aria-hidden="true" />
                   {h.trust4}
                 </a>
               </li>
@@ -106,14 +122,14 @@ export function Hero() {
 
           {/* Dashboard mock with hand-placed accent chips — the "demo" target
               the hero's Watch demo button scrolls to. */}
-          <div id="demo" className="relative scroll-mt-24 lg:col-span-6">
+          <div id="demo" className="gh-hero-demo relative scroll-mt-24 lg:col-span-6">
             <div
               aria-hidden="true"
               className="gh-chip-float-a pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
             >
               <p className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <span className="inline-flex rounded-lg bg-[#175c3a]/10 p-1.5 dark:bg-green-400/10">
-                  <Repeat className="size-4 text-[#175c3a] dark:text-green-400" />
+                <span className="inline-flex rounded-lg bg-[#7c3aed]/10 p-1.5 dark:bg-emerald-400/10">
+                  <Repeat className="size-4 text-[#7c3aed] dark:text-emerald-300" />
                 </span>
                 {h.chip1Title}
               </p>
@@ -124,8 +140,8 @@ export function Hero() {
               className="gh-chip-float-b pointer-events-none absolute -bottom-5 right-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
             >
               <p className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <span className="inline-flex rounded-lg bg-[#b3271e]/10 p-1.5 dark:bg-red-400/10">
-                  <Factory className="size-4 text-[#b3271e] dark:text-red-400" />
+                <span className="inline-flex rounded-lg bg-[#c026d3]/10 p-1.5 dark:bg-fuchsia-400/10">
+                  <Factory className="size-4 text-[#c026d3] dark:text-fuchsia-300" />
                 </span>
                 {h.chip2Title}
               </p>

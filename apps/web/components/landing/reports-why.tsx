@@ -22,7 +22,7 @@ export function Reports() {
       <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
           <div className="text-center lg:text-left">
-            <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.reports.label}</p>
+            <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{t.reports.label}</p>
             <h2 id="reports-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.reports.heading}
             </h2>
@@ -34,7 +34,7 @@ export function Reports() {
                   className="gh-rise-in flex items-center justify-center gap-2.5 lg:justify-start"
                   style={{ "--gh-delay": `${index * 0.08}s` } as CSSProperties}
                 >
-                  <span className="size-1.5 shrink-0 rounded-full bg-[#175c3a] dark:bg-green-400" aria-hidden="true" />
+                  <span className="size-1.5 shrink-0 rounded-full bg-[#7c3aed] dark:bg-emerald-400" aria-hidden="true" />
                   {item}
                 </li>
               ))}
@@ -46,11 +46,11 @@ export function Reports() {
               return (
                 <article
                   key={point.title}
-                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#b3271e]/50 hover:shadow-xl hover:shadow-[#b3271e]/5 dark:hover:border-red-400/40"
+                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#c026d3]/50 hover:shadow-xl hover:shadow-[#c026d3]/5 dark:hover:border-fuchsia-400/40"
                   style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
                 >
                   <div className="flex justify-center sm:justify-start">
-                    <Icon className="size-6 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+                    <Icon className="size-6 text-[#7c3aed] dark:text-emerald-300" aria-hidden="true" />
                   </div>
                   <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>
@@ -71,7 +71,7 @@ export function WhyGasHisab() {
     <section aria-labelledby="why-heading" className="gh-paper border-b border-border">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">{t.why.label}</p>
+          <p className="text-sm font-bold tracking-wide text-[#c026d3] dark:text-fuchsia-300">{t.why.label}</p>
           <h2 id="why-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.why.heading}
           </h2>
@@ -87,7 +87,7 @@ export function WhyGasHisab() {
                 style={{ "--gh-delay": `${index * 0.09}s` } as CSSProperties}
               >
                 <div className="flex justify-center sm:justify-start">
-                  <Icon className="size-6 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                  <Icon className="size-6 text-[#c026d3] dark:text-fuchsia-300" aria-hidden="true" />
                 </div>
                 <h3 className="mt-3 font-semibold text-card-foreground">{point.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.description}</p>

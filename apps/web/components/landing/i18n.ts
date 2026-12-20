@@ -236,6 +236,7 @@ export const en = {
     supportNumber: "+880 1608-941748",
   },
   auth: {
+    priceNote: "First month 100% free, then ৳499/month",
     panelPoints: [
       "Customer due, written down — never lost with the khata",
       "Refill cycle tracked from godown to plant and back",
@@ -248,7 +249,7 @@ export const en = {
       password: "Password",
       showPassword: "Show password",
       hidePassword: "Hide password",
-      submit: "Sign in",
+      submit: "Real login",
       submitting: "Signing in...",
       emailError: "Please enter a valid email address",
       passwordError: "Password must be at least 12 characters",
@@ -259,6 +260,12 @@ export const en = {
       forgot: "Forgot your password?",
       newHere: "New to GasHisab?",
       createAccount: "Create your account",
+      orDivider: "or",
+      demoSubmit: "👀 View demo — free",
+      demoSubmitting: "Opening demo...",
+      demoError: "The demo could not be opened right now. Please try again in a little while, or create your own account — the first month is free.",
+      demoWelcomeToast: "Welcome to the GasHisab demo — this is example data.",
+      demoNote: "Demo hisab never mixes with your real hisab",
     },
     signup: {
       heading: "Start your GasHisab",
@@ -539,6 +546,7 @@ export const bn: Dictionary = {
     supportNumber: "+৮৮০ ১৬০৮-৯৪১৭৪৮",
   },
   auth: {
+    priceNote: "প্রথম মাস 100% ফ্রি, তারপর ৳499/month",
     panelPoints: [
       "কাস্টমারের বাকি লিখে রাখা — খাতার সাথে আর হারাবে না",
       "রিফিল চক্রের হিসাব — গোডাউন থেকে প্ল্যান্ট, আবার ফেরত",
@@ -551,7 +559,7 @@ export const bn: Dictionary = {
       password: "পাসওয়ার্ড",
       showPassword: "পাসওয়ার্ড দেখুন",
       hidePassword: "পাসওয়ার্ড লুকান",
-      submit: "সাইন ইন",
+      submit: "আসল লগইন",
       submitting: "সাইন ইন হচ্ছে...",
       emailError: "সঠিক ইমেইল ঠিকানা লিখুন",
       passwordError: "পাসওয়ার্ড কমপক্ষে ১২ অক্ষরের হতে হবে",
@@ -562,6 +570,12 @@ export const bn: Dictionary = {
       forgot: "পাসওয়ার্ড ভুলে গেছেন?",
       newHere: "GasHisab-এ নতুন?",
       createAccount: "অ্যাকাউন্ট খুলুন",
+      orDivider: "অথবা",
+      demoSubmit: "👀 ডেমো দেখুন — ফ্রি",
+      demoSubmitting: "ডেমো খুলছে...",
+      demoError: "ডেমো এখন খোলা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন, অথবা নিজের অ্যাকাউন্ট খুলুন — প্রথম মাস ফ্রি।",
+      demoWelcomeToast: "GasHisab ডেমোতে স্বাগতম — এগুলো উদাহরণের হিসাব।",
+      demoNote: "ডেমোর হিসাব আসল হিসাবের সাথে মিশবে না",
     },
     signup: {
       heading: "আপনার GasHisab শুরু করুন",

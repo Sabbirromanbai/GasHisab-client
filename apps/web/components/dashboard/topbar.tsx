@@ -12,13 +12,16 @@ import { cn } from "@workspace/ui/lib/utils"
 import { Bell, Moon, Sun, User, LogOut, Menu } from "lucide-react"
 import {
   fetchNotifications,
+  markAllNotificationsRead,
   formatCount,
   type AutomationNotification,
 } from "@/lib/api"
 import { DashboardLanguageToggle, useDashboardLanguage } from "./language"
 import { PlanChip, PremiumCrown } from "./premium-badge"
 import { setPendingToast } from "@/components/toast"
+import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import type { DashboardDictionary } from "./i18n"
+import { useBusinessRole } from "./business-role"
 
 interface TopbarProps {
   sidebarCollapsed: boolean
@@ -34,6 +37,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const { data: session } = useSession()
   const { resolvedTheme, setTheme } = useTheme()
   const { lang, t } = useDashboardLanguage()
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  const hideOwnerChrome = isStaff || roleStatus === "loading"
 
   // The bell is the Automation Center's face: its badge is the unread
   // alert count from GET /api/automation/notifications (low stock, due
@@ -46,6 +51,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
     items: AutomationNotification[]
   } | null>(null)
   React.useEffect(() => {
+    // Alerts are owner-only — staff never fetch or see the bell.
+    if (isStaff) return
     const controller = new AbortController()
     const load = () => {
       fetchNotifications({ limit: 5, signal: controller.signal })
@@ -67,7 +74,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
       controller.abort()
       window.removeEventListener("focus", load)
     }
-  }, [pathname])
+  }, [pathname, isStaff])
 
   // Get user initials for avatar fallback
   const getInitials = (name?: string | null) => {
@@ -83,7 +90,8 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
   const userName = (session?.user as { name?: string } | undefined)?.name
   const userEmail = (session?.user as { email?: string } | undefined)?.email
   const userImage = (session?.user as { image?: string | null } | undefined)?.image
-  const pageTitle = getPageTitle(pathname, t)
+  const pageTitle =
+    isStaff && pathname === "/dashboard" ? t.staff.navToday : getPageTitle(pathname, t)
   // The hamburger controls the mobile drawer; fall back to the rail
   // state only if a caller ever renders the topbar without it.
   const menuOpen = mobileSidebarOpen ?? !sidebarCollapsed
@@ -107,13 +115,13 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
 
   return (
     <header
-      className="gh-topbar sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 shadow-[0_1px_0_0_rgb(255_255_255/0.35)_inset,0_10px_28px_-22px_rgb(12_53_39/0.45)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70 lg:px-6 dark:shadow-[0_10px_28px_-22px_rgb(0_0_0/0.9)]"
+      className="gh-topbar ghd-topbar sticky top-2 z-30 mx-3 mt-2 flex items-center gap-2 rounded-[22px] px-3 sm:gap-3 sm:px-4 lg:mx-6 lg:px-5"
       role="banner"
     >
       {/* Mobile sidebar toggle — opens/closes the drawer */}
       <button
         onClick={onToggleSidebar}
-        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
         aria-label={menuOpen ? t.topbar.closeSidebar : t.topbar.openSidebar}
         aria-expanded={menuOpen}
         aria-controls="sidebar"
@@ -121,14 +129,37 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
         <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
-      {/* Page title — keyed by route so it settles in on navigation */}
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-lg font-bold tracking-tight text-foreground [font-family:var(--font-display)]">
+      {/* Brand — logo + GasHisab, clean on the left (preview top bar) */}
+      <Link
+        href="/dashboard"
+        className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={t.nav.home}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={LOGO_DATA_URI}
+          alt=""
+          width={36}
+          height={36}
+          className="ghd-logo-float size-9 shrink-0 rounded-full object-cover ring-2 ring-violet-400/50"
+          aria-hidden="true"
+        />
+        <span className="ghd-brand-text hidden text-lg font-extrabold tracking-tight min-[420px]:block">
+          GasHisab
+        </span>
+      </Link>
+
+      {/* Page title — desktop only, keyed by route so it settles in
+          on navigation; the phone bar stays logo + controls, clean. */}
+      <div className="hidden min-w-0 flex-1 items-center gap-3 lg:flex">
+        <span className="h-6 w-px shrink-0 bg-border" aria-hidden="true" />
+        <h1 className="truncate text-lg font-bold tracking-tight text-foreground">
           <span key={pathname} className="ghd-title-in">
             {pageTitle}
           </span>
         </h1>
       </div>
+      <div className="min-w-0 flex-1 lg:hidden" aria-hidden="true" />
 
       {/* Right side actions */}
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -137,14 +168,40 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             previews the newest alerts (unread in bold, coloured dot
             per kind) and every row lands on the alerts page, where
             each action finishes. */}
-        <DropdownMenu>
+        {/* Language toggle — EN | বাং, same choice as the landing page */}
+        <DashboardLanguageToggle />
+
+        {/* Theme toggle */}
+        <button
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card/60 text-amber-500 transition-all hover:rotate-45 hover:text-foreground active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-violet-300"
+          aria-label={resolvedTheme === "dark" ? t.topbar.toLight : t.topbar.toDark}
+        >
+          <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
+          <Moon className="h-5 w-5 hidden dark:block" aria-hidden="true" />
+        </button>
+
+        {!hideOwnerChrome && (
+        <DropdownMenu
+          onOpenChange={(open) => {
+            // Opening the bell = checked: clear the badge right away
+            // (optimistic), persist read-state on the server.
+            if (open && alertFeed && alertFeed.unreadCount > 0) {
+              setAlertFeed({
+                unreadCount: 0,
+                items: alertFeed.items.map((i) => ({ ...i, isRead: true })),
+              })
+              markAllNotificationsRead().catch(() => {})
+            }
+          }}
+        >
           <DropdownMenuTrigger
-            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card/60 text-muted-foreground transition-all hover:-translate-y-0.5 hover:text-foreground active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={t.topbar.notifications}
           >
             <Bell className="h-5 w-5" aria-hidden="true" />
             {alertFeed && alertFeed.unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b3271e] px-1 text-[10px] font-black text-white">
+              <span className="ghd-bell-badge absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gradient-to-br from-rose-400 to-rose-600 px-1 text-[10px] font-black text-white shadow-[0_6px_16px_-4px_rgb(225_29_72/0.7)]">
                 {formatCount(alertFeed.unreadCount, lang)}
               </span>
             )}
@@ -169,11 +226,11 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
                       className={cn(
                         "h-2 w-2 shrink-0 rounded-full",
                         item.level === "urgent"
-                          ? "bg-[#b3271e]"
+                          ? "bg-rose-500"
                           : item.type === "low_stock" || item.type === "due_reminder"
                             ? "bg-[#e9a13b]"
                             : item.type === "monthly_report"
-                              ? "bg-[#175c3a]"
+                              ? "bg-emerald-500"
                               : "bg-sky-500"
                       )}
                       aria-hidden="true"
@@ -198,44 +255,39 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {/* Language toggle — EN | বাং, same choice as the landing page */}
-        <DashboardLanguageToggle />
-
-        {/* Theme toggle */}
-        <button
-          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={resolvedTheme === "dark" ? t.topbar.toLight : t.topbar.toDark}
-        >
-          <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
-          <Moon className="h-5 w-5 hidden dark:block" aria-hidden="true" />
-        </button>
+        )}
 
         <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
 
         {/* Plan chip — Premium (gold) for a paid plan, Free Trial on trial */}
-        <PlanChip status={planStatus} className="hidden md:inline-flex" />
+        {!hideOwnerChrome && <PlanChip status={planStatus} className="hidden md:inline-flex" />}
 
         {/* User menu */}
         <DropdownMenu>
           {/* Trigger itself renders a <button>; nesting another <button> causes a hydration error. */}
           <DropdownMenuTrigger
-            className="flex items-center justify-center rounded-full transition-transform hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="flex items-center gap-2.5 rounded-full border border-border bg-card/60 py-1 pr-1 pl-1 transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5"
             aria-label={t.topbar.userMenu}
           >
-            <span className="relative inline-flex">
+            <span className="relative inline-flex shrink-0">
               <Avatar
                 key={userImage ?? "no-photo"}
-                className="h-9 w-9 ring-2 ring-[#175c3a]/25 ring-offset-2 ring-offset-background dark:ring-[#e9a13b]/30"
+                className="h-9 w-9 ring-2 ring-violet-400/60"
                 src={userImage || undefined}
                 fallback={getInitials(userName)}
                 alt={userName || t.topbar.avatarAlt}
               />
+              <span
+                className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-emerald-400"
+                aria-hidden="true"
+              />
               {/* The Premium crown sits on the avatar, slightly tilted. */}
-              {planStatus === "active" && (
+              {!hideOwnerChrome && planStatus === "active" && (
                 <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
               )}
+            </span>
+            <span className="hidden max-w-32 truncate text-sm font-bold text-foreground md:block">
+              {userName || t.topbar.userFallback}
             </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
@@ -247,7 +299,7 @@ export function Topbar({ sidebarCollapsed, mobileSidebarOpen, onToggleSidebar, p
                 <div className="flex flex-col space-y-1">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <span className="truncate">{userName || t.topbar.userFallback}</span>
-                    <PlanChip status={planStatus} />
+                    {!hideOwnerChrome && <PlanChip status={planStatus} />}
                   </p>
                   <p className="text-xs text-muted-foreground truncate">{userEmail || "user@example.com"}</p>
                 </div>
@@ -282,6 +334,7 @@ function getPageTitle(pathname: string, t: DashboardDictionary): string {
     "/dashboard/sales": t.nav.sales,
     "/dashboard/purchases": t.nav.purchases,
     "/dashboard/refill": t.nav.refill,
+    "/dashboard/van": t.nav.van,
     "/dashboard/stock": t.nav.stock,
     "/dashboard/products": t.nav.products,
     "/dashboard/expenses": t.nav.expenses,

@@ -74,12 +74,12 @@ export function LanguageToggle() {
     <div
       role="group"
       aria-label="Language / ভাষা"
-      className="relative grid grid-cols-2 rounded-full border border-border bg-card p-0.5"
+      className="relative grid grid-cols-2 rounded-full border border-violet-500/25 bg-white/60 p-0.5 backdrop-blur-md dark:border-white/15 dark:bg-white/10"
     >
       <span
         aria-hidden="true"
         className={cn(
-          "absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-[#175c3a] transition-transform duration-300 ease-out dark:bg-green-700",
+          "absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-gradient-to-r from-violet-600 to-emerald-500 shadow-[0_4px_16px_rgba(124,58,237,0.45)] transition-transform duration-300 ease-out",
           lang === "bn" && "translate-x-full"
         )}
       />

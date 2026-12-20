@@ -19,6 +19,7 @@ import {
   fetchNotifications,
   formatCount,
   formatTaka,
+  markAllNotificationsRead,
   markNotificationRead,
   runAutomationsNow,
   type AutomationNotification,
@@ -87,10 +88,48 @@ function formatDateTime(iso: string, lang: Lang): string {
 
 /** Signed percent with local digits, e.g. +১২.৫% in Bangla mode. */
 function formatPct(pct: number, lang: Lang): string {
+  if (!Number.isFinite(pct)) return "—"
   const text = pct.toLocaleString(lang === "bn" ? "bn-BD" : "en-IN", {
     maximumFractionDigits: 2,
   })
   return `${pct > 0 ? "+" : ""}${text}%`
+}
+
+/**
+ * Server text made safe for the dealer: the literal words
+ * "undefined"/"null" (a missing brand/size on the server used to
+ * arrive as "undefined undefinedkg") are stripped, spacing and
+ * dangling separators cleaned. Returns "" when nothing real is left,
+ * so the caller can fall back to a proper label.
+ */
+function cleanText(value: unknown, replacement = ""): string {
+  if (typeof value !== "string") return ""
+  return value
+    // Old stored alerts can carry a broken label like "undefinedkg"
+    // (no word boundary before "kg") — strip the whole token, or swap
+    // in the real product name when the caller knows it.
+    .replace(/\b(?:undefined|null)(?:\s+(?:undefined|null))?\s*kg\b/gi, replacement)
+    .replace(/\b(?:undefined|null)\b/gi, replacement)
+    .replace(/\s+/g, " ")
+    .replace(/\s+([·.,:;])/g, "$1")
+    .replace(/^[\s·,:;-]+/, "")
+    .replace(/[\s·,:;-]+$/, "")
+    .trim()
+}
+
+/** Product name from the alert payload, whichever shape it arrives
+ * in: a ready name, brand + size, or an accessory's own name. */
+function alertProductName(data: Record<string, unknown>): string {
+  const direct =
+    cleanText(data.productName) || cleanText(data.nameBn) || cleanText(data.nameEn) || cleanText(data.name)
+  if (direct) return direct
+  const brand = cleanText(data.brand)
+  const size =
+    typeof data.cylinderSizeKg === "number" && Number.isFinite(data.cylinderSizeKg) && data.cylinderSizeKg > 0
+      ? `${data.cylinderSizeKg} kg`
+      : ""
+  const brandLabel = brand ? brand.charAt(0).toUpperCase() + brand.slice(1) : ""
+  return [brandLabel, size].filter(Boolean).join(" · ")
 }
 
 export function AlertsPage() {
@@ -112,6 +151,10 @@ export function AlertsPage() {
       .then((data) => {
         if (controller.signal.aborted) return
         setItems(Array.isArray(data.notifications) ? data.notifications : [])
+        // Checking the alerts page = read: clear the bell badge on the
+        // server. Local cards keep their "New" badge for this visit so
+        // the dealer still sees what just came in.
+        if ((data.unreadCount ?? 0) > 0) markAllNotificationsRead().catch(() => {})
         setPage(Math.max(1, data.page ?? 1))
         setTotalPages(Math.max(1, data.totalPages ?? 1))
       })
@@ -164,7 +207,11 @@ export function AlertsPage() {
     try {
       const counts = await runAutomationsNow()
       if (counts.total > 0) {
-        toast.success(t.alerts.checkDone(formatCount(counts.total, lang)))
+        toast.success(
+          lang === "bn"
+            ? `হয়ে গেছে — ${formatCount(counts.total, lang)}টি নতুন সতর্কতা পাওয়া গেছে।`
+            : `Done — ${formatCount(counts.total, lang)} new ${counts.total === 1 ? "alert" : "alerts"} found.`
+        )
       } else {
         toast.info(t.alerts.checkNone)
       }
@@ -182,6 +229,19 @@ export function AlertsPage() {
         title={t.alerts.heading}
         sub={t.alerts.sub}
         action={
+          <div className="flex flex-wrap gap-2">
+          {items?.some((i) => !i.isRead) && (
+            <button
+              type="button"
+              onClick={() => {
+                setItems((prev) => prev?.map((n) => ({ ...n, isRead: true })) ?? prev)
+                markAllNotificationsRead().catch(() => {})
+              }}
+              className={BTN_GHOST}
+            >
+              {t.alerts.markAllRead}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCheckNow}
@@ -194,6 +254,7 @@ export function AlertsPage() {
             />
             {running ? t.alerts.checking : t.alerts.checkNow}
           </button>
+          </div>
         }
       />
 
@@ -263,6 +324,13 @@ function AlertCard({
   const chip = item.level === "urgent" ? URGENT_CHIP : meta.chip
   const data = item.data ?? {}
   const isReport = item.type === "daily_report" || item.type === "monthly_report"
+  // Never show "undefined" — clean the server text, and for low stock
+  // rebuild the product name from the payload when it provides one.
+  const dataRecord = data as Record<string, unknown>
+  const productName = item.type === "low_stock" ? alertProductName(dataRecord) : ""
+  const title = cleanText(item.title, productName) || productName || t.alerts.types[item.type]
+  const body = cleanText(item.body, productName)
+  const customerName = cleanText(dataRecord.customerName)
 
   // Report summary rows — only the numbers the backend actually sent.
   const summaryRows: Array<{ label: string; value: string }> = []
@@ -279,8 +347,31 @@ function AlertCard({
       summaryRows.push({ label: t.alerts.profit, value: formatTaka(data.estimatedProfitPoisha, lang) })
     if (typeof data.salesCount === "number")
       summaryRows.push({ label: t.alerts.salesCount, value: formatCount(data.salesCount, lang) })
-    if (item.type === "monthly_report" && typeof data.totalQuantitySold === "number")
+    // Separated counts when the server sends them — accessories are
+    // never labelled as cylinders.
+    const cylinderSold =
+      typeof dataRecord.cylinderQuantitySold === "number"
+        ? dataRecord.cylinderQuantitySold
+        : typeof dataRecord.cylindersSold === "number"
+          ? dataRecord.cylindersSold
+          : null
+    const accessorySold =
+      typeof dataRecord.accessoryQuantitySold === "number"
+        ? dataRecord.accessoryQuantitySold
+        : typeof dataRecord.accessoriesSold === "number"
+          ? dataRecord.accessoriesSold
+          : null
+    if (item.type === "monthly_report" && cylinderSold !== null) {
+      summaryRows.push({ label: t.alerts.cylindersSold, value: formatCount(cylinderSold, lang) })
+      if (accessorySold !== null && accessorySold > 0) {
+        summaryRows.push({
+          label: lang === "bn" ? "অন্য জিনিস বিক্রি" : "Other items sold",
+          value: formatCount(accessorySold, lang),
+        })
+      }
+    } else if (item.type === "monthly_report" && typeof data.totalQuantitySold === "number") {
       summaryRows.push({ label: t.alerts.cylindersSold, value: formatCount(data.totalQuantitySold, lang) })
+    }
   }
 
   const comparison = item.type === "monthly_report" ? data.comparison : undefined
@@ -315,7 +406,7 @@ function AlertCard({
                 item.isRead ? "font-semibold" : "font-bold"
               )}
             >
-              {item.title}
+              {title}
             </h2>
             {!item.isRead && (
               <span className="inline-flex items-center rounded-full bg-[#b3271e] px-2 py-0.5 text-[10px] font-black tracking-wide text-white uppercase">
@@ -326,7 +417,10 @@ function AlertCard({
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">
             {t.alerts.types[item.type]} · {formatDateTime(item.createdAt, lang)}
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-foreground/85">{item.body}</p>
+          {body && <p className="mt-2 text-sm leading-relaxed text-foreground/85">{body}</p>}
+          {item.type === "due_reminder" && customerName && (
+            <p className="mt-2 text-sm font-semibold">{customerName}</p>
+          )}
 
           {/* Due reminder facts — amount + age in the dealer's words. */}
           {item.type === "due_reminder" &&
@@ -341,15 +435,27 @@ function AlertCard({
                   <span aria-hidden="true"> · </span>
                 )}
                 {typeof data.ageDays === "number" && (
-                  <span>{t.alerts.dueDays(formatCount(data.ageDays, lang))}</span>
+                  <span>
+                    {lang === "bn"
+                      ? `${formatCount(data.ageDays, lang)} দিনের বাকি`
+                      : `${formatCount(data.ageDays, lang)} ${data.ageDays === 1 ? "day" : "days"} due`}
+                  </span>
                 )}
               </p>
             )}
 
-          {/* Low stock fact — how many are left. */}
-          {item.type === "low_stock" && typeof data.totalQty === "number" && (
+          {/* Low stock fact — which product, and how many are left. */}
+          {item.type === "low_stock" && (productName || typeof data.totalQty === "number") && (
             <p className="mt-2 text-sm font-semibold">
-              {t.alerts.stockLeft(formatCount(data.totalQty, lang))}
+              {productName && <span>{productName}</span>}
+              {productName && typeof data.totalQty === "number" && <span aria-hidden="true"> — </span>}
+              {typeof data.totalQty === "number" && (
+                <span>
+                  {lang === "bn"
+                    ? `মাত্র ${formatCount(data.totalQty, lang)}টি বাকি`
+                    : `Only ${formatCount(data.totalQty, lang)} left`}
+                </span>
+              )}
             </p>
           )}
 

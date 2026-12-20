@@ -8,10 +8,13 @@ import { Button } from "@workspace/ui/components/button"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
+import { useSession } from "@/lib/auth-client"
 
 export function EarlyAccessCta() {
   const { t } = useLanguage()
   const c = t.cta
+  const { data: session, isPending } = useSession()
+  const loggedIn = !isPending && Boolean(session?.user)
 
   return (
     <section aria-labelledby="cta-heading" className="border-b border-border bg-muted/40">
@@ -19,7 +22,7 @@ export function EarlyAccessCta() {
         <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm sm:px-12">
           <CylinderMark className="pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.12]" />
           <CylinderMark className="pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.12]" />
-          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{c.label}</p>
+          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{c.label}</p>
           <h2 id="cta-heading" className="mt-3 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {c.heading}
           </h2>
@@ -27,10 +30,10 @@ export function EarlyAccessCta() {
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
               size="lg"
-              className="gh-btn group h-11 bg-[#175c3a] px-6 text-base text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600"
-              render={<Link href="/login" />}
+              className="gh-btn group h-11 bg-[#7c3aed] px-6 text-base text-white hover:bg-[#6d28d9] dark:bg-violet-600 dark:hover:bg-violet-500"
+              render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
             >
-              {c.primary}
+              {loggedIn ? t.nav.dashboard : c.primary}
               <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
             </Button>
             <Button size="lg" variant="outline" className="gh-btn h-11 px-6 text-base" render={<a href="#faq" />}>
@@ -51,7 +54,7 @@ export function Faq() {
     <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="text-center sm:text-left">
-          <p className="text-sm font-bold tracking-wide text-[#175c3a] dark:text-green-400">{t.faq.label}</p>
+          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{t.faq.label}</p>
           <h2 id="faq-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.faq.heading}
           </h2>
@@ -92,8 +95,8 @@ export function SiteFooter() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-lg object-cover" />
               <span className="text-lg font-bold tracking-tight">
-                <span className="text-[#175c3a] dark:text-green-400">Gas</span>
-                <span className="text-[#b3271e] dark:text-red-400">Hisab</span>
+                <span className="text-[#7c3aed] dark:text-emerald-300">Gas</span>
+                <span className="text-[#c026d3] dark:text-fuchsia-300">Hisab</span>
               </span>
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.footer.tagline}</p>
@@ -101,9 +104,9 @@ export function SiteFooter() {
               href="https://wa.me/8801608941748"
               target="_blank"
               rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-2 rounded text-sm font-semibold text-foreground transition-colors hover:text-[#175c3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-green-400"
+              className="mt-4 inline-flex items-center gap-2 rounded text-sm font-semibold text-foreground transition-colors hover:text-[#7c3aed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:text-emerald-300"
             >
-              <MessageCircle className="size-4.5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+              <MessageCircle className="size-4.5 shrink-0 text-[#7c3aed] dark:text-emerald-300" aria-hidden="true" />
               {t.footer.support} · {t.footer.supportNumber}
             </a>
           </div>
@@ -133,7 +136,7 @@ export function SiteFooter() {
             <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
               <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
-              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[1]}</Link></li>
+              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/signup">{t.footer.startLinks[1]}</Link></li>
               <li><a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="#faq">{t.footer.startLinks[2]}</a></li>
             </ul>
           </nav>
@@ -152,8 +155,8 @@ export function SiteFooter() {
           aria-hidden="true"
           className="mt-8 text-center text-[19vw] leading-[0.85] font-black tracking-tight select-none [font-family:var(--font-display)] lg:text-[11rem]"
         >
-          <span className="text-[#175c3a]/10 dark:text-green-400/10">Gas</span>
-          <span className="text-[#b3271e]/10 dark:text-red-400/10">Hisab</span>
+          <span className="text-[#7c3aed]/10 dark:text-emerald-300/10">Gas</span>
+          <span className="text-[#c026d3]/10 dark:text-fuchsia-300/10">Hisab</span>
         </p>
       </div>
     </footer>

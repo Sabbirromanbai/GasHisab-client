@@ -1,12 +1,18 @@
 import type { Metadata, Viewport } from "next"
-import { Archivo, Fraunces, Geist, Geist_Mono, Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google"
+import { Archivo, Fraunces, Geist_Mono, Hind_Siliguri, Inter, Noto_Serif_Bengali } from "next/font/google"
 
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { PwaRegister } from "@/components/pwa-register"
 import { cn } from "@workspace/ui/lib/utils";
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'})
+/* Glass Neon redesign: Inter is the Latin UI face everywhere (dashboard
+   + auth), Hind Siliguri below carries every Bangla glyph. */
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+})
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -128,7 +134,7 @@ export default function RootLayout({
         "antialiased",
         fontMono.variable,
         "font-sans",
-        geist.variable,
+        inter.variable,
         fraunces.variable,
         archivo.variable,
         notoSerifBengali.variable,
@@ -136,7 +142,7 @@ export default function RootLayout({
       )}
     >
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider defaultTheme="dark">{children}</ThemeProvider>
         <PwaRegister />
       </body>
     </html>

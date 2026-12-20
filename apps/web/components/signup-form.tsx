@@ -179,15 +179,16 @@ export function SignupForm() {
     }
   }
 
-  const fieldClass = "h-11"
+  const fieldClass =
+    "h-12 rounded-[14px] border-violet-500/25 bg-white/70 text-base focus-visible:ring-fuchsia-400/50 dark:border-white/15 dark:bg-[rgba(10,4,30,0.45)] dark:text-white dark:placeholder:text-violet-300/50"
 
   return (
-    <div className="rounded-3xl border border-border bg-card p-6 shadow-xl shadow-[#0c3527]/5 sm:p-8 dark:shadow-none">
+    <div>
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive dark:border-rose-400/40 dark:bg-rose-500/10 dark:text-rose-200"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
             <span>{error}</span>
@@ -195,7 +196,7 @@ export function SignupForm() {
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="businessName">{a.businessName}</Label>
+          <Label htmlFor="businessName" className="text-[15px] font-semibold dark:text-violet-100">{a.businessName}</Label>
           <Input
             id="businessName"
             name="businessName"
@@ -212,12 +213,12 @@ export function SignupForm() {
             className={fieldClass}
           />
           {errors.businessName && (
-            <p id="businessName-error" className="text-sm text-destructive" role="alert">{errors.businessName}</p>
+            <p id="businessName-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.businessName}</p>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="ownerName">{a.ownerName}</Label>
+          <Label htmlFor="ownerName" className="text-[15px] font-semibold dark:text-violet-100">{a.ownerName}</Label>
           <Input
             id="ownerName"
             name="ownerName"
@@ -234,13 +235,13 @@ export function SignupForm() {
             className={fieldClass}
           />
           {errors.ownerName && (
-            <p id="ownerName-error" className="text-sm text-destructive" role="alert">{errors.ownerName}</p>
+            <p id="ownerName-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.ownerName}</p>
           )}
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="email">{a.email}</Label>
+            <Label htmlFor="email" className="text-[15px] font-semibold dark:text-violet-100">{a.email}</Label>
             <Input
               id="email"
               name="email"
@@ -257,12 +258,12 @@ export function SignupForm() {
               className={fieldClass}
             />
             {errors.email && (
-              <p id="email-error" className="text-sm text-destructive" role="alert">{errors.email}</p>
+              <p id="email-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.email}</p>
             )}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="mobile">{a.mobile}</Label>
+            <Label htmlFor="mobile" className="text-[15px] font-semibold dark:text-violet-100">{a.mobile}</Label>
             <Input
               id="mobile"
               name="mobile"
@@ -280,13 +281,13 @@ export function SignupForm() {
               className={fieldClass}
             />
             {errors.mobile && (
-              <p id="mobile-error" className="text-sm text-destructive" role="alert">{errors.mobile}</p>
+              <p id="mobile-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.mobile}</p>
             )}
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="password">{a.password}</Label>
+          <Label htmlFor="password" className="text-[15px] font-semibold dark:text-violet-100">{a.password}</Label>
           <div className="relative">
             <Input
               id="password"
@@ -301,30 +302,34 @@ export function SignupForm() {
               placeholder={a.passwordPlaceholder}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? "password-error" : "password-hint"}
-              className={`${fieldClass} pr-11`}
+              className={`${fieldClass} pr-12`}
             />
             <button
               type="button"
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+              className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-violet-500/10 hover:text-violet-600 active:scale-90 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300 dark:hover:text-white"
               onClick={() => setShowPassword((current) => !current)}
               aria-label={showPassword ? a.hidePassword : a.showPassword}
               aria-pressed={showPassword}
               disabled={isSubmitting}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {/* Animated eye: cross-fade, rotate and scale between states. */}
+              <span className="relative block size-5" aria-hidden="true">
+                <Eye className={`absolute inset-0 size-5 transition-all duration-300 ${showPassword ? "scale-50 rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"}`} />
+                <EyeOff className={`absolute inset-0 size-5 transition-all duration-300 ${showPassword ? "scale-100 rotate-0 opacity-100" : "scale-50 -rotate-90 opacity-0"}`} />
+              </span>
             </button>
           </div>
           {errors.password ? (
-            <p id="password-error" className="text-sm text-destructive" role="alert">{errors.password}</p>
+            <p id="password-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.password}</p>
           ) : (
-            <p id="password-hint" className="text-xs text-muted-foreground">
+            <p id="password-hint" className="text-xs text-muted-foreground dark:text-violet-200/70">
               {a.passwordHint}
             </p>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="confirmPassword">{a.confirmPassword}</Label>
+          <Label htmlFor="confirmPassword" className="text-[15px] font-semibold dark:text-violet-100">{a.confirmPassword}</Label>
           <div className="relative">
             <Input
               id="confirmPassword"
@@ -339,33 +344,41 @@ export function SignupForm() {
               placeholder={a.confirmPlaceholder}
               aria-invalid={Boolean(errors.confirmPassword)}
               aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
-              className={`${fieldClass} pr-11`}
+              className={`${fieldClass} pr-12`}
             />
             <button
               type="button"
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+              className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-violet-500/10 hover:text-violet-600 active:scale-90 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300 dark:hover:text-white"
               onClick={() => setShowConfirm((current) => !current)}
               aria-label={showConfirm ? a.hidePassword : a.showPassword}
               aria-pressed={showConfirm}
               disabled={isSubmitting}
             >
-              {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {/* Animated eye: cross-fade, rotate and scale between states. */}
+              <span className="relative block size-5" aria-hidden="true">
+                <Eye className={`absolute inset-0 size-5 transition-all duration-300 ${showConfirm ? "scale-50 rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"}`} />
+                <EyeOff className={`absolute inset-0 size-5 transition-all duration-300 ${showConfirm ? "scale-100 rotate-0 opacity-100" : "scale-50 -rotate-90 opacity-0"}`} />
+              </span>
             </button>
           </div>
           {errors.confirmPassword && (
-            <p id="confirmPassword-error" className="text-sm text-destructive" role="alert">{errors.confirmPassword}</p>
+            <p id="confirmPassword-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.confirmPassword}</p>
           )}
         </div>
+
+        <p className="rounded-full border border-emerald-500/60 bg-emerald-400/15 px-4 py-2 text-center text-sm font-bold text-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.3)] dark:border-emerald-400/60 dark:text-emerald-200">
+          {a.freeNote}
+        </p>
 
         <Button
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="h-12 w-full bg-[#175c3a] text-base font-semibold text-white shadow-lg shadow-[#175c3a]/25 hover:bg-[#12492e] dark:bg-green-700 dark:shadow-green-500/10 dark:hover:bg-green-600"
+          className="h-14 w-full rounded-[15px] bg-gradient-to-r from-[#2563eb] via-[#7c3aed] to-[#e879f9] text-lg font-extrabold text-white shadow-[0_12px_32px_rgba(124,58,237,0.55)] transition-all duration-300 hover:brightness-110 active:scale-[0.98]"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
               {a.submitting}
             </>
           ) : (
@@ -376,16 +389,16 @@ export function SignupForm() {
           )}
         </Button>
 
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+        <p className="text-center text-xs leading-relaxed text-muted-foreground dark:text-violet-200/70">
           {a.pricesNote}
         </p>
       </form>
 
-      <div className="mt-7 border-t border-dashed border-border pt-5 text-center text-sm text-muted-foreground">
+      <div className="mt-7 border-t border-dashed border-violet-500/25 pt-5 text-center text-sm text-muted-foreground dark:border-white/15 dark:text-violet-200/80">
         {a.haveAccount}{" "}
         <Link
           href="/login"
-          className="font-semibold text-[#175c3a] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
+          className="font-bold text-violet-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-emerald-300"
         >
           {a.signIn}
         </Link>

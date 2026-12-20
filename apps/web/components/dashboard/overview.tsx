@@ -6,7 +6,7 @@ import {
   ArrowRight,
   Banknote,
   Check,
-  CircleDollarSign,
+  Clock3,
   HandCoins,
   Info,
   Package,
@@ -16,12 +16,15 @@ import {
   TriangleAlert,
   Truck,
   Users,
+  Wallet,
 } from "lucide-react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Avatar } from "@/components/ui/avatar"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   emptySalesTrend,
+  fetchBusinesses,
   fetchDashboard,
   fetchLowStock,
   fetchProducts,
@@ -31,6 +34,7 @@ import {
   formatTaka,
   type DashboardData,
   type LowStockItem,
+  type Sale,
   type SalesTrendPoint,
 } from "@/lib/api"
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
@@ -142,10 +146,20 @@ function useAnimatedNumber(value: number, durationMs = 950): number {
   return display
 }
 
+/**
+ * Money renders the REAL figure immediately — no count-up. Animating
+ * taka showed fake intermediate amounts (and decimals) that a dealer
+ * could read as his actual balance. Counts below still ease; money
+ * never does. (Name kept so call sites stay unchanged.)
+ */
 function AnimatedTaka({ poisha }: { poisha: number }) {
-  const animated = useAnimatedNumber(poisha)
   const { lang } = useDashboardLanguage()
-  return <>{formatTaka(Math.round(animated), lang)}</>
+  return <>{formatTaka(poisha, lang)}</>
+}
+
+/** English singular/plural without a library: plural(1,"sale") → "1 sale". */
+function pluralEn(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`
 }
 
 function AnimatedCount({ value }: { value: number }) {
@@ -155,9 +169,11 @@ function AnimatedCount({ value }: { value: number }) {
 }
 
 const CARD_SHADOW =
-  "shadow-[0_1px_2px_rgb(12_53_39/0.05),0_14px_34px_-18px_rgb(12_53_39/0.22)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_14px_34px_-18px_rgb(0_0_0/0.7)]"
+  "shadow-[0_18px_44px_-20px_rgb(124_58_237/0.45),inset_0_1px_0_rgb(255_255_255/0.55)] dark:shadow-[0_22px_54px_-22px_rgb(0_0_0/0.8),0_0_28px_-12px_rgb(168_85_247/0.55),inset_0_1px_0_rgb(255_255_255/0.16)]"
 const CARD_SHADOW_HOVER =
-  "hover:shadow-[0_2px_4px_rgb(12_53_39/0.06),0_22px_44px_-18px_rgb(12_53_39/0.32)] dark:hover:shadow-[0_2px_4px_rgb(0_0_0/0.5),0_22px_44px_-18px_rgb(0_0_0/0.85)]"
+  "hover:shadow-[0_24px_54px_-20px_rgb(124_58_237/0.55),inset_0_1px_0_rgb(255_255_255/0.6)] dark:hover:shadow-[0_26px_60px_-22px_rgb(0_0_0/0.85),0_0_36px_-10px_rgb(16_185_129/0.45),inset_0_1px_0_rgb(255_255_255/0.2)]"
+const GLASS_CARD =
+  "border-violet-300/50 bg-[linear-gradient(160deg,rgb(255_255_255/0.92),rgb(245_243_255/0.72))] backdrop-blur-xl dark:border-white/15 dark:bg-[linear-gradient(160deg,rgb(255_255_255/0.11),rgb(255_255_255/0.035))]"
 
 function KpiCard({
   title,
@@ -182,7 +198,8 @@ function KpiCard({
     <div className="ghd-rise" style={{ animationDelay: `${delay}ms` }}>
       <Card
         className={cn(
-          "group relative h-full overflow-hidden rounded-2xl border-border/70 transition-all duration-300 hover:-translate-y-1",
+          "group relative h-full overflow-hidden rounded-[22px] transition-all duration-300 hover:-translate-y-1",
+          GLASS_CARD,
           CARD_SHADOW,
           CARD_SHADOW_HOVER
         )}
@@ -195,7 +212,7 @@ function KpiCard({
           </CardTitle>
           <span
             className={cn(
-              "inline-flex rounded-xl p-2 ring-1 ring-inset ring-current/10 transition-transform duration-300 group-hover:scale-110",
+              "inline-flex rounded-[14px] p-2.5 text-white shadow-lg transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3",
               accent
             )}
           >
@@ -203,7 +220,7 @@ function KpiCard({
           </span>
         </CardHeader>
         <CardContent className="px-5 pb-5">
-          <div className="text-[28px] leading-none font-black tracking-tight tabular-nums">
+          <div className="text-[32px] leading-none font-black tracking-tight tabular-nums">
             {format === "taka" ? <AnimatedTaka poisha={rawValue} /> : <AnimatedCount value={rawValue} />}
           </div>
           <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{sub}</p>
@@ -319,31 +336,39 @@ function UnavailableState({ onRetry }: { onRetry: () => void }) {
 }
 
 const STOCK_BUCKETS = [
-  { key: "fullQty", labelKey: "full", bar: "bg-[#175c3a] dark:bg-green-500", text: "text-[#175c3a] dark:text-green-400", anim: "ghd-bar" },
-  { key: "emptyQty", labelKey: "empty", bar: "bg-[#e9a13b]", text: "text-[#9a6a14] dark:text-amber-300", anim: "ghd-bar-2" },
-  { key: "damagedQty", labelKey: "damaged", bar: "bg-[#b3271e] dark:bg-red-500", text: "text-[#b3271e] dark:text-red-400", anim: "ghd-bar-3" },
-  { key: "rejectedQty", labelKey: "rejected", bar: "bg-[#7a1610] dark:bg-red-800", text: "text-[#7a1610] dark:text-red-300", anim: "ghd-bar-4" },
+  { key: "fullQty", labelKey: "full", bar: "bg-gradient-to-r from-emerald-500 to-green-400", text: "text-emerald-700 dark:text-emerald-300", anim: "ghd-bar" },
+  { key: "emptyQty", labelKey: "empty", bar: "bg-gradient-to-r from-amber-500 to-yellow-400", text: "text-amber-700 dark:text-amber-300", anim: "ghd-bar-2" },
+  { key: "damagedQty", labelKey: "damaged", bar: "bg-gradient-to-r from-rose-500 to-red-500", text: "text-rose-700 dark:text-rose-300", anim: "ghd-bar-3" },
+  { key: "rejectedQty", labelKey: "rejected", bar: "bg-gradient-to-r from-violet-500 to-fuchsia-400", text: "text-violet-700 dark:text-violet-300", anim: "ghd-bar-4" },
 ] as const
 
 function StockPanel({ data }: { data: DashboardData }) {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
+  // Bangla-first labels (i18n.ts is shared; these dealer words lead).
+  const stockTitle = lang === "bn" ? t.overview.stock.title : "গোডাউন স্টক / Godown stock"
+  const bucketLabel = (labelKey: string) =>
+    labelKey === "empty"
+      ? lang === "bn"
+        ? "খালি বোতল"
+        : "খালি বোতল / Empty bottles"
+      : t.overview.stock[labelKey as "full" | "damaged" | "rejected"]
   const max = Math.max(1, ...STOCK_BUCKETS.map((b) => data.stock[b.key]), data.stock.newQty)
   return (
-    <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
+    <Card className={cn("h-full rounded-[22px]", GLASS_CARD, CARD_SHADOW)}>
       <CardHeader className="px-5 pt-5">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
-          <span className="inline-flex rounded-xl bg-[#175c3a]/10 p-2 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/10 dark:bg-green-400/10 dark:text-green-400">
+          <span className="inline-flex rounded-[14px] bg-gradient-to-br from-violet-500 to-violet-700 p-2.5 text-white shadow-[0_8px_20px_rgb(147_51_234/0.45)]">
             <Package className="h-4 w-4" aria-hidden="true" />
           </span>
-          {t.overview.stock.title}
+          {stockTitle}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-5 px-5 pb-5">
         {STOCK_BUCKETS.map((bucket) => (
           <div key={bucket.key}>
             <div className="flex items-baseline justify-between text-sm">
-              <span className="font-medium text-foreground/85">{t.overview.stock[bucket.labelKey]}</span>
-              <span className={cn("text-base font-black tabular-nums", bucket.text)}>
+              <span className="font-bold text-foreground/85">{bucketLabel(bucket.labelKey)}</span>
+              <span className={cn("text-[26px] leading-none font-black tabular-nums", bucket.text)}>
                 <AnimatedCount value={data.stock[bucket.key]} />
               </span>
             </div>
@@ -358,16 +383,16 @@ function StockPanel({ data }: { data: DashboardData }) {
 
         {/* New-cylinder stock is a different business — it gets its own panel,
             in the deep bottle green of the brand, never merged into the bars. */}
-        <div className="ghd-sidebar-texture relative overflow-hidden rounded-2xl bg-[#0c3527] px-5 py-4 text-[#f3efe6] shadow-[0_16px_30px_-16px_rgb(12_53_39/0.65)] dark:bg-[#0a281c] dark:ring-1 dark:ring-white/10">
+        <div className="relative overflow-hidden rounded-[20px] bg-[linear-gradient(135deg,#0ea5e9,#2563eb_55%,#7c3aed)] px-5 py-4 text-white shadow-[0_18px_36px_-16px_rgb(37_99_235/0.7)] ring-1 ring-white/25">
           <div className="relative flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <CylinderMark className="h-11 w-7 shrink-0" />
               <div>
                 <p className="text-sm font-bold">{t.overview.stock.newTitle}</p>
-                <p className="text-xs text-[#b9cdc2]">{t.overview.stock.newSub}</p>
+                <p className="text-xs text-sky-100">{t.overview.stock.newSub}</p>
               </div>
             </div>
-            <span className="text-[26px] leading-none font-black tabular-nums text-[#e9a13b]">
+            <span className="text-[34px] leading-none font-black tabular-nums text-white drop-shadow">
               <AnimatedCount value={data.stock.newQty} />
             </span>
           </div>
@@ -375,7 +400,7 @@ function StockPanel({ data }: { data: DashboardData }) {
 
         <Link
           href="/dashboard/stock"
-          className="group inline-flex items-center gap-1.5 text-sm font-semibold text-[#175c3a] focus-visible:outline-2 focus-visible:outline-ring dark:text-green-400"
+          className="group inline-flex items-center gap-1.5 text-sm font-bold text-violet-700 focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-300"
         >
           {t.overview.stock.open}
           <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
@@ -399,7 +424,7 @@ function MoneyRow({
   return (
     <div className="-mx-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors duration-200 hover:bg-accent/70">
       <dt className="flex items-center gap-2.5 text-sm">
-        <span className="inline-flex rounded-lg bg-muted p-1.5 text-muted-foreground">
+        <span className="inline-flex rounded-[10px] bg-gradient-to-br from-violet-500/15 to-emerald-500/15 p-1.5 text-violet-700 ring-1 ring-inset ring-violet-500/20 dark:text-violet-300">
           <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
         {label}
@@ -414,11 +439,20 @@ function MoneyRow({
 function MoneyPanel({ data }: { data: DashboardData }) {
   const { customerDue, supplierDue, month } = data
   const { lang, t } = useDashboardLanguage()
+  const customerDueLabel =
+    lang === "bn" ? t.overview.money.customerDueRow : "বাকি / Customer due outstanding"
+  const customersSalesLine =
+    lang === "bn"
+      ? t.overview.money.customersSalesLine(
+          formatCount(customerDue.customersWithDue, lang),
+          formatCount(customerDue.salesWithDue, lang)
+        )
+      : `${pluralEn(customerDue.customersWithDue, "customer")} · ${pluralEn(customerDue.salesWithDue, "sale")} with due`
   return (
-    <Card className={cn("h-full rounded-2xl border-border/70", CARD_SHADOW)}>
+    <Card className={cn("h-full rounded-[22px]", GLASS_CARD, CARD_SHADOW)}>
       <CardHeader className="px-5 pt-5">
         <CardTitle className="flex items-center gap-2.5 text-base font-bold tracking-tight">
-          <span className="inline-flex rounded-xl bg-[#b3271e]/10 p-2 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/10 dark:bg-red-400/10 dark:text-red-400">
+          <span className="inline-flex rounded-[14px] bg-gradient-to-br from-rose-400 to-rose-700 p-2.5 text-white shadow-[0_8px_20px_rgb(244_63_94/0.42)]">
             <HandCoins className="h-4 w-4" aria-hidden="true" />
           </span>
           {t.overview.money.title}
@@ -430,14 +464,9 @@ function MoneyPanel({ data }: { data: DashboardData }) {
             {t.overview.money.customersOweYou}
           </p>
           <dl className="mt-2">
-            <MoneyRow icon={Users} label={t.overview.money.customerDueRow} value={customerDue.outstandingDuePoisha} />
+            <MoneyRow icon={Users} label={customerDueLabel} value={customerDue.outstandingDuePoisha} />
           </dl>
-          <p className="mt-1 px-0 text-xs text-muted-foreground">
-            {t.overview.money.customersSalesLine(
-              formatCount(customerDue.customersWithDue, lang),
-              formatCount(customerDue.salesWithDue, lang)
-            )}
-          </p>
+          <p className="mt-1 px-0 text-xs text-muted-foreground">{customersSalesLine}</p>
         </div>
 
         <div className="border-t border-dashed border-border pt-4">
@@ -460,13 +489,13 @@ function MoneyPanel({ data }: { data: DashboardData }) {
               icon={Banknote}
               label={t.overview.money.moneyIn}
               value={month.incomePoisha}
-              tone="text-[#175c3a] dark:text-green-400"
+              tone="text-emerald-700 dark:text-emerald-300"
             />
             <MoneyRow
               icon={HandCoins}
               label={t.overview.money.moneyOut}
               value={month.outflowPoisha}
-              tone="text-[#b3271e] dark:text-red-400"
+              tone="text-rose-700 dark:text-rose-300"
             />
           </dl>
           <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border px-0 pt-3">
@@ -539,27 +568,27 @@ function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: nu
   const showFirstRun = stepStates !== null && stepStates.some((step) => !step.done)
 
   const actionClass =
-    "flex h-14 items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-black shadow-sm transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0"
+    "flex h-14 items-center justify-center gap-2 rounded-[18px] px-4 text-[15px] font-black ring-1 ring-white/25 transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0"
 
   return (
     <div className="space-y-4">
       <div className="ghd-rise grid grid-cols-3 gap-3" style={{ animationDelay: "40ms" }}>
-        <Link href="/dashboard/sales" className={cn(actionClass, "bg-[#175c3a] text-white hover:bg-[#12492e] dark:bg-green-700 dark:hover:bg-green-600")}>
+        <Link href="/dashboard/sales" className={cn(actionClass, "bg-gradient-to-br from-violet-500 to-violet-700 text-white shadow-[0_12px_28px_-10px_rgb(124_58_237/0.7)] hover:brightness-110")}>
           <Plus className="size-5" aria-hidden="true" />
           {t.overview.quick.sale}
         </Link>
-        <Link href="/dashboard/purchases" className={cn(actionClass, "bg-[#1d4ed8] text-white hover:bg-[#1e40af] dark:bg-blue-700 dark:hover:bg-blue-600")}>
+        <Link href="/dashboard/purchases" className={cn(actionClass, "bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-[0_12px_28px_-10px_rgb(37_99_235/0.7)] hover:brightness-110")}>
           <Truck className="size-5" aria-hidden="true" />
           {t.overview.quick.purchase}
         </Link>
-        <Link href="/dashboard/customers" className={cn(actionClass, "bg-[#e9a13b] text-[#3d2703] hover:bg-[#d99426]")}>
+        <Link href="/dashboard/customers" className={cn(actionClass, "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_12px_28px_-10px_rgb(16_185_129/0.7)] hover:brightness-110")}>
           <HandCoins className="size-5" aria-hidden="true" />
           {t.overview.quick.due}
         </Link>
       </div>
 
       {showFirstRun && stepStates && (
-        <div className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)} style={{ animationDelay: "80ms" }}>
+        <div className={cn("ghd-rise rounded-[22px] p-5", GLASS_CARD, CARD_SHADOW)} style={{ animationDelay: "80ms" }}>
           <p className="text-base font-black tracking-tight">{t.overview.firstRun.title}</p>
           <ol className="mt-3 space-y-2">
             {stepStates.map((step, i) => (
@@ -571,7 +600,7 @@ function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: nu
                   <span
                     className={cn(
                       "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black",
-                      step.done ? "bg-[#175c3a] text-white dark:bg-green-600" : "bg-muted text-muted-foreground"
+                      step.done ? "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white" : "bg-muted text-muted-foreground"
                     )}
                   >
                     {step.done ? <Check className="size-4" aria-hidden="true" /> : formatCount(i + 1, lang)}
@@ -601,10 +630,12 @@ function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: nu
               <li key={item.productId}>
                 {item.sellable <= 0
                   ? t.overview.lowStock.out(`${item.brand} ${item.cylinderSizeKg}kg`)
-                  : t.overview.lowStock.line(
-                      `${item.brand} ${item.cylinderSizeKg}kg`,
-                      formatCount(item.sellable, lang)
-                    )}
+                  : lang === "en" && item.sellable === 1
+                    ? `${item.brand} ${item.cylinderSizeKg}kg — only 1 full cylinder left`
+                    : t.overview.lowStock.line(
+                        `${item.brand} ${item.cylinderSizeKg}kg`,
+                        formatCount(item.sellable, lang)
+                      )}
               </li>
             ))}
           </ul>
@@ -618,6 +649,92 @@ function HomeActions({ data, reloadTick }: { data: DashboardData; reloadTick: nu
         </div>
       )}
     </div>
+  )
+}
+
+
+/** Recent activity — the dealer's latest real sales (existing fetchSales
+ *  contract, newest first). Degrades to an honest empty line on failure;
+ *  never invents a customer or an amount. */
+function RecentActivity({ reloadTick }: { reloadTick: number }) {
+  const { lang } = useDashboardLanguage()
+  const [sales, setSales] = React.useState<Sale[] | null>(null)
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchSales({ signal: controller.signal })
+      .then((rows) => {
+        if (!controller.signal.aborted)
+          setSales(
+            [...rows]
+              .filter((row) => row.status !== "cancelled")
+              .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
+              .slice(0, 5)
+          )
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSales([])
+      })
+    return () => controller.abort()
+  }, [reloadTick])
+  const avatars = [
+    "from-violet-500 to-violet-700",
+    "from-amber-500 to-orange-600",
+    "from-emerald-500 to-emerald-700",
+    "from-sky-500 to-blue-700",
+    "from-rose-400 to-rose-700",
+  ]
+  return (
+    <section className={cn("ghd-rise rounded-[22px] p-5", GLASS_CARD, CARD_SHADOW)} style={{ animationDelay: "320ms" }}>
+      <h2 className="flex items-center gap-2.5 text-base font-black tracking-tight">
+        <span className="inline-flex rounded-[14px] bg-gradient-to-br from-sky-500 to-blue-700 p-2.5 text-white shadow-[0_8px_20px_rgb(14_165_233/0.45)]">
+          <Clock3 className="h-4 w-4" aria-hidden="true" />
+        </span>
+        {lang === "bn" ? "সাম্প্রতিক কাজ" : "সাম্প্রতিক কাজ / Recent activity"}
+      </h2>
+      {sales === null ? (
+        <div className="mt-4 space-y-3" aria-busy="true">
+          {[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-12 w-full rounded-2xl" />)}
+        </div>
+      ) : sales.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {lang === "bn" ? "এখনো কোনো বিক্রি লেখা হয়নি।" : "No sales recorded yet."}
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-violet-500/10">
+          {sales.map((sale, i) => {
+            const name = sale.customerName?.trim() || sale.invoiceNumber
+            const itemText = sale.items
+              .map((item) =>
+                item.brand
+                  ? `${item.brand} ${item.cylinderSizeKg ?? ""}kg × ${formatCount(item.quantity, lang)}`
+                  : `${item.name ?? ""} × ${formatCount(item.quantity, lang)}`
+              )
+              .join(" · ")
+            return (
+              <li key={sale._id} className="ghd-rise flex items-center gap-3 py-3" style={{ animationDelay: `${i * 70}ms` }}>
+                <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br text-base font-black text-white shadow-lg", avatars[i % avatars.length])} aria-hidden="true">
+                  {name.charAt(0)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-black">{name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {itemText} · {new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(sale.createdAt))}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-black tabular-nums"><AnimatedTaka poisha={sale.total} /></span>
+                  <span className={cn("block text-xs font-bold", sale.dueAmount > 0 ? "text-rose-600 dark:text-rose-300" : "text-emerald-600 dark:text-emerald-300")}>
+                    {sale.dueAmount > 0
+                      ? `${lang === "bn" ? "বাকি" : "Due"} ${formatTaka(sale.dueAmount, lang)}`
+                      : lang === "bn" ? "টাকা পেয়েছি" : "Paid"}
+                  </span>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -647,6 +764,17 @@ export function DashboardOverview() {
   React.useEffect(() => {
     setBand(greetingBand(new Date()))
   }, [])
+  const [shopName, setShopName] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchBusinesses(controller.signal)
+      .then((businesses) => {
+        if (!controller.signal.aborted) setShopName(businesses[0]?.name ?? null)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+  const userImage = (session?.user as { image?: string | null } | undefined)?.image
   const fullName = (session?.user as { name?: string } | undefined)?.name?.trim()
   const firstName = fullName ? fullName.split(/\s+/)[0] : undefined
   const greeting = band ? t.overview.greeting[band] : null
@@ -671,35 +799,89 @@ export function DashboardOverview() {
     }
   }, [state.status, toast, t])
 
+  // Today's-sales card: the total includes accessories, so the title
+  // must not claim "new cylinders" only. When the API sends the
+  // optional cylinder/accessory split, show it; older payloads without
+  // those fields fall back to the combined sale count.
+  const salesKpi = (data: DashboardData) => {
+    const sales = data.today.sales
+    const cylinderQty = sales.cylinderQuantity ?? sales.cylinderCount
+    const accessoryQty = sales.accessoryQuantity ?? sales.accessoryCount
+    const paid = formatTaka(sales.paidPoisha, lang)
+    const due = formatTaka(sales.duePoisha, lang)
+    let countPart: string
+    if (cylinderQty !== undefined || accessoryQty !== undefined) {
+      const parts: string[] = []
+      if (cylinderQty !== undefined)
+        parts.push(
+          lang === "bn"
+            ? `${formatCount(cylinderQty, lang)}টি সিলিন্ডার`
+            : pluralEn(cylinderQty, "cylinder")
+        )
+      if (accessoryQty !== undefined && accessoryQty > 0)
+        parts.push(
+          lang === "bn"
+            ? `${formatCount(accessoryQty, lang)}টি অ্যাক্সেসরি`
+            : pluralEn(accessoryQty, "accessory").replace("accessorys", "accessories")
+        )
+      countPart = parts.join(" · ")
+    } else {
+      countPart =
+        lang === "bn" ? `${formatCount(sales.count, lang)}টি বিক্রি` : pluralEn(sales.count, "sale")
+    }
+    return lang === "bn"
+      ? `${countPart} · ${paid} আদায় হয়েছে · ${due} বাকি`
+      : `${countPart} · ${paid} collected · ${due} বাকি / due`
+  }
+  const refillSub = (data: DashboardData) =>
+    lang === "bn"
+      ? t.overview.kpi.refillSub(
+          formatCount(data.today.refill.receiptCount, lang),
+          formatTaka(data.today.refill.chargePoisha, lang),
+          formatCount(data.today.refill.dispatchedQty, lang)
+        )
+      : `${pluralEn(data.today.refill.receiptCount, "plant receipt")} · charge ${formatTaka(data.today.refill.chargePoisha, lang)} · ${pluralEn(data.today.refill.dispatchedQty, "খালি বোতল / empty bottle")} sent`
+  const customerDueSub = (data: DashboardData) =>
+    lang === "bn"
+      ? t.overview.kpi.customerDueSub(
+          formatCount(data.customerDue.customersWithDue, lang),
+          formatCount(data.customerDue.salesWithDue, lang)
+        )
+      : `${pluralEn(data.customerDue.customersWithDue, "customer")} with বাকি / due across ${pluralEn(data.customerDue.salesWithDue, "sale")}`
+
   return (
     <div className="space-y-6">
       {/* One-time congratulations when a payment activates/extends the
           plan (self-checking; renders nothing otherwise). */}
       <SubscriptionCelebration />
-      <div className="ghd-rise flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-bold tracking-[0.16em] text-[#b3271e] uppercase dark:text-red-400">
+      <div className={cn("ghd-rise flex items-center gap-3.5 rounded-[22px] p-4", GLASS_CARD, CARD_SHADOW)}>
+        <span className="shrink-0 rounded-full bg-[conic-gradient(from_210deg,#a855f7,#10b981,#e879f9,#a855f7)] p-[2.5px] shadow-[0_10px_26px_rgb(124_58_237/0.5)]">
+          <Avatar
+            key={userImage ?? "no-photo"}
+            className="size-14 bg-gradient-to-br from-violet-700 to-emerald-700 text-lg font-black text-white [&_span]:text-white"
+            src={userImage || undefined}
+            fallback={(fullName ?? "?").split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join("")}
+            alt={fullName || t.topbar.avatarAlt}
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold tracking-[0.14em] text-violet-600 uppercase dark:text-violet-300">
             {todayLabel(lang)}
           </p>
-          <h1 className="mt-1.5 text-[32px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
-            {greeting
-              ? `${greeting}${firstName ? `, ${firstName}` : ""}`
-              : t.overview.heading}
+          <h1 className="truncate text-[22px] leading-tight font-black tracking-tight [font-family:var(--font-display)]">
+            {greeting ? `${greeting}${firstName ? `, ${firstName}` : ""}` : fullName || t.overview.heading}
           </h1>
-          <p className="mt-1 text-muted-foreground">
-            {greeting ? t.overview.greeting.welcomeBack : t.overview.sub}
+          <p className="truncate text-sm font-semibold text-muted-foreground">
+            {shopName || (greeting ? t.overview.greeting.welcomeBack : t.overview.sub)}
           </p>
         </div>
         <button
           type="button"
           onClick={reload}
-          className="inline-flex h-10 w-fit items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-br from-violet-500 to-emerald-500 px-4 text-sm font-bold text-white shadow-[0_10px_24px_-8px_rgb(124_58_237/0.7)] ring-1 ring-white/30 transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-ring active:translate-y-0"
         >
-          <RefreshCw
-            className={cn("size-4", state.status === "loading" && "animate-spin")}
-            aria-hidden="true"
-          />
-          {t.overview.refresh}
+          <RefreshCw className={cn("size-4", state.status === "loading" && "animate-spin")} aria-hidden="true" />
+          <span className="hidden sm:inline">{t.overview.refresh}</span>
         </button>
       </div>
 
@@ -707,62 +889,80 @@ export function DashboardOverview() {
       {state.status === "unavailable" && <UnavailableState onRetry={reload} />}
       {state.status === "ready" && (
         <>
+          {/* Hero: today's sales, big — the one number the dealer opens
+              the app for. Real totalPoisha only; no invented trend %. */}
+          <section className="ghd-rise relative overflow-hidden rounded-[26px] bg-[radial-gradient(120%_150%_at_8%_0%,rgb(232_121_249/0.5),transparent_52%),radial-gradient(110%_140%_at_96%_12%,rgb(16_185_129/0.5),transparent_55%),linear-gradient(135deg,rgb(109_40_217/0.92),rgb(30_27_75/0.96)_58%,rgb(6_78_59/0.92))] px-6 py-6 text-white shadow-[0_30px_70px_-24px_rgb(76_29_149/0.75)] ring-1 ring-white/25" style={{ animationDelay: "60ms" }}>
+            <p className="flex items-center gap-2 text-[13px] font-bold tracking-[0.14em] text-violet-200 uppercase">
+              <span className="size-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_12px_rgb(52_211_153/0.9)]" aria-hidden="true" />
+              আজকের বিক্রি / Today&apos;s sales
+            </p>
+            <p className="mt-2 text-[52px] leading-none font-black tracking-tight tabular-nums drop-shadow-[0_6px_24px_rgb(0_0_0/0.45)]">
+              <AnimatedTaka poisha={state.data.today.sales.totalPoisha} />
+            </p>
+            <p className="mt-3 text-sm font-semibold text-emerald-200">{salesKpi(state.data)}</p>
+            <p className="mt-1 text-xs font-medium text-violet-200/90">
+              {t.overview.kpi.refillTitle}: <AnimatedCount value={state.data.today.refill.cylindersReceived} /> · {refillSub(state.data)}
+            </p>
+          </section>
+
           <HomeActions data={state.data} reloadTick={reloadTick} />
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+
+          {/* No all-buttons tile grid (Sabbir's locked rule): only the
+              four numbers a dealer checks at a glance. */}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <KpiCard
-              title={t.overview.kpi.salesTitle}
-              rawValue={state.data.today.sales.totalPoisha}
+              title={lang === "bn" ? "হাতে টাকা (আজ আদায়)" : "হাতে টাকা / Collected today"}
+              rawValue={state.data.today.sales.paidPoisha}
               format="taka"
-              sub={t.overview.kpi.salesSub(
-                formatCount(state.data.today.sales.count, lang),
-                formatTaka(state.data.today.sales.paidPoisha, lang),
-                formatTaka(state.data.today.sales.duePoisha, lang)
-              )}
-              icon={CircleDollarSign}
-              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
-              barClass="bg-[#175c3a] dark:bg-green-500"
+              sub={lang === "bn" ? "আজকের বিক্রি থেকে আদায়" : "Collected from today's sales"}
+              icon={Wallet}
+              accent="bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-[0_8px_20px_rgb(16_185_129/0.45)]"
+              barClass="bg-gradient-to-r from-emerald-500 to-green-400"
               delay={0}
             />
             <KpiCard
-              title={t.overview.kpi.refillTitle}
-              rawValue={state.data.today.refill.cylindersReceived}
-              format="count"
-              sub={t.overview.kpi.refillSub(
-                formatCount(state.data.today.refill.receiptCount, lang),
-                formatTaka(state.data.today.refill.chargePoisha, lang),
-                formatCount(state.data.today.refill.dispatchedQty, lang)
-              )}
-              icon={Repeat}
-              accent="bg-[#e9a13b]/15 text-[#9a6a14] dark:text-amber-300"
-              barClass="bg-[#e9a13b]"
+              title={lang === "bn" ? "বাকি পাবো" : "বাকি পাবো / Due to collect"}
+              rawValue={state.data.customerDue.outstandingDuePoisha}
+              format="taka"
+              sub={customerDueSub(state.data)}
+              icon={Clock3}
+              accent="bg-gradient-to-br from-rose-400 to-rose-700 shadow-[0_8px_20px_rgb(244_63_94/0.42)]"
+              barClass="bg-gradient-to-r from-rose-500 to-red-500"
               delay={90}
             />
             <KpiCard
-              title={t.overview.kpi.customerDueTitle}
-              rawValue={state.data.customerDue.outstandingDuePoisha}
-              format="taka"
-              sub={t.overview.kpi.customerDueSub(
-                formatCount(state.data.customerDue.customersWithDue, lang),
-                formatCount(state.data.customerDue.salesWithDue, lang)
-              )}
-              icon={Users}
-              accent="bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-400"
-              barClass="bg-[#b3271e] dark:bg-red-500"
+              title={lang === "bn" ? "ভরা সিলিন্ডার (Full)" : "ভরা / Full stock"}
+              rawValue={state.data.stock.fullQty}
+              format="count"
+              sub={lang === "bn" ? "বিক্রির জন্য তৈরি" : "Ready to sell"}
+              icon={Package}
+              accent="bg-gradient-to-br from-violet-500 to-violet-700 shadow-[0_8px_20px_rgb(147_51_234/0.45)]"
+              barClass="bg-gradient-to-r from-violet-500 to-fuchsia-400"
               delay={180}
             />
             <KpiCard
-              title={t.overview.kpi.monthNetTitle}
-              rawValue={state.data.month.netPoisha}
-              format="taka"
-              sub={t.overview.kpi.monthNetSub(
-                formatTaka(state.data.month.incomePoisha, lang),
-                formatTaka(state.data.month.outflowPoisha, lang)
-              )}
-              icon={Banknote}
-              accent="bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-400"
-              barClass="bg-[#175c3a] dark:bg-green-500"
+              title={lang === "bn" ? "খালি বোতল (Empty)" : "খালি বোতল / Empty"}
+              rawValue={state.data.stock.emptyQty}
+              format="count"
+              sub={lang === "bn" ? "প্ল্যান্টে পাঠানোর জন্য" : "Waiting for refill"}
+              icon={Repeat}
+              accent="bg-gradient-to-br from-amber-500 to-orange-600 shadow-[0_8px_20px_rgb(245_158_11/0.42)]"
+              barClass="bg-gradient-to-r from-amber-500 to-yellow-400"
               delay={270}
             />
+          </div>
+
+          {/* Month net kept from the old KPI row — one slim glass strip,
+              same real fields, no extra tile grid. */}
+          <div className={cn("ghd-rise flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[20px] px-5 py-3.5", GLASS_CARD, CARD_SHADOW)} style={{ animationDelay: "300ms" }}>
+            <span className="inline-flex rounded-[12px] bg-gradient-to-br from-sky-500 to-blue-700 p-2 text-white shadow-[0_8px_20px_rgb(14_165_233/0.42)]">
+              <Banknote className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-bold">{t.overview.kpi.monthNetTitle}</span>
+            <span className="text-xl font-black tabular-nums"><AnimatedTaka poisha={state.data.month.netPoisha} /></span>
+            <span className="text-xs text-muted-foreground">
+              {t.overview.kpi.monthNetSub(formatTaka(state.data.month.incomePoisha, lang), formatTaka(state.data.month.outflowPoisha, lang))}
+            </span>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-7">
@@ -785,6 +985,8 @@ export function DashboardOverview() {
               <MoneyPanel data={state.data} />
             </div>
           </div>
+
+          <RecentActivity reloadTick={reloadTick} />
         </>
       )}
     </div>

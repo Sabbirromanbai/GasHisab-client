@@ -8,13 +8,16 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   createPurchase,
   fetchBrands,
+  fetchCurrentStockAll,
   fetchProducts,
   fetchReport,
-  fetchSuppliers,
+  fetchAllSuppliers,
   formatCount,
   formatTaka,
+  clearPersistedIdempotencyAttempt,
   LOW_STOCK_THRESHOLD,
   newIdempotencyKey,
+  persistedIdempotencyAttempt,
   PAYMENT_METHODS,
   poishaToTakaInput,
   recordOpeningStock,
@@ -26,13 +29,14 @@ import {
   type StockAdjustmentBucket,
   type StockMovementRow,
   type StockRow,
-  type StockTotals,
   type Supplier,
 } from "@/lib/api"
 import { apiErrorMessage } from "@/lib/errors"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { useBusinessRole } from "./business-role"
 import { SupplierForm } from "./supplier-form"
+import { BrandLogo } from "./brand-logo"
 import {
   BTN_GHOST,
   BTN_PRIMARY,
@@ -43,6 +47,7 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   SELECT_CLASS,
   Sheet,
@@ -53,38 +58,54 @@ import {
   useApiData,
 } from "./ui-bits"
 
-const BUCKET_STYLE: Record<string, { bar: string; text: string; badge: string }> = {
+/**
+ * Bucket colours — ONE meaning everywhere, dealer reads at a glance:
+ * Full = green, Empty = yellow/amber, Damaged = red, New = blue,
+ * Rejected = violet. Gradient chips with white text, big numbers.
+ */
+const BUCKET_STYLE: Record<
+  string,
+  { bar: string; text: string; badge: string; tile: string; glow: string }
+> = {
   newQty: {
-    bar: "bg-[#0c3527] dark:bg-emerald-600",
-    text: "text-[#0c3527] dark:text-emerald-300",
-    badge:
-      "bg-emerald-700 text-white ring-1 ring-inset ring-emerald-900/30 dark:bg-emerald-500 dark:text-emerald-950 dark:ring-emerald-200/40",
+    bar: "bg-gradient-to-r from-sky-500 to-blue-600",
+    text: "text-blue-700 dark:text-sky-300",
+    badge: "bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-[0_6px_16px_rgb(37_99_235/0.45)]",
+    tile: "bg-sky-500/[0.07] ring-sky-500/25 dark:bg-sky-400/[0.06] dark:ring-sky-400/25",
+    glow: "shadow-[0_10px_24px_-12px_rgb(37_99_235/0.55)]",
   },
   fullQty: {
-    bar: "bg-[#175c3a] dark:bg-green-500",
-    text: "text-[#175c3a] dark:text-green-400",
-    badge:
-      "bg-[#175c3a]/10 text-[#175c3a] ring-1 ring-inset ring-[#175c3a]/30 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/30",
+    bar: "bg-gradient-to-r from-emerald-500 to-green-400",
+    text: "text-emerald-700 dark:text-emerald-300",
+    badge: "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_6px_16px_rgb(16_185_129/0.45)]",
+    tile: "bg-emerald-500/[0.07] ring-emerald-500/25 dark:bg-emerald-400/[0.06] dark:ring-emerald-400/25",
+    glow: "shadow-[0_10px_24px_-12px_rgb(16_185_129/0.55)]",
   },
   emptyQty: {
-    bar: "bg-[#e9a13b]",
-    text: "text-[#9a6a14] dark:text-amber-300",
-    badge:
-      "bg-[#e9a13b]/15 text-[#9a6a14] ring-1 ring-inset ring-[#e9a13b]/45 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
+    bar: "bg-gradient-to-r from-amber-500 to-yellow-400",
+    text: "text-amber-700 dark:text-amber-300",
+    badge: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-[0_6px_16px_rgb(245_158_11/0.45)]",
+    tile: "bg-amber-500/[0.08] ring-amber-500/30 dark:bg-amber-400/[0.06] dark:ring-amber-400/25",
+    glow: "shadow-[0_10px_24px_-12px_rgb(245_158_11/0.55)]",
   },
   damagedQty: {
-    bar: "bg-[#b3271e] dark:bg-red-500",
-    text: "text-[#b3271e] dark:text-red-400",
-    badge:
-      "bg-[#b3271e]/10 text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/30 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/30",
+    bar: "bg-gradient-to-r from-rose-500 to-red-500",
+    text: "text-rose-700 dark:text-rose-300",
+    badge: "bg-gradient-to-br from-rose-400 to-rose-700 text-white shadow-[0_6px_16px_rgb(244_63_94/0.45)]",
+    tile: "bg-rose-500/[0.07] ring-rose-500/25 dark:bg-rose-400/[0.06] dark:ring-rose-400/25",
+    glow: "shadow-[0_10px_24px_-12px_rgb(244_63_94/0.55)]",
   },
   rejectedQty: {
-    bar: "bg-[#7a1610] dark:bg-red-800",
-    text: "text-[#7a1610] dark:text-red-300",
-    badge:
-      "bg-purple-700/10 text-purple-900 ring-1 ring-inset ring-purple-700/30 dark:bg-purple-400/10 dark:text-purple-300 dark:ring-purple-400/30",
+    bar: "bg-gradient-to-r from-violet-500 to-fuchsia-400",
+    text: "text-violet-700 dark:text-violet-300",
+    badge: "bg-gradient-to-br from-violet-500 to-violet-700 text-white shadow-[0_6px_16px_rgb(147_51_234/0.45)]",
+    tile: "bg-violet-500/[0.07] ring-violet-500/25 dark:bg-violet-400/[0.06] dark:ring-violet-400/25",
+    glow: "shadow-[0_10px_24px_-12px_rgb(147_51_234/0.55)]",
   },
 }
+
+const GLASS_CARD =
+  "border-violet-300/50 bg-[linear-gradient(160deg,rgb(255_255_255/0.92),rgb(245_243_255/0.72))] backdrop-blur-xl dark:border-white/15 dark:bg-[linear-gradient(160deg,rgb(255_255_255/0.11),rgb(255_255_255/0.035))]"
 
 /** Movement rows carry the plain bucket key ("new", "full", …). */
 const BUCKET_BADGE_BY_LABEL: Record<string, string> = {
@@ -93,15 +114,17 @@ const BUCKET_BADGE_BY_LABEL: Record<string, string> = {
   empty: BUCKET_STYLE.emptyQty!.badge,
   damaged: BUCKET_STYLE.damagedQty!.badge,
   rejected: BUCKET_STYLE.rejectedQty!.badge,
+  accessory:
+    "bg-amber-500/15 text-amber-800 ring-1 ring-inset ring-amber-500/40 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/30",
 }
 
 /** Bright bucket colours for use on the dark totals band. */
 const BUCKET_BAR_BRIGHT: Record<string, string> = {
-  newQty: "bg-emerald-500",
-  fullQty: "bg-green-500",
-  emptyQty: "bg-[#e9a13b]",
-  damagedQty: "bg-red-500",
-  rejectedQty: "bg-purple-400",
+  newQty: "bg-sky-400",
+  fullQty: "bg-emerald-400",
+  emptyQty: "bg-amber-400",
+  damagedQty: "bg-rose-400",
+  rejectedQty: "bg-violet-400",
 }
 
 /**
@@ -156,6 +179,7 @@ function BrandLabel({ product, chipClassName }: { product: Product; chipClassNam
   const brand = product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      <BrandLogo brand={brand} />
       <span
         className={cn(
           "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-black ring-1 ring-inset",
@@ -170,7 +194,11 @@ function BrandLabel({ product, chipClassName }: { product: Product; chipClassNam
   )
 }
 
-/** One bucket row: colour badge + count + growing bar. */
+/**
+ * One bucket tile — colour chip label on top, HUGE number below, bar
+ * under it. A dealer must read "কোন cylinder কত আছে" in one glance,
+ * so the number is the biggest thing in the tile, never small text.
+ */
 function BucketRow({
   bucketKey,
   label,
@@ -184,24 +212,17 @@ function BucketRow({
 }) {
   const style = BUCKET_STYLE[bucketKey]
   return (
-    <div>
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span
-          className={cn(
-            "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-black",
-            style?.badge
-          )}
-        >
-          {label}
-        </span>
-        <span className={cn("text-base font-black tabular-nums", style?.text)}>
-          <BucketCount value={value} />
-        </span>
-      </div>
-      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_2px_rgb(12_53_39/0.12)] dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.5)]">
+    <div className={cn("rounded-[18px] p-3.5 ring-1 transition-transform duration-300 hover:-translate-y-0.5", style?.tile, style?.glow)}>
+      <span className={cn("inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black", style?.badge)}>
+        {label}
+      </span>
+      <p className={cn("mt-2 text-[40px] leading-none font-black tracking-tight tabular-nums", style?.text)}>
+        <BucketCount value={value} />
+      </p>
+      <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/10">
         <div
           className={cn("ghd-stock-bar h-full rounded-full", style?.bar)}
-          style={{ width: `${Math.max(value > 0 ? 3 : 0, (value / max) * 100)}%` }}
+          style={{ width: `${Math.max(value > 0 ? 4 : 0, (value / max) * 100)}%` }}
         />
       </div>
     </div>
@@ -217,6 +238,19 @@ const BUCKETS = [
 ] as const
 
 /**
+ * Bangla-first bucket label: empties are "খালি বোতল" in dealer words,
+ * not just "Empty". Other buckets keep the dictionary label.
+ */
+function bucketLabel(
+  labelKey: (typeof BUCKETS)[number]["labelKey"],
+  lang: string,
+  dictLabel: string
+): string {
+  if (labelKey !== "empty") return dictLabel
+  return lang === "bn" ? "খালি বোতল" : "খালি বোতল / Empty bottles"
+}
+
+/**
  * Stock — current buckets per product from the Step 9 current-stock
  * report (New kept separate), one-time opening stock where the API's
  * rule allows it (all four refill buckets still zero), and the
@@ -224,6 +258,9 @@ const BUCKETS = [
  */
 export function StockPage() {
   const { lang, t } = useDashboardLanguage()
+  // Staff see stock read-only: no add-stock, no opening stock, no
+  // adjustments — those change the owner's inventory and money.
+  const { isStaff } = useBusinessRole()
   const [addStockOpen, setAddStockOpen] = React.useState(false)
   const [supplierSheetOpen, setSupplierSheetOpen] = React.useState(false)
   // A supplier created from INSIDE the add-stock form: once the page
@@ -274,6 +311,7 @@ export function StockPage() {
   }, [adjustFor])
   const [to, setTo] = React.useState(todayInputValue())
   const [movementPage, setMovementPage] = React.useState(1)
+  const [stockPage, setStockPage] = React.useState(1)
 
   const { data, error, loading, reload } = useApiData(
     async (signal) => {
@@ -282,16 +320,28 @@ export function StockPage() {
       // the whole page. Both failing is still the full error state.
       const [stockResult, productsResult, suppliersResult, brandsResult] =
         await Promise.allSettled([
-          fetchReport<StockRow, StockTotals>({ type: "current-stock", limit: 100, signal }),
+          fetchCurrentStockAll(signal),
           fetchProducts(signal),
-          fetchSuppliers({ signal }),
+          fetchAllSuppliers(signal),
           fetchBrands(signal),
         ])
       if (stockResult.status === "rejected" && productsResult.status === "rejected") {
         throw stockResult.reason
       }
       const stockReport = stockResult.status === "fulfilled" ? stockResult.value : null
-      const rows = stockReport?.items ?? []
+      // Older stock rows may be missing a bucket field entirely
+      // (e.g. an accessory row created before newQty was set on
+      // insert) — fill missing quantities with 0 so rendering
+      // never sees undefined.
+      const rows = (stockReport?.rows ?? []).map((row) => ({
+        ...row,
+        fullQty: row.fullQty ?? 0,
+        emptyQty: row.emptyQty ?? 0,
+        damagedQty: row.damagedQty ?? 0,
+        rejectedQty: row.rejectedQty ?? 0,
+        newQty: row.newQty ?? 0,
+        accessoryQty: row.accessoryQty ?? 0,
+      }))
       // Products failed but stock loaded: synthesize minimal cards from
       // the stock rows (title falls back to "Unknown product").
       const products: Product[] =
@@ -313,7 +363,7 @@ export function StockPage() {
         // Suppliers + brands feed only the add-stock form (its inline
         // supplier picker and "+ Add supplier") — a failure there
         // degrades to the partial notice, never a dead page.
-        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : [],
+        suppliers: suppliersResult.status === "fulfilled" ? suppliersResult.value : [],
         brands: brandsResult.status === "fulfilled" ? brandsResult.value : [],
         partial:
           stockResult.status === "rejected" ||
@@ -360,6 +410,20 @@ export function StockPage() {
     newQty: 0,
   })
 
+  // Current-stock cards paginate over the product list (20/page) with
+  // a total + prev/next — the stock rows behind them are read across
+  // ALL report pages, so totals and low-stock warnings stay complete.
+  const STOCK_PAGE_SIZE = 20
+  const stockTotalPages = Math.max(
+    1,
+    Math.ceil((data?.products.length ?? 0) / STOCK_PAGE_SIZE)
+  )
+  const stockPageClamped = Math.min(stockPage, stockTotalPages)
+  const pagedProducts = (data?.products ?? []).slice(
+    (stockPageClamped - 1) * STOCK_PAGE_SIZE,
+    stockPageClamped * STOCK_PAGE_SIZE
+  )
+
   // Display-only sums of the totals the report already returned — the
   // same values the page already showed, grouped for the summary band.
   const grandTotal = data ? BUCKETS.reduce((sum, b) => sum + data.totals[b.key], 0) : 0
@@ -371,74 +435,79 @@ export function StockPage() {
         title={t.pages.stock.heading}
         sub={t.pages.stock.sub}
         action={
-          <button type="button" onClick={() => setAddStockOpen(true)} className={BTN_PRIMARY}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t.pages.stock.addNewStockButton}
-          </button>
+          isStaff ? undefined : (
+            <button type="button" onClick={() => setAddStockOpen(true)} className={BTN_PRIMARY}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t.pages.stock.addNewStockButton}
+            </button>
+          )
         }
       />
 
       {data && data.products.length > 0 && (
         <section
-          className={cn(
-            "ghd-rise ghd-sidebar-texture relative overflow-hidden rounded-2xl bg-[#0c3527] px-5 py-4 text-[#f3efe6]",
-            CARD_SHADOW
-          )}
+          className="ghd-rise relative overflow-hidden rounded-[26px] bg-[radial-gradient(120%_150%_at_8%_0%,rgb(232_121_249/0.45),transparent_52%),radial-gradient(110%_140%_at_96%_12%,rgb(16_185_129/0.45),transparent_55%),linear-gradient(135deg,rgb(109_40_217/0.94),rgb(30_27_75/0.96)_58%,rgb(6_78_59/0.94))] px-5 py-5 text-white shadow-[0_30px_70px_-24px_rgb(76_29_149/0.75)] ring-1 ring-white/25"
           aria-label={t.pages.stock.totalLabel}
         >
-          <div className="relative space-y-3">
+          <div className="relative space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <p className="text-sm font-bold">{t.pages.stock.totalLabel}</p>
-              <p className="text-3xl leading-none font-black text-[#e9a13b] tabular-nums">
+              <div>
+                <p className="text-sm font-bold text-violet-200">
+                  {lang === "bn" ? t.pages.stock.totalLabel : "গোডাউনে মোট সিলিন্ডার / Total cylinders in godown"}
+                </p>
+                <p className="mt-1 flex flex-wrap gap-2 text-xs font-bold">
+                  <span className="rounded-full bg-sky-500/25 px-2.5 py-1 ring-1 ring-inset ring-sky-300/40">
+                    {t.pages.stock.newSectionTitle}: <strong className="tabular-nums"><BucketCount value={data.totals.newQty} /></strong>
+                  </span>
+                  <span className="rounded-full bg-amber-500/25 px-2.5 py-1 ring-1 ring-inset ring-amber-300/40">
+                    {t.pages.stock.oldSectionTitle}: <strong className="tabular-nums"><BucketCount value={oldTotal} /></strong>
+                  </span>
+                </p>
+              </div>
+              <p className="text-[52px] leading-none font-black tabular-nums drop-shadow-[0_6px_24px_rgb(0_0_0/0.45)]">
                 <BucketCount value={grandTotal} />
               </p>
             </div>
+
+            {/* The four numbers first, huge — Full green / Empty yellow /
+                Damaged red / New blue. One glance = full picture. */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {(["fullQty", "emptyQty", "damagedQty", "newQty"] as const).map((key, i) => {
+                const bucket = BUCKETS.find((b) => b.key === key)!
+                return (
+                  <div
+                    key={key}
+                    className="ghd-rise rounded-[20px] bg-white/10 p-4 ring-1 ring-white/20 backdrop-blur-md"
+                    style={{ animationDelay: `${i * 80}ms` }}
+                  >
+                    <span className={cn("inline-flex items-center rounded-full px-2.5 py-1 text-xs font-black", BUCKET_STYLE[key]?.badge)}>
+                      {bucketLabel(bucket.labelKey, lang, t.common.buckets[bucket.labelKey])}
+                    </span>
+                    <p className="mt-2 text-[44px] leading-none font-black tabular-nums">
+                      <BucketCount value={data.totals[key]} />
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+
             {grandTotal > 0 && (
-              <div
-                className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10"
-                aria-hidden="true"
-              >
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                 {BUCKETS.map(
                   (bucket) =>
                     data.totals[bucket.key] > 0 && (
                       <div
                         key={bucket.key}
-                        className={cn("h-full", BUCKET_BAR_BRIGHT[bucket.key])}
+                        className={cn("h-full transition-all duration-700", BUCKET_BAR_BRIGHT[bucket.key])}
                         style={{ width: `${(data.totals[bucket.key] / grandTotal) * 100}%` }}
                       />
                     )
                 )}
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-inset ring-white/15">
-                <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
-                {t.pages.stock.newSectionTitle}:{" "}
-                <strong className="tabular-nums">
-                  <BucketCount value={data.totals.newQty} />
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold ring-1 ring-inset ring-white/15">
-                <span className="size-1.5 shrink-0 rounded-full bg-[#e9a13b]" aria-hidden="true" />
-                {t.pages.stock.oldSectionTitle}:{" "}
-                <strong className="tabular-nums">
-                  <BucketCount value={oldTotal} />
-                </strong>
-              </span>
-            </div>
-            <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
-              {BUCKETS.map((bucket) => (
-                <span key={bucket.key} className="inline-flex items-center gap-1.5">
-                  <span
-                    className={cn("size-1.5 shrink-0 rounded-full", BUCKET_BAR_BRIGHT[bucket.key])}
-                    aria-hidden="true"
-                  />
-                  {t.common.buckets[bucket.labelKey]}:{" "}
-                  <strong className="text-[#e9a13b]">
-                    <BucketCount value={data.totals[bucket.key]} />
-                  </strong>
-                </span>
-              ))}
+            <p className="text-sm font-semibold text-violet-100">
+              {bucketLabel("rejected", lang, t.common.buckets.rejected)}:{" "}
+              <strong className="text-violet-300 tabular-nums"><BucketCount value={data.totals.rejectedQty} /></strong>
             </p>
           </div>
         </section>
@@ -450,7 +519,7 @@ export function StockPage() {
           Both buttons open the simple form right here on this page —
           they used to send the dealer to the Purchases page, a page
           jump for the most basic stock task there is. */}
-      {data && data.products.length > 0 && (
+      {!isStaff && data && data.products.length > 0 && (
         <button
           type="button"
           onClick={() => setAddStockOpen(true)}
@@ -473,6 +542,9 @@ export function StockPage() {
               product: productById.get(row.productId),
               sellable: row.newQty + row.fullQty,
             }))
+            // Accessories have no cylinder buckets — their sellable
+            // count here would always read 0 and warn falsely.
+            .filter((item) => item.product?.kind !== "accessory")
             .filter((item) => item.sellable <= LOW_STOCK_THRESHOLD)
             .sort((a, b) => a.sellable - b.sellable)
           if (lowItems.length === 0) return null
@@ -491,7 +563,9 @@ export function StockPage() {
                     <li key={row.productId}>
                       {sellable <= 0
                         ? t.overview.lowStock.out(label)
-                        : t.overview.lowStock.line(label, formatCount(sellable, lang))}
+                        : lang === "en" && sellable === 1
+                          ? `${label} — only 1 full cylinder left`
+                          : t.overview.lowStock.line(label, formatCount(sellable, lang))}
                     </li>
                   )
                 })}
@@ -507,11 +581,12 @@ export function StockPage() {
           the supplier due and the new-cylinder stock stay one
           consistent story. The full Purchases page remains for
           multi-product buys, challan numbers and back-dated buys. */}
-      {addStockOpen && data && (
+      {!isStaff && addStockOpen && data && (
         <section
           ref={addStockPanelRef}
           className={cn(
-            "ghd-scroll-anchor ghd-rise rounded-2xl border border-border/70 bg-card p-5",
+            "ghd-scroll-anchor ghd-rise rounded-[22px] p-5",
+            GLASS_CARD,
             CARD_SHADOW
           )}
           aria-label={t.pages.stock.addStockTitle}
@@ -560,17 +635,55 @@ export function StockPage() {
             title={t.pages.stock.emptyTitle}
             body={t.pages.stock.emptyBody}
             action={
-              <Link href="/dashboard/products" className={BTN_PRIMARY}>
-                {t.pages.stock.addProductsButton}
-              </Link>
+              isStaff ? undefined : (
+                <Link href="/dashboard/products" className={BTN_PRIMARY}>
+                  {t.pages.stock.addProductsButton}
+                </Link>
+              )
             }
           />
         )}
         {data && data.products.length > 0 && (
           <>
             <div className="grid gap-4 md:grid-cols-2">
-              {data.products.map((product, i) => {
+              {pagedProducts.map((product, i) => {
                 const row = stockByProduct.get(product._id) ?? zeroRow(product._id)
+                // Accessories are ordinary stock: one on-hand count,
+                // no cylinder buckets, no opening/adjust forms.
+                if (product.kind === "accessory") {
+                  return (
+                    <article
+                      key={product._id}
+                      className={cn(
+                        "ghd-rise ghd-stock-card rounded-[22px] p-5",
+                        GLASS_CARD,
+                        CARD_SHADOW
+                      )}
+                      style={{ animationDelay: `${Math.min(i, 6) * 70}ms` }}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h3 className="min-w-0 text-[15px] font-bold">
+                          {productLabel(product, lang)}
+                          <span
+                            className={cn(
+                              "ml-2 inline-flex items-center rounded-full px-1.5 py-px align-middle text-[11px] font-black",
+                              BUCKET_BADGE_BY_LABEL.accessory
+                            )}
+                          >
+                            {t.common.buckets.accessory}
+                          </span>
+                        </h3>
+                        <p className="shrink-0 text-sm text-muted-foreground">
+                          {/* Accessories are not cylinders — plain stock count. */}
+                          স্টক / Stock:{" "}
+                          <strong className="text-[32px] leading-none font-black text-amber-700 tabular-nums dark:text-amber-300">
+                            <BucketCount value={row.accessoryQty ?? 0} />
+                          </strong>
+                        </p>
+                      </div>
+                    </article>
+                  )
+                }
                 const total = BUCKETS.reduce((sum, b) => sum + row[b.key], 0)
                 const max = Math.max(1, ...BUCKETS.map((b) => row[b.key]))
                 const refillTotal = row.fullQty + row.emptyQty + row.damagedQty + row.rejectedQty
@@ -579,75 +692,58 @@ export function StockPage() {
                   <article
                     key={product._id}
                     className={cn(
-                      "ghd-rise ghd-stock-card rounded-2xl border border-border/70 bg-card p-5",
+                      "ghd-rise ghd-stock-card rounded-[22px] p-5",
+                      GLASS_CARD,
                       CARD_SHADOW
                     )}
                     style={{ animationDelay: `${Math.min(i, 6) * 70}ms` }}
                   >
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="min-w-0 text-[15px] font-bold">
+                      <h3 className="min-w-0 text-lg font-black">
                         {product.brand ? (
-                          <BrandLabel product={product} chipClassName="text-[13px]" />
+                          <BrandLabel product={product} chipClassName="px-3 py-1 text-[15px]" />
                         ) : (
                           t.pages.stock.unknownProduct
                         )}
                       </h3>
                       <p className="shrink-0 text-sm text-muted-foreground">
-                        {t.pages.stock.totalLabel}:{" "}
-                        <strong className="text-base font-black text-foreground tabular-nums">
+                        {lang === "bn" ? t.pages.stock.totalLabel : "মোট সিলিন্ডার / Total cylinders"}:{" "}
+                        <strong className="text-[28px] leading-none font-black text-violet-700 tabular-nums dark:text-violet-300">
                           <BucketCount value={total} />
                         </strong>
                       </p>
                     </div>
-                    <div className="mt-4 rounded-xl bg-emerald-600/[0.05] p-3 ring-1 ring-emerald-600/15 dark:bg-emerald-400/[0.05] dark:ring-emerald-400/15">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="inline-flex items-center gap-1.5 text-[13px] font-black text-emerald-800 dark:text-emerald-300">
-                          <Sparkles className="size-4 shrink-0" aria-hidden="true" />
-                          {t.pages.stock.newSectionTitle}
-                        </p>
-                        <p className="shrink-0 text-xs font-bold text-muted-foreground">
-                          {t.common.total}:{" "}
-                          <span className="text-sm font-black text-foreground tabular-nums">
-                            <BucketCount value={row.newQty} />
-                          </span>
-                        </p>
-                      </div>
-                      <div className="mt-2.5">
-                        <BucketRow
-                          bucketKey="newQty"
-                          label={t.common.buckets.new}
-                          value={row.newQty}
-                          max={max}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-3 rounded-xl bg-[#e9a13b]/[0.06] p-3 ring-1 ring-[#e9a13b]/20 dark:bg-amber-400/[0.04] dark:ring-amber-400/15">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="inline-flex items-center gap-1.5 text-[13px] font-black text-[#9a6a14] dark:text-amber-300">
-                          <RefreshCcw className="size-4 shrink-0" aria-hidden="true" />
-                          {t.pages.stock.oldSectionTitle}
-                        </p>
-                        <p className="shrink-0 text-xs font-bold text-muted-foreground">
-                          {t.common.total}:{" "}
-                          <span className="text-sm font-black text-foreground tabular-nums">
-                            <BucketCount value={refillTotal} />
-                          </span>
-                        </p>
-                      </div>
-                      <div className="mt-2.5 space-y-3.5">
-                        {BUCKETS.slice(1).map((bucket) => (
+                    {/* Section totals kept (new vs refill/old), then every
+                        bucket as its own big colour tile: Full green,
+                        Empty yellow, Damaged red, New blue, Rejected violet. */}
+                    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="size-3.5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
+                        {t.pages.stock.newSectionTitle} {t.common.total}:{" "}
+                        <strong className="text-sm text-blue-700 tabular-nums dark:text-sky-300"><BucketCount value={row.newQty} /></strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <RefreshCcw className="size-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                        {t.pages.stock.oldSectionTitle} {t.common.total}:{" "}
+                        <strong className="text-sm text-amber-700 tabular-nums dark:text-amber-300"><BucketCount value={refillTotal} /></strong>
+                      </span>
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      {(["fullQty", "emptyQty", "damagedQty", "newQty", "rejectedQty"] as const).map((key) => {
+                        const bucket = BUCKETS.find((b) => b.key === key)!
+                        return (
                           <BucketRow
-                            key={bucket.key}
-                            bucketKey={bucket.key}
-                            label={t.common.buckets[bucket.labelKey]}
-                            value={row[bucket.key]}
+                            key={key}
+                            bucketKey={key}
+                            label={bucketLabel(bucket.labelKey, lang, t.common.buckets[bucket.labelKey])}
+                            value={row[key]}
                             max={max}
                           />
-                        ))}
-                      </div>
+                        )
+                      })}
                     </div>
 
+                    {!isStaff && (
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                       {refillBucketsEmpty && (
                         <button
@@ -666,13 +762,14 @@ export function StockPage() {
                         {t.pages.stock.adjustButton}
                       </button>
                     </div>
+                    )}
 
                     {/* Adjust form — INLINE, directly under the tapped
                         card's buttons, so it opens where the dealer is
                         already looking (the page-level effect scrolls
                         it into view). It used to open in a Sheet at the
                         page's top, away from the tap. */}
-                    {adjustFor?.product._id === product._id && (
+                    {!isStaff && adjustFor?.product._id === product._id && (
                       <div
                         ref={adjustPanelRef}
                         className="ghd-scroll-anchor mt-5 border-t border-dashed border-border pt-4"
@@ -708,6 +805,13 @@ export function StockPage() {
                 )
               })}
             </div>
+            <Pagination
+              page={stockPageClamped}
+              totalPages={stockTotalPages}
+              total={data.products.length}
+              showing={pagedProducts.length}
+              onPage={setStockPage}
+            />
           </>
         )}
       </section>
@@ -755,9 +859,11 @@ export function StockPage() {
                 <MovementRow key={movement._id} movement={movement} product={productById.get(movement.productId)} />
               ))}
             </ul>
-            <Pager
+            <Pagination
               page={movements.data.page}
               totalPages={movements.data.totalPages}
+              total={movements.data.total}
+              showing={movements.data.items.length}
               onPage={setMovementPage}
             />
           </>
@@ -765,7 +871,7 @@ export function StockPage() {
       </section>
 
       <Sheet
-        open={openingFor !== null}
+        open={!isStaff && openingFor !== null}
         title={t.pages.stock.openingTitle}
         onClose={() => setOpeningFor(null)}
       >
@@ -786,7 +892,7 @@ export function StockPage() {
           layering rule as the Purchases page. The saved supplier is
           auto-selected by the form once the reload lands. */}
       <Sheet
-        open={supplierSheetOpen}
+        open={!isStaff && supplierSheetOpen}
         elevated
         title={t.pages.purchases.supplierFormTitle}
         onClose={() => setSupplierSheetOpen(false)}
@@ -850,6 +956,8 @@ function AddStockForm({
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const purchaseKeyRef = React.useRef(newIdempotencyKey("purchase"))
+  // Persisted key for the paid-now payment (see purchases form):
+  // the Purchases list-row retry reuses it after this form closes.
 
   React.useEffect(() => {
     if (!pendingSupplierId) return
@@ -917,12 +1025,17 @@ function AddStockForm({
         idempotencyKey: purchaseKeyRef.current,
       })
       if (paidPoisha > 0) {
+        const attempt = persistedIdempotencyAttempt(
+          JSON.stringify([purchase._id, paidPoisha, method]),
+          "purpay"
+        )
         try {
           await recordPurchasePayment(purchase._id, {
             amountPoisha: paidPoisha,
             method,
-            idempotencyKey: newIdempotencyKey("purpay"),
+            idempotencyKey: attempt.key,
           })
+          clearPersistedIdempotencyAttempt("purpay", attempt.fingerprint, attempt.key)
         } catch {
           // Purchase posted; the payment can be recorded from the
           // Purchases page — the same fallback as the Purchases form.
@@ -1063,9 +1176,31 @@ function AddStockForm({
   )
 }
 
+/** Count-up for stock numbers; reduced-motion gets the real figure instantly. */
 function BucketCount({ value }: { value: number }) {
   const { lang } = useDashboardLanguage()
-  return <>{formatCount(value, lang)}</>
+  const [display, setDisplay] = React.useState(0)
+  const fromRef = React.useRef(0)
+  React.useEffect(() => {
+    const from = fromRef.current
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || from === value) {
+      fromRef.current = value
+      setDisplay(value)
+      return
+    }
+    let frame = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const progress = Math.min((now - start) / 850, 1)
+      const current = from + (value - from) * (1 - Math.pow(1 - progress, 3))
+      fromRef.current = current
+      setDisplay(current)
+      if (progress < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+  return <>{formatCount(Math.round(display), lang)}</>
 }
 
 function MovementRow({ movement, product }: { movement: StockMovementRow; product?: Product }) {
@@ -1077,7 +1212,8 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
   return (
     <li
       className={cn(
-        "flex items-center gap-3.5 rounded-2xl border border-border/70 bg-card px-4 py-3",
+        "flex items-center gap-3.5 rounded-[20px] px-4 py-3",
+        GLASS_CARD,
         CARD_SHADOW
       )}
     >
@@ -1085,8 +1221,8 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
         className={cn(
           "inline-flex shrink-0 rounded-xl p-2",
           isIn
-            ? "bg-[#175c3a]/10 text-[#175c3a] dark:bg-green-400/10 dark:text-green-300"
-            : "bg-[#b3271e]/10 text-[#b3271e] dark:bg-red-400/10 dark:text-red-300"
+            ? "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_6px_16px_rgb(16_185_129/0.4)]"
+            : "bg-gradient-to-br from-rose-400 to-rose-700 text-white shadow-[0_6px_16px_rgb(244_63_94/0.4)]"
         )}
       >
         {isIn ? (
@@ -1118,7 +1254,7 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
       <span
         className={cn(
           "shrink-0 text-base font-black tabular-nums",
-          isIn ? "text-[#175c3a] dark:text-green-300" : "text-[#b3271e] dark:text-red-300"
+          isIn ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
         )}
       >
         {isIn ? "+" : "−"}
@@ -1128,49 +1264,12 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
   )
 }
 
-export function Pager({
-  page,
-  totalPages,
-  onPage,
-}: {
-  page: number
-  totalPages: number
-  onPage: (page: number) => void
-}) {
-  const { lang, t } = useDashboardLanguage()
-  if (totalPages <= 1) return null
-  return (
-    <div className="flex items-center justify-between gap-3 pt-1">
-      <button
-        type="button"
-        disabled={page <= 1}
-        onClick={() => onPage(page - 1)}
-        className={BTN_GHOST}
-      >
-        {t.common.previous}
-      </button>
-      <span className="text-sm font-semibold text-muted-foreground tabular-nums">
-        {t.common.pageOf(formatCount(page, lang), formatCount(totalPages, lang))}
-      </span>
-      <button
-        type="button"
-        disabled={page >= totalPages}
-        onClick={() => onPage(page + 1)}
-        className={BTN_GHOST}
-      >
-        {t.common.next}
-      </button>
-    </div>
-  )
-}
-
 function OpeningStockForm({ product, onDone }: { product: Product; onDone: () => void }) {
   const { t } = useDashboardLanguage()
   const toast = useToast()
   const [quantities, setQuantities] = React.useState({ full: "0", empty: "0", damaged: "0", rejected: "0" })
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
-  const keyRef = React.useRef(newIdempotencyKey("opening"))
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -1185,13 +1284,23 @@ function OpeningStockForm({ product, onDone }: { product: Product; onDone: () =>
       return
     }
     setBusy(true)
+    // Persisted attempt keyed by product + quantities (note excluded
+    // — see lib/api.ts): an unchanged retry reuses the key, editing
+    // a quantity mints a new one instead of silently replaying the
+    // first quantities. Same fingerprint as the Products-page LPG
+    // opening flow, whose failure toast sends the dealer here.
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([product._id, parsed.full, parsed.empty, parsed.damaged, parsed.rejected]),
+      "opening"
+    )
     try {
       await recordOpeningStock({
         productId: product._id,
         quantities: parsed,
-        idempotencyKey: keyRef.current,
+        idempotencyKey: attempt.key,
         note: note.trim() || undefined,
       })
+      clearPersistedIdempotencyAttempt("opening", attempt.fingerprint, attempt.key)
       toast.success(t.pages.stock.openingSaved)
       onDone()
     } catch (error) {
@@ -1263,7 +1372,6 @@ function AdjustStockForm({
   const [reason, setReason] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
-  const keyRef = React.useRef(newIdempotencyKey("adjust"))
 
   const currentFor = (b: StockAdjustmentBucket) =>
     row[ADJUST_BUCKETS.find((entry) => entry.bucket === b)!.rowKey]
@@ -1286,14 +1394,23 @@ function AdjustStockForm({
     }
     setBusy(true)
     setFormError(null)
+    // Persisted attempt keyed by the full adjustment: an unchanged
+    // retry reuses the key (no double adjustment), editing bucket /
+    // direction / quantity / reason mints a new one instead of
+    // silently replaying the first adjustment.
+    const attempt = persistedIdempotencyAttempt(
+      JSON.stringify([product._id, bucket, direction === "add" ? quantity : -quantity, reason.trim()]),
+      "adjust"
+    )
     try {
       await recordStockAdjustment({
         productId: product._id,
         bucket,
         delta: direction === "add" ? quantity : -quantity,
         reason: reason.trim(),
-        idempotencyKey: keyRef.current,
+        idempotencyKey: attempt.key,
       })
+      clearPersistedIdempotencyAttempt("adjust", attempt.fingerprint, attempt.key)
       toast.success(t.pages.stock.adjustSaved)
       onDone()
     } catch (error) {

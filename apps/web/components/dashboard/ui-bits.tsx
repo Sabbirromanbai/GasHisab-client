@@ -5,12 +5,14 @@ import { AlertTriangle, X } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  formatCount,
   formatTaka,
   PAYMENT_METHODS,
   poishaToTakaInput,
   takaToPoisha,
   type PaymentMethod,
   type Product,
+  type SaleItem,
 } from "@/lib/api"
 import { useDashboardLanguage, type Lang } from "./language"
 
@@ -45,12 +47,27 @@ export const INPUT_CLASS =
 export const SELECT_CLASS =
   "flex h-11 w-full appearance-none rounded-xl border border-input bg-background px-3.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 
-/** "beximco" → "Beximco · 12 kg" — the dealer's own words for a product. */
-export function productLabel(product: Product): string {
+/**
+ * "beximco" → "Beximco · 12 kg" — the dealer's own words for a product.
+ * Accessories have no brand/size; their own name is the label.
+ */
+export function productLabel(product: Product, lang?: Lang): string {
+  if (product.kind === "accessory") {
+    return (lang === "bn" ? product.nameBn || product.nameEn : product.nameEn || product.nameBn) ?? "—"
+  }
   const brand = product.brand
     ? product.brand.charAt(0).toUpperCase() + product.brand.slice(1)
-    : product.brand
+    : (product.brand ?? "—")
   return `${brand} · ${product.cylinderSizeKg} kg`
+}
+
+/** One sale line in the dealer's words — cylinder or accessory. */
+export function saleItemLabel(item: SaleItem): string {
+  if (item.kind === "accessory") return item.name ?? "—"
+  const brand = item.brand
+    ? item.brand.charAt(0).toUpperCase() + item.brand.slice(1)
+    : (item.brand ?? "—")
+  return `${brand} ${item.cylinderSizeKg}kg`
 }
 
 export function formatDate(iso: string | undefined, lang: Lang): string {
@@ -451,5 +468,68 @@ export function DueBadge({ poisha }: { poisha: number }) {
     <span className="inline-flex shrink-0 items-center rounded-full bg-[#b3271e]/10 px-2.5 py-1 text-[11px] font-bold text-[#b3271e] ring-1 ring-inset ring-[#b3271e]/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
       {t.pages.customers.dueBadge(formatTaka(poisha, lang))}
     </span>
+  )
+}
+
+/**
+ * Shared prev/next pagination with an honest count: "Showing X of Y ·
+ * Page P of Q". Renders nothing for a single page with no total to
+ * report; when `total` is given it always shows, so a displayed list
+ * never silently truncates. `showing` defaults to the total (callers
+ * pass the on-screen count when it differs).
+ */
+export function Pagination({
+  page,
+  totalPages,
+  total,
+  showing,
+  onPage,
+  disabled,
+}: {
+  page: number
+  totalPages: number
+  total?: number
+  showing?: number
+  onPage: (page: number) => void
+  disabled?: boolean
+}) {
+  const { lang, t } = useDashboardLanguage()
+  const pages = Math.max(1, totalPages || 1)
+  if (pages <= 1 && total === undefined) return null
+  const current = Math.min(Math.max(1, page), pages)
+  return (
+    <nav
+      className="flex flex-wrap items-center justify-between gap-3 pt-1"
+      aria-label={t.common.pageOf(formatCount(current, lang), formatCount(pages, lang))}
+    >
+      <button
+        type="button"
+        disabled={disabled || current <= 1}
+        onClick={() => onPage(current - 1)}
+        className={cn(BTN_GHOST, "disabled:pointer-events-none disabled:opacity-50")}
+      >
+        {t.common.previous}
+      </button>
+      <span className="text-center text-sm font-semibold text-muted-foreground tabular-nums">
+        {total !== undefined && (
+          <>
+            {t.common.showingOf(
+              formatCount(showing ?? total, lang),
+              formatCount(total, lang)
+            )}
+            {" · "}
+          </>
+        )}
+        {t.common.pageOf(formatCount(current, lang), formatCount(pages, lang))}
+      </span>
+      <button
+        type="button"
+        disabled={disabled || current >= pages}
+        onClick={() => onPage(current + 1)}
+        className={cn(BTN_GHOST, "disabled:pointer-events-none disabled:opacity-50")}
+      >
+        {t.common.next}
+      </button>
+    </nav>
   )
 }

@@ -5,19 +5,21 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@workspace/ui/lib/utils"
 import {
-  LayoutDashboard,
+  House,
   ShoppingCart,
+  ShoppingBag,
   Package,
-  Boxes,
+  LayoutGrid,
   Users,
   BarChart3,
   ChevronLeft,
   ChevronRight,
   Truck,
-  Repeat,
-  ReceiptText,
+  RotateCw,
+  DollarSign,
   CreditCard,
   Settings,
+  Sun,
   Bell,
   Shield,
   Store,
@@ -37,34 +39,46 @@ import {
 } from "@/lib/api"
 import { useDashboardLanguage } from "./language"
 import { useAdminAccess } from "./admin-access"
+import { useBusinessRole } from "./business-role"
 import { PremiumCrown } from "./premium-badge"
 import { formatDate } from "./ui-bits"
 
 // Every module screen exists — no dead links. Labels come from the
 // dashboard dictionary (t.nav.<key>).
+// Tone = the preview's colourful gradient rounded-square mapping:
+// p purple · g green · b blue · o orange (dashboard.css .ghd-ic-*).
 const navigation = [
-  { key: "overview", href: "/dashboard", icon: LayoutDashboard },
-  { key: "customers", href: "/dashboard/customers", icon: Users },
-  { key: "sales", href: "/dashboard/sales", icon: ShoppingCart },
-  { key: "purchases", href: "/dashboard/purchases", icon: Truck },
-  { key: "refill", href: "/dashboard/refill", icon: Repeat },
-  { key: "stock", href: "/dashboard/stock", icon: Package },
-  { key: "products", href: "/dashboard/products", icon: Boxes },
-  { key: "expenses", href: "/dashboard/expenses", icon: ReceiptText },
-  { key: "reports", href: "/dashboard/reports", icon: BarChart3 },
-  { key: "alerts", href: "/dashboard/alerts", icon: Bell },
-  { key: "billing", href: "/dashboard/billing", icon: CreditCard },
-  { key: "settings", href: "/dashboard/settings", icon: Settings },
+  // Overview matches EXACTLY: its href is the parent of every other
+  // section, so prefix matching would keep it highlighted everywhere.
+  { key: "overview", href: "/dashboard", icon: House, tone: "p", exact: true },
+  { key: "customers", href: "/dashboard/customers", icon: Users, tone: "b" },
+  { key: "sales", href: "/dashboard/sales", icon: ShoppingCart, tone: "g" },
+  { key: "purchases", href: "/dashboard/purchases", icon: ShoppingBag, tone: "g" },
+  { key: "refill", href: "/dashboard/refill", icon: RotateCw, tone: "p" },
+  { key: "van", href: "/dashboard/van", icon: Truck, tone: "g" },
+  { key: "stock", href: "/dashboard/stock", icon: Package, tone: "o" },
+  { key: "products", href: "/dashboard/products", icon: LayoutGrid, tone: "b" },
+  { key: "expenses", href: "/dashboard/expenses", icon: DollarSign, tone: "o" },
+  { key: "reports", href: "/dashboard/reports", icon: BarChart3, tone: "p" },
+  { key: "alerts", href: "/dashboard/alerts", icon: Bell, tone: "b" },
+  { key: "billing", href: "/dashboard/billing", icon: CreditCard, tone: "o" },
+  { key: "settings", href: "/dashboard/settings", icon: Sun, tone: "p" },
 ] as const
+
+// Staff (salesman) menu — only his four screens, in his order:
+// আজকের হিসাব, বিক্রি, কাস্টমার, স্টক. Everything owner-only
+// (purchases, refill, products, expenses, reports, alerts, billing,
+// settings) is absent, and the layout's route guard backs this up.
+const staffNavigationKeys = ["overview", "sales", "van", "customers", "stock"] as const
 
 // Platform-admin entries — rendered ONLY when the backend probe
 // (useAdminAccess) confirms this account is the super admin. The
 // overview entry matches exactly, or it would light up on every
 // /admin/* child route alongside the child's own entry.
 const adminNavigation = [
-  { key: "adminPanel", href: "/admin", icon: Shield, exact: true },
-  { key: "adminDealers", href: "/admin/dealers", icon: Store, exact: false },
-  { key: "adminClaims", href: "/admin/claims", icon: ClipboardCheck, exact: false },
+  { key: "adminPanel", href: "/admin", icon: Shield, tone: "p", exact: true },
+  { key: "adminDealers", href: "/admin/dealers", icon: Store, tone: "b", exact: false },
+  { key: "adminClaims", href: "/admin/claims", icon: ClipboardCheck, tone: "o", exact: false },
 ] as const
 
 interface SidebarProps {
@@ -102,6 +116,8 @@ function getInitials(name?: string | null) {
 function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   const pathname = usePathname()
   const { lang, t } = useDashboardLanguage()
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  const hideOwnerChrome = isStaff || roleStatus === "loading"
   const { data: session } = useSession()
   const [subscription, setSubscription] = React.useState<Subscription | null>(null)
   const [businessName, setBusinessName] = React.useState<string | null>(null)
@@ -109,6 +125,8 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   // Re-checked on navigation, like the layout's lock check — a renewal
   // on the billing page is reflected the moment the dealer returns.
   React.useEffect(() => {
+    // Staff never see plan state — don't even ask for it.
+    if (isStaff) return
     const controller = new AbortController()
     fetchSubscription(controller.signal)
       .then((data) => {
@@ -118,7 +136,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         // No subscription yet / offline — the plan card stays hidden.
       })
     return () => controller.abort()
-  }, [pathname])
+  }, [pathname, isStaff])
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -153,25 +171,35 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   if (collapsed) {
     return (
       <div className="flex flex-col items-center gap-2 border-t border-sidebar-border p-2">
-        <Link
-          href="/dashboard/settings"
-          className="rounded-full transition-transform hover:scale-[1.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          aria-label={t.nav.settings}
-          title={t.nav.settings}
-        >
-          <span className="relative inline-flex">
-            <Avatar
-              key={userImage ?? "no-photo"}
-              className="h-9 w-9 bg-white/10 ring-1 ring-white/20 [&_span]:text-sidebar-foreground"
-              src={userImage || undefined}
-              fallback={getInitials(userName)}
-              alt={userName || t.topbar.avatarAlt}
-            />
-            {subscription?.status === "active" && (
-              <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
-            )}
-          </span>
-        </Link>
+        {hideOwnerChrome ? (
+          <Avatar
+            key={userImage ?? "no-photo"}
+            className="h-9 w-9 bg-sidebar-accent ring-1 ring-sidebar-border [&_span]:text-sidebar-foreground"
+            src={userImage || undefined}
+            fallback={getInitials(userName)}
+            alt={userName || t.topbar.avatarAlt}
+          />
+        ) : (
+          <Link
+            href="/dashboard/settings"
+            className="rounded-full transition-transform hover:scale-[1.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+          >
+            <span className="relative inline-flex">
+              <Avatar
+                key={userImage ?? "no-photo"}
+                className="h-9 w-9 bg-sidebar-accent ring-1 ring-sidebar-border [&_span]:text-sidebar-foreground"
+                src={userImage || undefined}
+                fallback={getInitials(userName)}
+                alt={userName || t.topbar.avatarAlt}
+              />
+              {subscription?.status === "active" && (
+                <PremiumCrown className="absolute -top-3 -left-1.5 z-10 h-5 w-5" />
+              )}
+            </span>
+          </Link>
+        )}
         <a
           href={SUPPORT_WHATSAPP_URL}
           target="_blank"
@@ -185,7 +213,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-sidebar-foreground/60 transition-colors hover:bg-white/10 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           aria-label={t.topbar.signOut}
           title={t.topbar.signOut}
         >
@@ -222,7 +250,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           className={cn(
             "flex items-center gap-1.5 text-[13px] font-bold",
             status === "active"
-              ? "text-[#e9a13b]"
+              ? "text-amber-500 dark:text-[#fbbf24]"
               : isLockedPlan
                 ? "text-red-300"
                 : "text-sidebar-foreground"
@@ -251,7 +279,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
       )}
       {trialProgress !== null && (
         <div
-          className="mt-2 h-1 overflow-hidden rounded-full bg-white/10"
+          className="mt-2 h-1 overflow-hidden rounded-full bg-sidebar-accent"
           role="progressbar"
           aria-valuenow={trialProgress}
           aria-valuemin={0}
@@ -260,7 +288,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           <div
             className={cn(
               "h-full rounded-full",
-              (subscription.daysLeft ?? 99) <= 7 ? "bg-red-400" : "bg-[#e9a13b]"
+              (subscription.daysLeft ?? 99) <= 7 ? "bg-red-400" : "ghd-grad-bar"
             )}
             style={{ width: `${trialProgress}%` }}
           />
@@ -273,7 +301,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
             "mt-2.5 flex h-8 items-center justify-center rounded-lg text-[13px] font-bold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
             isLockedPlan
               ? "bg-[#b3271e] hover:bg-[#c93327]"
-              : "bg-[#175c3a] ring-1 ring-white/15 hover:bg-[#1e7a4a]"
+              : "ghd-grad-btn ring-1 ring-white/25"
           )}
         >
           {t.billing.renew}
@@ -284,15 +312,15 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
 
   return (
     <div className="space-y-2.5 border-t border-sidebar-border p-3">
-      {/* 1 — Plan status */}
-      {subscription &&
+      {/* 1 — Plan status (owner only — staff never see billing) */}
+      {!hideOwnerChrome && subscription &&
         (showRenew ? (
           <div
             className={cn(
-              "rounded-xl px-3 py-2.5 ring-1",
+              "rounded-2xl px-3 py-2.5 ring-1",
               isLockedPlan
                 ? "bg-[#b3271e]/15 ring-[#b3271e]/40"
-                : "bg-white/[0.05] ring-white/10"
+                : "bg-sidebar-accent/60 ring-sidebar-border"
             )}
           >
             {planCardBody}
@@ -300,7 +328,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         ) : (
           <Link
             href="/dashboard/billing"
-            className="block rounded-xl bg-white/[0.05] px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            className="ghd-lift block rounded-2xl bg-sidebar-accent/60 px-3 py-2.5 ring-1 ring-sidebar-border transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             aria-label={t.footer.planCardAria}
           >
             {planCardBody}
@@ -312,7 +340,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         href={SUPPORT_WHATSAPP_URL}
         target="_blank"
         rel="noreferrer"
-        className="flex items-center justify-center gap-2 rounded-xl bg-[#25d366] px-3 py-2 text-[13px] font-bold text-[#053418] transition-colors hover:bg-[#3bdc78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        className="ghd-lift flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#25d366] to-[#10b981] px-3 py-2 text-[13px] font-bold text-[#053418] shadow-[0_10px_24px_-10px_rgb(16_185_129/0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         aria-label={t.footer.supportAria}
       >
         <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -320,11 +348,11 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
       </a>
 
       {/* 3 — User row */}
-      <div className="flex items-center gap-2.5 rounded-xl bg-white/[0.05] px-2.5 py-2 ring-1 ring-white/10">
+      <div className="flex items-center gap-2.5 rounded-2xl bg-sidebar-accent/60 px-2.5 py-2 ring-1 ring-sidebar-border">
         <span className="relative inline-flex shrink-0">
           <Avatar
             key={userImage ?? "no-photo"}
-            className="h-9 w-9 bg-white/10 ring-1 ring-white/20 [&_span]:text-sidebar-foreground"
+            className="h-9 w-9 bg-sidebar-accent ring-1 ring-sidebar-border [&_span]:text-sidebar-foreground"
             src={userImage || undefined}
             fallback={getInitials(userName)}
             alt={userName || t.topbar.avatarAlt}
@@ -341,18 +369,20 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
             {businessName || userEmail || ""}
           </p>
         </div>
-        <Link
-          href="/dashboard/settings"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-white/10 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          aria-label={t.nav.settings}
-          title={t.nav.settings}
-        >
-          <Settings className="h-4.5 w-4.5" aria-hidden="true" />
-        </Link>
+        {!hideOwnerChrome && (
+          <Link
+            href="/dashboard/settings"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+          >
+            <Settings className="h-4.5 w-4.5" aria-hidden="true" />
+          </Link>
+        )}
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-white/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           aria-label={t.topbar.signOut}
           title={t.topbar.signOut}
         >
@@ -363,46 +393,110 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
   )
 }
 
+/**
+ * One nav entry, two faces: below lg a More-sheet tile (gradient
+ * rounded-square icon over its label, glass card, staggered entrance,
+ * active tile ringed in violet); on desktop a glass list row whose
+ * active state is the violet→emerald gradient pill.
+ */
+function NavItem({
+  href,
+  icon: Icon,
+  tone,
+  label,
+  isActive,
+  collapsed,
+  index,
+}: {
+  href: string
+  icon: typeof House
+  tone: string
+  label: string
+  isActive: boolean
+  collapsed: boolean
+  index: number
+}) {
+  return (
+    <li className="relative min-w-0">
+      <Link
+        href={href}
+        style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
+        className={cn(
+          "ghd-tile-in group relative flex h-full flex-col items-center justify-center gap-1.5 rounded-[20px] px-1 py-3 text-center text-[13px] font-bold transition-all duration-300",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+          "lg:flex-row lg:justify-start lg:gap-3 lg:rounded-2xl lg:px-3 lg:py-2 lg:text-left lg:text-sm lg:font-semibold",
+          isActive
+            ? "ghd-nav-active text-sidebar-foreground lg:text-white"
+            : "bg-sidebar-accent/50 text-sidebar-foreground/80 ring-1 ring-sidebar-border hover:-translate-y-0.5 hover:text-sidebar-accent-foreground lg:bg-transparent lg:text-sidebar-foreground/70 lg:ring-0 lg:hover:translate-x-1 lg:hover:translate-y-0 lg:hover:bg-sidebar-accent",
+          collapsed && "lg:justify-center lg:px-2 lg:hover:translate-x-0"
+        )}
+        aria-current={isActive ? "page" : undefined}
+        title={collapsed ? label : undefined}
+        prefetch={false}
+      >
+        <span
+          className={cn(
+            "ghd-ic",
+            `ghd-ic-${tone}`,
+            "h-11 w-11 rounded-[14px] lg:h-9 lg:w-9 lg:rounded-[11px]",
+            isActive && "ghd-ic-on"
+          )}
+        >
+          <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
+        </span>
+        {!collapsed && <span className="max-w-full truncate leading-tight">{label}</span>}
+      </Link>
+    </li>
+  )
+}
+
 export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps) {
   const pathname = usePathname()
   const { t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
-  const visibleNavigation = locked
-    ? navigation.filter((item) => item.key === "billing")
-    : navigation
+  const { isStaff, status: roleStatus } = useBusinessRole()
+  // While the role loads, show NO menu rather than flashing the
+  // owner's full menu at a salesman for a split second.
+  const visibleNavigation =
+    roleStatus === "loading"
+      ? []
+      : locked
+        ? navigation.filter((item) => item.key === "billing")
+        : isStaff
+          ? staffNavigationKeys
+              .map((key) => navigation.find((item) => item.key === key))
+              .filter((item) => item !== undefined)
+          : navigation
 
   return (
     <aside
       className={cn(
-        "ghd-sidebar-texture fixed left-0 top-0 z-40 h-screen border-r border-sidebar-border bg-sidebar shadow-[1px_0_0_0_rgb(0_0_0/0.12),12px_0_32px_-16px_rgb(6_32_21/0.45)] transition-all duration-300 ease-in-out",
-        collapsed ? "w-16" : "w-64",
+        "ghd-sidebar fixed left-0 top-0 z-40 h-dvh rounded-r-[28px] border-r border-sidebar-border transition-all duration-300 ease-in-out lg:rounded-none",
+        collapsed ? "w-16" : "w-[min(88vw,21rem)] lg:w-64",
         className
       )}
       aria-label={t.nav.mainAria}
     >
       <div className="flex h-full flex-col">
         {/* Logo / Brand */}
-        <div className={cn("flex h-16 items-center justify-between px-4 border-b border-sidebar-border", collapsed && "justify-center")}>
+        <div className={cn("flex h-16 items-center justify-between border-b border-sidebar-border px-4", collapsed && "justify-center")}>
           {!collapsed && (
             <Link href="/dashboard" className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-sidebar-foreground">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25" aria-hidden="true" />
-              <span>
-                <span className="text-[#8fd3ab]">Gas</span>
-                <span className="text-[#ff9d8f]">Hisab</span>
-              </span>
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="ghd-logo-float size-9 shrink-0 rounded-full object-cover ring-2 ring-violet-400/50" aria-hidden="true" />
+              <span className="ghd-brand-text">GasHisab</span>
             </Link>
           )}
           {collapsed && (
             <Link href="/dashboard" className="flex items-center justify-center" aria-label={t.nav.home}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25" aria-hidden="true" />
+              <img src={LOGO_DATA_URI} alt="" width={32} height={32} className="ghd-logo-float size-9 shrink-0 rounded-full object-cover ring-2 ring-violet-400/50" aria-hidden="true" />
             </Link>
           )}
           <button
             onClick={onToggle}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+              "flex h-8 w-8 items-center justify-center rounded-full text-sidebar-foreground/60 transition-all hover:rotate-90 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring lg:hover:rotate-0",
               collapsed && "mx-auto"
             )}
             aria-label={collapsed ? t.nav.expand : t.nav.collapse}
@@ -412,101 +506,71 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           </button>
         </div>
 
-        {/* Navigation */}
+        {/* Navigation — on phones this drawer IS the More sheet:
+            a tile grid of colourful gradient icons + Bangla labels
+            (staggered in); on desktop the premium glass list. Same
+            items, same routes, same staff/locked/admin filtering. */}
         <nav className="ghd-nav-scroll flex-1 overflow-y-auto p-3" aria-label={t.nav.dashAria}>
           {!collapsed && (
-            <p className="px-3 pt-1 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">
+            <p className="px-2 pt-1 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
               {t.nav.menu}
             </p>
           )}
-          <ul className="space-y-1" role="list">
-            {visibleNavigation.map((item) => {
-              const label = t.nav[item.key]
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+          <ul className="grid grid-cols-3 gap-2.5 lg:flex lg:flex-col lg:gap-1" role="list">
+            {visibleNavigation.map((item, index) => {
+              // For staff the home screen is আজকের হিসাব, not Overview.
+              const label =
+                isStaff && item.key === "overview" ? t.staff.navToday : t.nav[item.key]
+              const isActive =
+                "exact" in item && item.exact
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(item.href + "/")
               return (
-                <li key={item.key} className="relative">
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
-                      isActive
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_0_rgb(255_255_255/0.14),0_6px_16px_-8px_rgb(0_0_0/0.55)]"
-                        : "text-sidebar-foreground/70 hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                      collapsed && "justify-center px-2 hover:translate-x-0"
-                    )}
-                    aria-current={isActive ? "page" : undefined}
-                    title={collapsed ? label : undefined}
-                    prefetch={false}
-                  >
-                    {isActive && (
-                      <span
-                        className="ghd-nav-ind absolute top-[calc(50%-10px)] left-0 h-5 w-[3px] rounded-full bg-[#e9a13b]"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <item.icon
-                      className={cn(
-                        "h-5 w-5 flex-shrink-0 transition-colors duration-200",
-                        isActive ? "text-[#e9a13b]" : "text-sidebar-foreground/55 group-hover:text-sidebar-foreground"
-                      )}
-                      aria-hidden="true"
-                    />
-                    {!collapsed && <span>{label}</span>}
-                  </Link>
-                </li>
+                <NavItem
+                  key={item.key}
+                  href={item.href}
+                  icon={item.icon}
+                  tone={item.tone}
+                  label={label}
+                  isActive={isActive}
+                  collapsed={collapsed}
+                  index={index}
+                />
               )
             })}
           </ul>
 
           {/* Platform admin — visible only to the confirmed super admin */}
-          {isAdmin && (
+          {isAdmin && !isStaff && roleStatus !== "loading" && (
             <>
               {!collapsed ? (
-                <p className="px-3 pt-5 pb-2 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase">
+                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
                   {t.nav.adminSection}
                 </p>
               ) : (
                 <div className="mx-2 mt-5 border-t border-sidebar-border" aria-hidden="true" />
               )}
-              <ul className="space-y-1" role="list" aria-label={t.nav.adminSection}>
-                {adminNavigation.map((item) => {
+              <ul
+                className="grid grid-cols-3 gap-2.5 lg:flex lg:flex-col lg:gap-1"
+                role="list"
+                aria-label={t.nav.adminSection}
+              >
+                {adminNavigation.map((item, index) => {
                   const label = t.nav[item.key]
                   const isActive = item.exact
                     ? pathname === item.href
                     : pathname === item.href || pathname.startsWith(item.href + "/")
                   return (
-                    <li key={item.key} className="relative">
-                      <Link
-                        href={item.href}
-                        className={cn(
-                          "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
-                          isActive
-                            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_0_rgb(255_255_255/0.14),0_6px_16px_-8px_rgb(0_0_0/0.55)]"
-                            : "text-sidebar-foreground/70 hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                          collapsed && "justify-center px-2 hover:translate-x-0"
-                        )}
-                        aria-current={isActive ? "page" : undefined}
-                        title={collapsed ? label : undefined}
-                        prefetch={false}
-                      >
-                        {isActive && (
-                          <span
-                            className="ghd-nav-ind absolute top-[calc(50%-10px)] left-0 h-5 w-[3px] rounded-full bg-[#e9a13b]"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <item.icon
-                          className={cn(
-                            "h-5 w-5 flex-shrink-0 transition-colors duration-200",
-                            isActive ? "text-[#e9a13b]" : "text-sidebar-foreground/55 group-hover:text-sidebar-foreground"
-                          )}
-                          aria-hidden="true"
-                        />
-                        {!collapsed && <span>{label}</span>}
-                      </Link>
-                    </li>
+                    <NavItem
+                      key={item.key}
+                      href={item.href}
+                      icon={item.icon}
+                      tone={item.tone}
+                      label={label}
+                      isActive={isActive}
+                      collapsed={collapsed}
+                      index={index}
+                    />
                   )
                 })}
               </ul>

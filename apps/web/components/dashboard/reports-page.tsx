@@ -16,7 +16,7 @@ import {
   fetchReport,
   fetchSalePayments,
   fetchSupplierBalance,
-  fetchSuppliers,
+  fetchAllSuppliers,
   formatCount,
   formatTaka,
   type Customer,
@@ -37,16 +37,17 @@ import {
   Field,
   INPUT_CLASS,
   PageHeader,
+  Pagination,
   PartialNotice,
   Sheet,
   SkeletonRows,
   StatusBadge,
   formatDate,
   productLabel,
+  saleItemLabel,
   todayInputValue,
   useApiData,
 } from "./ui-bits"
-import { Pager } from "./stock-page"
 
 /**
  * Reports — the Step 9 report types, read exactly as the backend
@@ -91,6 +92,51 @@ function dhakaDayEndIso(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) - DHAKA_OFFSET_MS + DAY_MS - 1).toISOString()
 }
 
+/** Yesterday as a yyyy-mm-dd Dhaka calendar date. */
+function yesterdayInputValue(): string {
+  const today = todayInputValue()
+  return new Date(Date.parse(`${today}T00:00:00.000Z`) - DAY_MS).toISOString().slice(0, 10)
+}
+
+/** Bangla-first label, English secondary. */
+function pick(lang: string, bn: string, en: string): string {
+  return lang === "bn" ? bn : `${en} (${bn})`
+}
+
+/** First finite number among candidate keys — totals field names are
+ * read defensively so a server-side addition/rename never crashes
+ * or blanks the summary. */
+function pickNumber(source: Record<string, unknown> | null | undefined, keys: string[]): number | null {
+  if (!source) return null
+  for (const key of keys) {
+    const value = source[key]
+    if (typeof value === "number" && Number.isFinite(value)) return value
+  }
+  return null
+}
+
+/** A clean display name from an unknown payload field — never the
+ * literal text "undefined"/"null". */
+function cleanName(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const cleaned = value.replace(/\b(undefined|null)\b/gi, "").replace(/\s+/g, " ").trim()
+  return cleaned || null
+}
+
+/** Customer name carried on the sale row itself, when the server
+ * sends it (customerName string or a nested customer object). */
+function saleRowCustomerName(row: unknown): string | null {
+  if (!row || typeof row !== "object") return null
+  const record = row as Record<string, unknown>
+  const direct = cleanName(record.customerName)
+  if (direct) return direct
+  const nested = record.customer
+  if (nested && typeof nested === "object") {
+    return cleanName((nested as Record<string, unknown>).name)
+  }
+  return cleanName(nested)
+}
+
 interface RefillReceiptRow {
   _id: string
   supplierId: string
@@ -100,6 +146,8 @@ interface RefillReceiptRow {
 
 interface CustomerDueRow {
   customerId: string | null
+  /** Sent by the server on report rows; the name map is only a fallback. */
+  customerName?: string | null
   salesCount: number
   totalPoisha: number
   paidPoisha: number
@@ -118,7 +166,7 @@ type AnyRow = Record<string, unknown>
  * screen (current-stock) — or an aggregate with no single record
  * behind it (walk-in customer due) — carry no target and stay inert. */
 type DetailTarget =
-  | { kind: "customer"; customerId: string }
+  | { kind: "customer"; customerId: string; name?: string }
   | { kind: "supplier"; supplierId: string }
   | { kind: "movement"; movement: StockMovementRow }
   | { kind: "purchase"; purchase: Purchase }
@@ -140,13 +188,20 @@ interface ReportView {
   rows: ReportRowView[]
 }
 
+type Preset = "today" | "yesterday" | "custom"
+
 export function ReportsPage() {
   const { lang, t } = useDashboardLanguage()
   const [type, setType] = React.useState<ReportType>("sales")
-  const [from, setFrom] = React.useState(() => `${todayInputValue().slice(0, 8)}01`)
+  // Default view is TODAY — the dealer's first question every morning.
+  const [preset, setPreset] = React.useState<Preset>("today")
+  const [from, setFrom] = React.useState(todayInputValue())
   const [to, setTo] = React.useState(todayInputValue())
   const [page, setPage] = React.useState(1)
   const [detail, setDetail] = React.useState<DetailTarget | null>(null)
+  // Between a change and the refetched report landing, show loading —
+  // never a stale table or a false "nothing in this period".
+  const [refreshing, setRefreshing] = React.useState(false)
 
   const isDated = DATED.includes(type)
 
@@ -157,19 +212,24 @@ export function ReportsPage() {
     async (signal) => {
       const [customersResult, suppliersResult, productsResult] = await Promise.allSettled([
         fetchCustomers({ limit: 100, signal }),
-        fetchSuppliers({ signal }),
+        fetchAllSuppliers(signal),
         fetchProducts(signal),
       ])
       const customers =
         customersResult.status === "fulfilled" ? customersResult.value.customers : []
       const suppliers =
-        suppliersResult.status === "fulfilled" ? suppliersResult.value.suppliers : []
+        suppliersResult.status === "fulfilled" ? suppliersResult.value : []
       return {
         customer: new Map(customers.map((c) => [c._id, c.name] as const)),
         supplier: new Map(suppliers.map((s) => [s._id, s.name] as const)),
         product: new Map(
           productsResult.status === "fulfilled"
             ? productsResult.value.map((p) => [p._id, productLabel(p)] as const)
+            : []
+        ),
+        productKind: new Map(
+          productsResult.status === "fulfilled"
+            ? productsResult.value.map((p) => [p._id, p.kind] as const)
             : []
         ),
         customerRecord: new Map(customers.map((c) => [c._id, c] as const)),
@@ -201,11 +261,77 @@ export function ReportsPage() {
     [type, from, to, page, isDated]
   )
 
+  React.useEffect(() => {
+    if (refreshing && (report.data !== null || report.error)) setRefreshing(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report.data, report.error])
+
   const pickType = (next: ReportType) => {
+    if (next === type) return
+    setRefreshing(true)
     setType(next)
     setPage(1)
     setDetail(null)
   }
+
+  const pickPreset = (next: "today" | "yesterday") => {
+    const day = next === "today" ? todayInputValue() : yesterdayInputValue()
+    if (preset === next && from === day && to === day) return
+    setRefreshing(true)
+    setPreset(next)
+    setFrom(day)
+    setTo(day)
+    setPage(1)
+    setDetail(null)
+  }
+
+  // Daily summary for the chosen period, from the existing sales +
+  // expenses report endpoints. Each settles alone; missing totals
+  // fields degrade to "—" tiles, never a crash.
+  const summary = useApiData(
+    async (signal) => {
+      const range = { from: dhakaDayStartIso(from), to: dhakaDayEndIso(to), page: 1, limit: 50, signal }
+      const [salesResult, expensesResult] = await Promise.allSettled([
+        fetchReport<AnyRow, Record<string, number>>({ type: "sales", ...range }),
+        fetchReport<AnyRow, Record<string, number>>({ type: "expenses", ...range }),
+      ])
+      const sales = salesResult.status === "fulfilled" ? salesResult.value : null
+      const expenses = expensesResult.status === "fulfilled" ? expensesResult.value : null
+      const sumItems = (
+        reportData: typeof sales,
+        field: string
+      ): number | null => {
+        if (!reportData || reportData.total > reportData.items.length) return null
+        return reportData.items.reduce((sum, item) => {
+          const value = (item as Record<string, unknown>)[field]
+          return sum + (typeof value === "number" && Number.isFinite(value) ? value : 0)
+        }, 0)
+      }
+      const salesTotals = sales?.totals as Record<string, unknown> | undefined
+      const expenseTotals = expenses?.totals as Record<string, unknown> | undefined
+      return {
+        salesPoisha:
+          pickNumber(salesTotals, ["totalPoisha", "totalAmountPoisha", "saleTotalPoisha", "salesTotalPoisha", "totalSalesPoisha"]) ??
+          sumItems(sales, "total"),
+        cashPoisha:
+          pickNumber(salesTotals, ["paidPoisha", "cashCollectedPoisha", "collectedPoisha", "totalPaidPoisha"]) ??
+          sumItems(sales, "paidAmount"),
+        duePoisha:
+          pickNumber(salesTotals, ["duePoisha", "newDuePoisha", "outstandingDuePoisha", "totalDuePoisha"]) ??
+          sumItems(sales, "dueAmount"),
+        expensePoisha:
+          pickNumber(expenseTotals, ["totalAmountPoisha", "totalPoisha", "expenseTotalPoisha", "totalExpensePoisha", "amountPoisha"]) ??
+          sumItems(expenses, "amountPoisha"),
+        // Profit only when the server actually computes it — sales
+        // minus expenses is NOT profit, so never invent it here.
+        profitPoisha:
+          pickNumber(salesTotals, ["estimatedProfitPoisha", "profitPoisha", "totalProfitPoisha"]) ??
+          pickNumber(expenseTotals, ["estimatedProfitPoisha", "profitPoisha", "totalProfitPoisha"]),
+        partial: salesResult.status === "rejected" || expensesResult.status === "rejected",
+      }
+    },
+    [from, to]
+  )
 
   const view = report.data ? buildView(type, report.data.items, names.data, t, lang) : null
 
@@ -281,6 +407,71 @@ export function ReportsPage() {
         }
       />
 
+      {/* Today / Yesterday first — one tap, no date picking. */}
+      <div className="ghd-rise grid grid-cols-2 gap-3" role="group" aria-label={pick(lang, "দিন বাছুন", "Pick a day")}>
+        {(["today", "yesterday"] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={preset === option}
+            onClick={() => pickPreset(option)}
+            className={cn(
+              "rounded-2xl px-4 py-4 text-left transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:translate-y-0",
+              preset === option
+                ? "bg-[#175c3a] text-white shadow-[0_14px_30px_-12px_rgb(23_92_58/0.8)] dark:bg-green-700"
+                : "border-2 border-border bg-card hover:border-[#175c3a]/50"
+            )}
+          >
+            <span className="block text-lg font-black">
+              {option === "today" ? pick(lang, "আজকে", "Today") : pick(lang, "গতকাল", "Yesterday")}
+            </span>
+            <span className={cn("mt-0.5 block text-[13px] font-medium", preset === option ? "text-white/85" : "text-muted-foreground")}>
+              {formatDate(option === "today" ? todayInputValue() : yesterdayInputValue(), lang)}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* The day's hisab in five numbers. */}
+      <section
+        aria-label={pick(lang, "দিনের হিসাব", "Daily summary")}
+        className={cn("ghd-rise rounded-2xl border border-border/70 bg-card p-5", CARD_SHADOW)}
+      >
+        <h2 className="text-lg font-bold tracking-tight">
+          {preset === "today"
+            ? pick(lang, "আজকের হিসাব", "Today's summary")
+            : preset === "yesterday"
+              ? pick(lang, "গতকালের হিসাব", "Yesterday's summary")
+              : pick(lang, "এই সময়ের হিসাব", "Summary for this period")}
+        </h2>
+        {(summary.loading || refreshing) && (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">
+            {lang === "bn" ? "আপডেট হচ্ছে…" : "Updating…"}
+          </p>
+        )}
+        {summary.error && !summary.data && (
+          <p className="mt-3 text-sm text-muted-foreground">{t.common.loadFailed}</p>
+        )}
+        {summary.data && (
+          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {[
+              { label: pick(lang, "বিক্রি", "Sales"), value: summary.data.salesPoisha },
+              { label: pick(lang, "নগদ পেয়েছি", "Cash in"), value: summary.data.cashPoisha },
+              { label: pick(lang, "বাকি", "Due"), value: summary.data.duePoisha },
+              { label: pick(lang, "খরচ", "Expense"), value: summary.data.expensePoisha },
+              { label: pick(lang, "লাভ", "Profit"), value: summary.data.profitPoisha },
+            ].map((tile) => (
+              <div key={tile.label} className="rounded-2xl bg-muted/50 px-3.5 py-3 dark:bg-white/[0.04]">
+                <dt className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">{tile.label}</dt>
+                <dd className="mt-1 text-base leading-snug font-black break-words tabular-nums sm:text-lg">
+                  {tile.value === null ? "—" : formatTaka(tile.value, lang)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+
       <div className="ghd-rise flex flex-wrap gap-2" role="tablist" aria-label={t.pages.reports.heading}>
         {REPORT_TYPES.map((reportType) => (
           <button
@@ -308,6 +499,8 @@ export function ReportsPage() {
               className={INPUT_CLASS}
               value={from}
               onChange={(event) => {
+                setRefreshing(true)
+                setPreset("custom")
                 setFrom(event.target.value)
                 setPage(1)
               }}
@@ -319,6 +512,8 @@ export function ReportsPage() {
               className={INPUT_CLASS}
               value={to}
               onChange={(event) => {
+                setRefreshing(true)
+                setPreset("custom")
                 setTo(event.target.value)
                 setPage(1)
               }}
@@ -330,9 +525,16 @@ export function ReportsPage() {
       )}
 
       {names.data?.partial && <PartialNotice onRetry={names.reload} />}
-      {report.loading && <SkeletonRows />}
-      {report.error && <ErrorState onRetry={report.reload} />}
-      {report.data && report.data.items.length === 0 && (
+      {(report.loading || refreshing) && (!report.data || report.data.items.length === 0) && (
+        <SkeletonRows />
+      )}
+      {(report.loading || refreshing) && report.data && report.data.items.length > 0 && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {lang === "bn" ? "আপডেট হচ্ছে…" : "Updating…"}
+        </p>
+      )}
+      {report.error && !refreshing && <ErrorState onRetry={report.reload} />}
+      {report.data && report.data.items.length === 0 && !refreshing && !report.loading && (
         <EmptyState icon={BarChart3} title={t.pages.reports.emptyReport} body="" />
       )}
 
@@ -407,7 +609,16 @@ export function ReportsPage() {
             ))}
           </div>
 
-          <Pager page={report.data.page} totalPages={report.data.totalPages} onPage={setPage} />
+          <Pagination
+            page={report.data.page}
+            totalPages={report.data.totalPages}
+            total={report.data.total}
+            showing={report.data.items.length}
+            onPage={(next) => {
+              setRefreshing(true)
+              setPage(next)
+            }}
+          />
         </div>
       )}
 
@@ -446,7 +657,10 @@ export function ReportsPage() {
             key={`sale-${detail.sale._id}`}
             sale={detail.sale}
             customerName={
-              detail.sale.customerId ? (names.data?.customer.get(detail.sale.customerId) ?? null) : null
+              saleRowCustomerName(detail.sale) ??
+              (detail.sale.customerId
+                ? (cleanName(names.data?.customer.get(detail.sale.customerId)) ?? null)
+                : null)
             }
           />
         )}
@@ -527,7 +741,7 @@ function detailTitle(
 ): string {
   switch (detail.kind) {
     case "customer":
-      return names?.customer.get(detail.customerId) ?? t.pages.reports.cols.customer
+      return detail.name ?? names?.customer.get(detail.customerId) ?? t.pages.reports.cols.customer
     case "supplier":
       return names?.supplier.get(detail.supplierId) ?? t.pages.reports.cols.supplier
     case "movement":
@@ -1000,7 +1214,7 @@ function SaleDetail({ sale, customerName }: { sale: Sale; customerName: string |
           <li key={item._id ?? i} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
             <span className="min-w-0">
               <span className="font-semibold">
-                {item.brand} {item.cylinderSizeKg}kg ×{formatCount(item.quantity, lang)}
+                {saleItemLabel(item)} ×{formatCount(item.quantity, lang)}
                 {item.source === "refill" && (
                   <span className="ml-1.5 font-medium text-muted-foreground">
                     ({t.pages.sales.sources.refill})
@@ -1138,12 +1352,48 @@ function TotalsBar({
   total: number
 }) {
   const { lang, t } = useDashboardLanguage()
-  const parts: string[] = [t.pages.reports.totals.count(formatCount(total, lang))]
-  if (typeof totals.quantity === "number") {
-    parts.push(t.pages.reports.totals.quantity(formatCount(totals.quantity, lang)))
+  const recordWord =
+    lang === "bn" ? "টি রেকর্ড" : total === 1 ? "record" : "records"
+  const parts: string[] = [
+    lang === "bn" ? `${formatCount(total, lang)}${recordWord}` : `${formatCount(total, lang)} ${recordWord}`,
+  ]
+  // Separated counts when the server sends them: accessories are
+  // never labelled as cylinders. Without them, a sales quantity may
+  // mix both kinds, so it is called items — not cylinders.
+  const cylinderQty = pickNumber(totals, ["cylinderQuantity", "cylindersQuantity", "cylinderQty"])
+  const accessoryQty = pickNumber(totals, ["accessoryQuantity", "accessoriesQuantity", "accessoryQty"])
+  if (cylinderQty !== null || accessoryQty !== null) {
+    if (cylinderQty !== null) {
+      parts.push(
+        lang === "bn"
+          ? `${formatCount(cylinderQty, lang)}টি সিলিন্ডার`
+          : `${formatCount(cylinderQty, lang)} ${cylinderQty === 1 ? "cylinder" : "cylinders"}`
+      )
+    }
+    if (accessoryQty !== null && accessoryQty > 0) {
+      parts.push(
+        lang === "bn"
+          ? `${formatCount(accessoryQty, lang)}টি অন্য জিনিস`
+          : `${formatCount(accessoryQty, lang)} ${accessoryQty === 1 ? "other item" : "other items"}`
+      )
+    }
+  } else if (typeof totals.quantity === "number") {
+    parts.push(
+      type === "sales"
+        ? lang === "bn"
+          ? `${formatCount(totals.quantity, lang)}টি জিনিস`
+          : `${formatCount(totals.quantity, lang)} ${totals.quantity === 1 ? "item" : "items"}`
+        : lang === "bn"
+          ? `${formatCount(totals.quantity, lang)}টি সিলিন্ডার`
+          : `${formatCount(totals.quantity, lang)} ${totals.quantity === 1 ? "cylinder" : "cylinders"}`
+    )
   }
   if (typeof totals.receiptCount === "number") {
-    parts.push(t.pages.reports.totals.receipts(formatCount(totals.receiptCount, lang)))
+    parts.push(
+      lang === "bn"
+        ? `${formatCount(totals.receiptCount, lang)}টি রসিদ`
+        : `${formatCount(totals.receiptCount, lang)} ${totals.receiptCount === 1 ? "receipt" : "receipts"}`
+    )
   }
   const moneyKeys: [string, string][] = [
     ["totalAmountPoisha", t.common.total],
@@ -1168,7 +1418,6 @@ function TotalsBar({
       `${t.pages.stock.inWord}: ${formatCount(totals.quantityIn ?? 0, lang)} · ${t.pages.stock.outWord}: ${formatCount(totals.quantityOut ?? 0, lang)}`
     )
   }
-  void type
   return (
     <p className="rounded-2xl bg-[#0c3527] px-5 py-3.5 text-sm font-semibold text-[#f3efe6] tabular-nums dark:ring-1 dark:ring-white/10">
       {parts.join("  ·  ")}
@@ -1180,6 +1429,7 @@ interface NameMaps {
   customer: Map<string, string>
   supplier: Map<string, string>
   product: Map<string, string>
+  productKind: Map<string, string>
   customerRecord: Map<string, Customer>
   supplierRecord: Map<string, Supplier>
 }
@@ -1192,11 +1442,18 @@ function buildView(
   lang: "en" | "bn"
 ): ReportView {
   const customerName = (id: unknown) =>
-    typeof id === "string" ? (names?.customer.get(id) ?? "—") : t.common.walkIn
+    typeof id === "string" && id
+      ? (cleanName(names?.customer.get(id)) ?? "—")
+      : t.common.walkIn
+  // A name on the row itself wins over the lookup map (the map only
+  // holds the first 100 customers, and the server sends customerName
+  // with sale / customer-due rows) — this is what stops the "—" customer.
+  const saleCustomerName = (row: Sale) =>
+    saleRowCustomerName(row) ?? customerName(row.customerId)
   const supplierName = (id: unknown) =>
-    typeof id === "string" ? (names?.supplier.get(id) ?? "—") : "—"
+    typeof id === "string" ? (cleanName(names?.supplier.get(id)) ?? "—") : "—"
   const productName = (id: unknown) =>
-    typeof id === "string" ? (names?.product.get(id) ?? "—") : "—"
+    typeof id === "string" ? (cleanName(names?.product.get(id)) ?? "—") : "—"
   const money = (value: unknown) => formatTaka(typeof value === "number" ? value : 0, lang)
   const count = (value: unknown) => formatCount(typeof value === "number" ? value : 0, lang)
   const date = (value: unknown) => formatDate(typeof value === "string" ? value : undefined, lang)
@@ -1226,20 +1483,35 @@ function buildView(
       const rows = items as unknown as Sale[]
       return {
         headers: [t.common.date, t.pages.customers.invoice, C.customer, C.cylinders, t.common.total, t.common.paid, t.common.due],
-        rows: rows.map((r) => ({
-          title: r.invoiceNumber,
-          titleCellIndex: 1,
-          cells: [
-            date(r.saleDate),
-            r.invoiceNumber,
-            customerName(r.customerId),
-            count(r.items.reduce((sum, item) => sum + item.quantity, 0)),
-            money(r.total),
-            money(r.paidAmount),
-            money(r.dueAmount),
-          ],
-          detail: { kind: "sale", sale: r } as DetailTarget,
-        })),
+        rows: rows.map((r) => {
+          // Accessories are not cylinders — counted apart, named apart.
+          const cylinderQty = r.items
+            .filter((item) => item.kind !== "accessory")
+            .reduce((sum, item) => sum + item.quantity, 0)
+          const accessoryQty = r.items
+            .filter((item) => item.kind === "accessory")
+            .reduce((sum, item) => sum + item.quantity, 0)
+          const qtyCell =
+            accessoryQty > 0
+              ? lang === "bn"
+                ? `${count(cylinderQty)} + ${count(accessoryQty)}টি অন্য জিনিস`
+                : `${count(cylinderQty)} + ${count(accessoryQty)} ${accessoryQty === 1 ? "other item" : "other items"}`
+              : count(cylinderQty)
+          return {
+            title: r.invoiceNumber,
+            titleCellIndex: 1,
+            cells: [
+              date(r.saleDate),
+              r.invoiceNumber,
+              saleCustomerName(r),
+              qtyCell,
+              money(r.total),
+              money(r.paidAmount),
+              money(r.dueAmount),
+            ],
+            detail: { kind: "sale", sale: r } as DetailTarget,
+          }
+        }),
       }
     }
     case "refills": {
@@ -1285,10 +1557,10 @@ function buildView(
       return {
         headers: [C.customer, C.salesCount, t.common.total, t.common.paid, t.common.due],
         rows: rows.map((r) => ({
-          title: customerName(r.customerId),
+          title: saleRowCustomerName(r) ?? customerName(r.customerId),
           titleCellIndex: 0,
           cells: [
-            customerName(r.customerId),
+            saleRowCustomerName(r) ?? customerName(r.customerId),
             count(r.salesCount),
             money(r.totalPoisha),
             money(r.paidPoisha),
@@ -1296,7 +1568,13 @@ function buildView(
           ],
           // The walk-in aggregate (customerId null) has no single
           // ledger behind it — it stays a plain row.
-          detail: r.customerId ? ({ kind: "customer", customerId: r.customerId } as DetailTarget) : null,
+          detail: r.customerId
+            ? ({
+                kind: "customer",
+                customerId: r.customerId,
+                name: saleRowCustomerName(r) ?? undefined,
+              } as DetailTarget)
+            : null,
         })),
       }
     }
@@ -1336,20 +1614,28 @@ function buildView(
       const rows = items as unknown as StockRow[]
       return {
         headers: [t.pages.refill.productLabel, t.common.buckets.new, t.common.buckets.full, t.common.buckets.empty, t.common.buckets.damaged, t.common.buckets.rejected],
-        rows: rows.map((r) => ({
-          title: productName(r.productId),
-          titleCellIndex: 0,
-          cells: [
-            productName(r.productId),
-            count(r.newQty),
-            count(r.fullQty),
-            count(r.emptyQty),
-            count(r.damagedQty),
-            count(r.rejectedQty),
-          ],
-          // Every figure is already on the row — nothing to drill into.
-          detail: null,
-        })),
+        rows: rows.map((r) => {
+          const isAccessory = names?.productKind.get(r.productId) === "accessory"
+          const name = isAccessory
+            ? `${productName(r.productId)} (${lang === "bn" ? "অন্য জিনিস" : "other item"})`
+            : productName(r.productId)
+          return {
+            title: name,
+            titleCellIndex: 0,
+            cells: [
+              name,
+              count(r.newQty),
+              // An accessory's stock sits in accessoryQty when the
+              // server separates it — show that, not a cylinder bucket.
+              count(isAccessory && typeof r.accessoryQty === "number" ? r.accessoryQty : r.fullQty),
+              count(r.emptyQty),
+              count(r.damagedQty),
+              count(r.rejectedQty),
+            ],
+            // Every figure is already on the row — nothing to drill into.
+            detail: null,
+          }
+        }),
       }
     }
   }

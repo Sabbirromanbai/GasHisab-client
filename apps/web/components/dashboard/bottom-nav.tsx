@@ -6,31 +6,50 @@ import { usePathname } from "next/navigation"
 import {
   ClipboardCheck,
   CreditCard,
-  LayoutDashboard,
-  LayoutGrid,
+  Grip,
+  House,
   Package,
   ShoppingCart,
+  Sparkles,
   Users,
 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import { useDashboardLanguage } from "./language"
 import { useAdminAccess } from "./admin-access"
+import { useBusinessRole } from "./business-role"
 
 /**
- * Mobile bottom navigation — the dealer's thumb-reach shortcuts,
- * phones only (the desktop keeps the sidebar alone). Four everyday
- * tabs plus "More", which opens the sidebar drawer for the full menu;
- * tapping a tab is a plain navigation, and the layout's route-change
- * effect guarantees the drawer is closed whenever a tab is tapped.
+ * Mobile bottom navigation — Glass Neon floating glass bar, phones
+ * only (the desktop keeps the sidebar alone). হোম · বিক্রি · centre AI
+ * sparkles · স্টক · আরো (opens the sidebar drawer = More sheet).
+ * The centre AI tab dispatches `gh-open-ai`, which the assistant
+ * listens for; its own FAB is desktop-only, so the phone has exactly
+ * one AI entry point. A gradient pill slides/bounces behind the
+ * active tab; every tab carries its colourful gradient
+ * rounded-square icon (home purple, sales green, stock orange,
+ * more blue — the preview's exact mapping).
  *
- * Admin swap: for the confirmed super admin, while inside the /admin
- * section the Customers slot becomes Payment Claims — the queue the
- * admin actually works from a phone.
+ * Locked / admin swaps keep the old logic intact: while the
+ * subscription is locked the only tenant tab is Billing (and no AI
+ * tab — the assistant is unmounted while locked), and for the
+ * confirmed super admin inside /admin the bar keeps the Claims tab
+ * instead of the AI centre (the assistant is hidden on /admin too).
  *
  * z-30 sits below the drawer (z-40) and its backdrop, so opening the
  * drawer dims and covers the bar like the rest of the page.
  */
+
+type Tab = {
+  key: string
+  href: string
+  icon: typeof House
+  label: string
+  active: boolean
+  /** Gradient icon-chip tone (dashboard.css .ghd-ic-*). */
+  tone: "p" | "g" | "b" | "o"
+}
+
 export function MobileBottomNav({
   onMore,
   locked,
@@ -40,116 +59,212 @@ export function MobileBottomNav({
   locked?: boolean
 }) {
   const pathname = usePathname()
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
+  const { isStaff, status: roleStatus } = useBusinessRole()
 
   const inAdminSection = pathname === "/admin" || pathname.startsWith("/admin/")
-  const showClaims = isAdmin && inAdminSection
+  const showClaims = isAdmin && !isStaff && inAdminSection
+  // The assistant only exists outside the lock and off /admin (the
+  // layout unmounts it in both), so the AI centre only shows then.
+  const showAi = !locked && !inAdminSection
 
-  const tabs = locked && !inAdminSection ? [
-    {
-      key: "billing",
-      href: "/dashboard/billing",
-      icon: CreditCard,
-      label: t.nav.billing,
-      active: pathname === "/dashboard/billing",
-    },
-  ] : [
-    {
-      key: "overview",
-      href: "/dashboard",
-      icon: LayoutDashboard,
-      label: t.nav.overview,
-      active: pathname === "/dashboard",
-    },
-    {
-      key: "sales",
-      href: "/dashboard/sales",
-      icon: ShoppingCart,
-      label: t.nav.sales,
-      active: pathname === "/dashboard/sales" || pathname.startsWith("/dashboard/sales/"),
-    },
-    {
-      key: "stock",
-      href: "/dashboard/stock",
-      icon: Package,
-      label: t.nav.stock,
-      active: pathname === "/dashboard/stock" || pathname.startsWith("/dashboard/stock/"),
-    },
-    showClaims
-      ? {
-          key: "claims",
-          href: "/admin/claims",
-          icon: ClipboardCheck,
-          label: t.nav.adminClaims,
-          active: pathname === "/admin/claims" || pathname.startsWith("/admin/claims/"),
-        }
-      : {
-          key: "customers",
-          href: "/dashboard/customers",
-          icon: Users,
-          label: t.nav.customers,
-          active:
-            pathname === "/dashboard/customers" ||
-            pathname.startsWith("/dashboard/customers/"),
-        },
-  ]
+  const homeTab: Tab = {
+    key: "overview",
+    href: "/dashboard",
+    icon: House,
+    // For staff the home tab is আজকের হিসাব, not হোম.
+    label: isStaff ? t.staff.navToday : lang === "bn" ? "হোম" : "Home",
+    active: pathname === "/dashboard",
+    tone: "p",
+  }
+  const salesTab: Tab = {
+    key: "sales",
+    href: "/dashboard/sales",
+    icon: ShoppingCart,
+    label: t.nav.sales,
+    active: pathname === "/dashboard/sales" || pathname.startsWith("/dashboard/sales/"),
+    tone: "g",
+  }
+  const stockTab: Tab = {
+    key: "stock",
+    href: "/dashboard/stock",
+    icon: Package,
+    label: t.nav.stock,
+    active: pathname === "/dashboard/stock" || pathname.startsWith("/dashboard/stock/"),
+    tone: "o",
+  }
+
+  const tabs: Tab[] =
+    roleStatus === "loading"
+      ? []
+      : locked && !inAdminSection
+        ? [
+            {
+              key: "billing",
+              href: "/dashboard/billing",
+              icon: CreditCard,
+              label: t.nav.billing,
+              active: pathname === "/dashboard/billing",
+              tone: "o",
+            },
+          ]
+        : showAi
+          ? [homeTab, salesTab, stockTab]
+          : [
+              homeTab,
+              salesTab,
+              stockTab,
+              showClaims
+                ? {
+                    key: "claims",
+                    href: "/admin/claims",
+                    icon: ClipboardCheck,
+                    label: t.nav.adminClaims,
+                    active:
+                      pathname === "/admin/claims" ||
+                      pathname.startsWith("/admin/claims/"),
+                    tone: "b",
+                  }
+                : {
+                    key: "customers",
+                    href: "/dashboard/customers",
+                    icon: Users,
+                    label: t.nav.customers,
+                    active:
+                      pathname === "/dashboard/customers" ||
+                      pathname.startsWith("/dashboard/customers/"),
+                    tone: "b",
+                  },
+            ]
+
+  // Slot order on the bar: [tab, tab, AI?, tab, (tab?), More]. The
+  // sliding pill is measured against the active slot's real box, so
+  // it stays exact across label lengths, language and phone widths.
+  const slotCount = tabs.length + (showAi && tabs.length > 0 ? 1 : 0) + 1
+  const activeSlot = (() => {
+    const index = tabs.findIndex((tab) => tab.active)
+    if (index === -1) return -1
+    // Tabs after the centre AI slot shift one position right.
+    return showAi && tabs.length > 0 && index >= 2 ? index + 1 : index
+  })()
+
+  const listRef = React.useRef<HTMLUListElement>(null)
+  const [pill, setPill] = React.useState<{ left: number; width: number } | null>(null)
+
+  React.useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || activeSlot === -1) {
+      setPill(null)
+      return
+    }
+    const measure = () => {
+      const slot = list.children[activeSlot] as HTMLElement | undefined
+      if (slot) setPill({ left: slot.offsetLeft, width: slot.offsetWidth })
+    }
+    measure()
+    window.addEventListener("resize", measure)
+    return () => window.removeEventListener("resize", measure)
+  }, [activeSlot, slotCount, lang])
 
   const tabClasses = (active: boolean) =>
     cn(
-      "group flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 transition-colors duration-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-      active ? "text-[#175c3a] dark:text-green-300" : "text-muted-foreground"
-    )
-
-  const pillClasses = (active: boolean) =>
-    cn(
-      "flex h-7 w-12 items-center justify-center rounded-full transition-all duration-300",
-      active
-        ? "bg-[#175c3a] text-white shadow-[0_8px_18px_-8px_rgb(23_92_58/0.8)] dark:bg-green-700"
-        : "text-muted-foreground group-hover:bg-accent group-hover:text-foreground"
+      "group relative z-10 flex min-w-0 flex-col items-center justify-center gap-1 rounded-[20px] px-1 py-1.5 transition-transform duration-200 active:scale-90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      active && "ghd-tab-on"
     )
 
   const labelClasses = (active: boolean) =>
     cn(
-      "max-w-full truncate text-[10px] leading-tight font-bold",
-      active ? "text-[#175c3a] dark:text-green-300" : "text-muted-foreground"
+      "max-w-full truncate text-[11px] leading-tight font-bold transition-colors duration-300",
+      active ? "text-foreground" : "text-muted-foreground"
     )
 
+  const renderTab = (tab: Tab) => (
+    <li key={tab.key} className="min-w-0">
+      <Link
+        href={tab.href}
+        className={tabClasses(tab.active)}
+        aria-current={tab.active ? "page" : undefined}
+        prefetch={false}
+      >
+        <span
+          className={cn(
+            "ghd-ic",
+            `ghd-ic-${tab.tone}`,
+            "h-9 w-9 rounded-xl",
+            tab.active ? "ghd-ic-on" : "opacity-85 group-hover:opacity-100"
+          )}
+        >
+          <tab.icon className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className={labelClasses(tab.active)}>{tab.label}</span>
+      </Link>
+    </li>
+  )
+
+  const aiSlot = (
+    <li key="ai" className="min-w-0">
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new Event("gh-open-ai"))}
+        className={cn(tabClasses(false), "w-full")}
+        aria-label={lang === "bn" ? "AI সহকারী খুলুন" : "Open AI assistant"}
+      >
+        <span className="ghd-ai-fab">
+          <Sparkles className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <span className={labelClasses(false)}>AI</span>
+      </button>
+    </li>
+  )
+
+  const moreSlot = (
+    <li key="more" className="min-w-0">
+      <button
+        type="button"
+        onClick={onMore}
+        className={cn(tabClasses(false), "w-full")}
+        aria-label={t.nav.more}
+      >
+        <span className="ghd-ic ghd-ic-b h-9 w-9 rounded-xl opacity-85 transition-opacity group-hover:opacity-100">
+          <Grip className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className={labelClasses(false)}>{t.nav.more}</span>
+      </button>
+    </li>
+  )
+
+  const slots =
+    showAi && tabs.length > 0
+      ? [
+          ...tabs.slice(0, 2).map(renderTab),
+          aiSlot,
+          ...tabs.slice(2).map(renderTab),
+          moreSlot,
+        ]
+      : [...tabs.map(renderTab), moreSlot]
+
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-30 lg:hidden"
-      aria-label={t.nav.dashAria}
-    >
-      <div className="border-t border-border bg-background/85 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-18px_rgb(12_53_39/0.5)] backdrop-blur-md supports-[backdrop-filter]:bg-background/75 dark:shadow-[0_-12px_30px_-18px_rgb(0_0_0/0.9)]">
-        <ul className="grid grid-cols-5" role="list">
-          {tabs.map((tab) => (
-            <li key={tab.key} className="min-w-0">
-              <Link
-                href={tab.href}
-                className={tabClasses(tab.active)}
-                aria-current={tab.active ? "page" : undefined}
-                prefetch={false}
-              >
-                <span className={pillClasses(tab.active)}>
-                  <tab.icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className={labelClasses(tab.active)}>{tab.label}</span>
-              </Link>
-            </li>
-          ))}
-          <li className="min-w-0">
-            <button
-              type="button"
-              onClick={onMore}
-              className={cn(tabClasses(false), "w-full")}
-              aria-label={t.nav.more}
-            >
-              <span className={pillClasses(false)}>
-                <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className={labelClasses(false)}>{t.nav.more}</span>
-            </button>
-          </li>
+    <nav className="fixed inset-x-0 bottom-0 z-30 lg:hidden" aria-label={t.nav.dashAria}>
+      <div className="ghd-bottombar mx-3 mb-[calc(env(safe-area-inset-bottom)+0.625rem)] rounded-[26px] px-1.5 py-1.5">
+        <ul
+          ref={listRef}
+          className="relative grid"
+          style={{ gridTemplateColumns: `repeat(${slotCount}, minmax(0, 1fr))` }}
+          role="list"
+        >
+          {/* Sliding active pill — measured, springy, fades out on
+              screens that have no bottom tab (customers, reports…). */}
+          <span
+            aria-hidden="true"
+            className="ghd-navpill"
+            style={
+              pill
+                ? { left: pill.left, width: pill.width, opacity: 1 }
+                : { left: 0, width: 0, opacity: 0 }
+            }
+          />
+          {slots}
         </ul>
       </div>
     </nav>

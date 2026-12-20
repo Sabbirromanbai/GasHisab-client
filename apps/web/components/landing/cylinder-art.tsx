@@ -29,7 +29,7 @@ export function CylinderMark({ className }: { className?: string }) {
         <path d="M32 55.5c2 2.7 3.4 4.2 3.4 6.4a3.4 3.4 0 1 1-6.8 0c0-2.2 1.4-3.7 3.4-6.4Z" fill="#faf3e3" />
       </g>
       {/* base ring */}
-      <path d="M16 82h32l2 7H14l2-7Z" fill="#0e3b2e" />
+      <path d="M16 82h32l2 7H14l2-7Z" fill="#2a0a5e" />
     </svg>
   )
 }

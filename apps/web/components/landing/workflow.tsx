@@ -17,7 +17,7 @@ export function HowItWorks() {
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:text-left">
           <div className="max-w-2xl">
-            <p className="text-sm font-bold tracking-wide text-[#e9a13b]">{t.how.label}</p>
+            <p className="text-sm font-bold tracking-wide text-[#10b981]">{t.how.label}</p>
             <h2 id="how-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               {t.how.heading}
             </h2>
@@ -32,7 +32,7 @@ export function HowItWorks() {
               style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
             >
               <div className="flex justify-center md:justify-start">
-                <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#b3271e] text-sm font-bold text-white" aria-hidden="true">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-[#c026d3] text-sm font-bold text-white" aria-hidden="true">
                   {formatNumber(index + 1, lang)}
                 </span>
               </div>
@@ -53,7 +53,7 @@ export function RefillWorkflow() {
     <section id="refill-workflow" aria-labelledby="refill-heading" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="flex items-center justify-center gap-2 text-sm font-bold tracking-wide text-[#b3271e] dark:text-red-400">
+          <p className="flex items-center justify-center gap-2 text-sm font-bold tracking-wide text-[#c026d3] dark:text-fuchsia-300">
             <CylinderMark className="h-7 w-5" />
             {t.refill.label}
           </p>
@@ -63,7 +63,7 @@ export function RefillWorkflow() {
           <p className="mt-3 text-muted-foreground">{t.refill.sub}</p>
         </div>
 
-        <RefillRouteLine className="mx-auto mt-10 hidden h-6 w-full max-w-5xl text-[#b3271e] dark:text-red-400 sm:block" />
+        <RefillRouteLine className="mx-auto mt-10 hidden h-6 w-full max-w-5xl text-[#c026d3] dark:text-fuchsia-300 sm:block" />
 
         <ol className="mt-10 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] lg:gap-3">
           {t.refill.steps.map((step, index) => {
@@ -74,8 +74,8 @@ export function RefillWorkflow() {
                   className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm sm:text-left"
                   style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
                 >
-                  <div className="mx-auto flex w-fit rounded-xl bg-[#b3271e]/10 p-2.5 sm:mx-0 dark:bg-red-400/10">
-                    <Icon className="size-5.5 text-[#b3271e] dark:text-red-400" aria-hidden="true" />
+                  <div className="mx-auto flex w-fit rounded-xl bg-[#c026d3]/10 p-2.5 sm:mx-0 dark:bg-fuchsia-400/10">
+                    <Icon className="size-5.5 text-[#c026d3] dark:text-fuchsia-300" aria-hidden="true" />
                   </div>
                   <p className="mt-3 text-xs font-bold tracking-wide text-muted-foreground uppercase">
                     {t.refill.stepWord} {index + 1}
@@ -97,7 +97,7 @@ export function RefillWorkflow() {
           className="gh-rise-in mx-auto mt-10 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-4 text-sm leading-relaxed text-muted-foreground"
           style={{ "--gh-delay": "0.5s" } as CSSProperties}
         >
-          <ClipboardList className="mt-0.5 size-5 shrink-0 text-[#175c3a] dark:text-green-400" aria-hidden="true" />
+          <ClipboardList className="mt-0.5 size-5 shrink-0 text-[#7c3aed] dark:text-emerald-300" aria-hidden="true" />
           {t.refill.note}
         </p>
       </div>
