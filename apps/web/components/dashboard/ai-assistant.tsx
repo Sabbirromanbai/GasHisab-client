@@ -11,7 +11,7 @@
  */
 
 import * as React from "react"
-import { Bot, Mic, Send, X } from "lucide-react"
+import { Bot, Mic, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react"
 import {
   ApiError,
   createCustomer,
@@ -25,6 +25,7 @@ import {
   fetchExpenseCategories,
   fetchProducts,
   fetchRefillBatches,
+  fetchBusinesses,
   fetchSuppliers,
   formatCount,
   formatTaka,
@@ -47,12 +48,13 @@ interface PendingAction {
   run: () => Promise<string>
 }
 
-const QUICK = [
-  "আজকের হিসাব দাও",
-  "stock কত আছে?",
-  "মোট বাকি কত?",
-  "Rahim ke 2ta gas dilam 2900 taka, 1000 baki",
-  "van vara 500 taka khoroch",
+const QUICK: { label: string; text: string; grad: string }[] = [
+  { label: "📊 আজকের হিসাব", text: "আজকের হিসাব দাও", grad: "from-violet-600 to-fuchsia-500" },
+  { label: "📦 স্টক কত?", text: "stock কত আছে?", grad: "from-orange-500 to-amber-400" },
+  { label: "💰 মোট বাকি", text: "মোট বাকি কত?", grad: "from-rose-600 to-red-400" },
+  { label: "📅 এই মাসের রিপোর্ট", text: "এই মাসের পুরা হিসাব দাও — বিক্রি, খরচ, লাভ", grad: "from-sky-500 to-cyan-400" },
+  { label: "🛒 বিক্রি লিখুন", text: "Rahim ke 2ta gas dilam 2900 taka, 1000 baki", grad: "from-emerald-600 to-teal-400" },
+  { label: "🧾 খরচ লিখুন", text: "van vara 500 taka khoroch", grad: "from-indigo-500 to-violet-400" },
 ]
 
 const taka = (t: number) => formatTaka(Math.round(t * 100), "bn")
@@ -90,6 +92,8 @@ export function AiAssistant() {
   const [input, setInput] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [listening, setListening] = React.useState(false)
+  const [speakOn, setSpeakOn] = React.useState(false)
+  const speakRef = React.useRef(false)
   const [pending, setPending] = React.useState<PendingAction | null>(null)
   const [messages, setMessages] = React.useState<Message[]>([
     {
@@ -112,7 +116,16 @@ export function AiAssistant() {
     return () => window.removeEventListener("gh-open-ai", openAssistant)
   }, [])
 
-  const say = (text: string) => setMessages((m) => [...m, { from: "assistant", text }])
+  const say = (text: string) => {
+    setMessages((m) => [...m, { from: "assistant", text }])
+    if (speakRef.current && "speechSynthesis" in window) {
+      const utterance = new SpeechSynthesisUtterance(text.replace(/[✅•\n]/g, " "))
+      utterance.lang = "bn-BD"
+      utterance.rate = 0.95
+      window.speechSynthesis.cancel()
+      window.speechSynthesis.speak(utterance)
+    }
+  }
 
   async function prepare(cmd: ParsedCommand): Promise<void> {
     switch (cmd.intent) {
@@ -402,6 +415,67 @@ export function AiAssistant() {
     }
   }
 
+  /**
+   * Live AI first: POST /api/ai/chat (server LLM with the dealer's own
+   * data as context). A proposed action in a supported intent goes
+   * through the same confirm-before-save flow as the rule parser.
+   * Any failure (no key, timeout) returns false -> parser fallback,
+   * so the assistant never breaks.
+   */
+  async function askLiveAi(text: string): Promise<boolean> {
+    try {
+      const businesses = await fetchBusinesses()
+      const businessId = businesses[0]?._id
+      if (!businessId) return false
+      const history = messages.slice(-6).map((m) => ({
+        role: m.from === "dealer" ? "user" : "assistant",
+        content: m.text,
+      }))
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", "x-business-id": businessId },
+        body: JSON.stringify({ message: text, history }),
+        signal: AbortSignal.timeout(35000),
+      })
+      if (!res.ok) return false
+      const data = (await res.json()) as {
+        reply?: string
+        action?: Record<string, unknown> | null
+      }
+      const supported = [
+        "sale", "payment", "expense", "purchase", "refill_dispatch",
+        "refill_receive", "add_customer", "query_today", "query_stock", "query_due",
+      ]
+      const action = data.action
+      if (action && typeof action.intent === "string" && supported.includes(action.intent)) {
+        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined)
+        const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined)
+        await prepare({
+          intent: action.intent as ParsedCommand["intent"],
+          raw: text,
+          customerName: str(action.customerName) ?? str(action.name),
+          supplierName: str(action.supplierName),
+          phone: str(action.phone),
+          quantity: num(action.quantity),
+          amountTaka: num(action.amountTaka),
+          dueTaka: num(action.dueTaka),
+          paidTaka: num(action.paidTaka),
+          sizeKg: num(action.sizeKg),
+          note: str(action.note),
+        })
+        return true
+      }
+      if (data.reply?.trim()) {
+        say(data.reply.trim())
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  }
+
   async function submit(text: string) {
     const trimmed = text.trim()
     if (!trimmed || busy) return
@@ -410,7 +484,8 @@ export function AiAssistant() {
     setPending(null)
     setBusy(true)
     try {
-      await prepare(parseCommand(trimmed))
+      const handled = await askLiveAi(trimmed)
+      if (!handled) await prepare(parseCommand(trimmed))
     } catch (error) {
       say(
         error instanceof ApiError
@@ -475,7 +550,7 @@ export function AiAssistant() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed right-4 bottom-6 z-50 hidden items-center gap-2 rounded-full bg-emerald-600 px-5 py-4 text-base font-bold text-white shadow-xl lg:flex"
+        className="fixed right-4 bottom-6 z-50 hidden items-center gap-2 rounded-full bg-[linear-gradient(120deg,#6d28d9,#059669)] px-5 py-4 text-base font-black text-white shadow-[0_18px_40px_-12px_rgb(109_40_217/0.7)] ring-1 ring-white/40 transition hover:-translate-y-0.5 lg:flex"
         aria-label="AI assistant খুলুন"
       >
         <Bot className="h-6 w-6" />
@@ -486,13 +561,34 @@ export function AiAssistant() {
 
   return (
     <div className="fixed right-3 bottom-24 z-50 flex max-h-[75vh] w-[min(94vw,420px)] flex-col overflow-hidden rounded-3xl border bg-background shadow-2xl lg:bottom-6">
-      <div className="flex items-center justify-between bg-emerald-600 px-4 py-3 text-white">
-        <div className="flex items-center gap-2 font-bold">
-          <Bot className="h-5 w-5" /> AI সহকারী
+      <div className="flex items-center justify-between bg-[linear-gradient(120deg,#6d28d9,#059669)] px-4 py-3 text-white">
+        <div className="flex items-center gap-2 font-black">
+          <span className="grid size-9 place-items-center rounded-full bg-white/20 ring-1 ring-white/40">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <span>
+            AI সহকারী
+            <span className="block text-[11px] font-bold text-emerald-100">বাংলায় বলুন, হিসাব আমি লিখবো</span>
+          </span>
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="বন্ধ করুন" className="rounded-full p-1">
-          <X className="h-5 w-5" />
-        </button>
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={speakOn ? "Voice বন্ধ করুন" : "Voice চালু করুন"}
+            onClick={() => {
+              const next = !speakOn
+              setSpeakOn(next)
+              speakRef.current = next
+              if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel()
+            }}
+            className="rounded-full bg-white/15 p-2 ring-1 ring-white/30"
+          >
+            {speakOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
+          <button type="button" onClick={() => setOpen(false)} aria-label="বন্ধ করুন" className="rounded-full bg-white/15 p-2 ring-1 ring-white/30">
+            <X className="h-4 w-4" />
+          </button>
+        </span>
       </div>
 
       <div ref={scrollRef} className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
@@ -541,13 +637,13 @@ export function AiAssistant() {
       <div className="flex flex-wrap gap-1.5 px-3 pb-2">
         {QUICK.map((q) => (
           <button
-            key={q}
+            key={q.label}
             type="button"
             disabled={busy}
-            onClick={() => void submit(q)}
-            className="rounded-full border px-2.5 py-1 text-xs disabled:opacity-50"
+            onClick={() => void submit(q.text)}
+            className={`rounded-full bg-gradient-to-r ${q.grad} px-3 py-1.5 text-xs font-black text-white shadow transition hover:-translate-y-0.5 disabled:opacity-50`}
           >
-            {q}
+            {q.label}
           </button>
         ))}
       </div>
