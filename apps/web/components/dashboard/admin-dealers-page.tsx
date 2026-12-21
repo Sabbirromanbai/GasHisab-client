@@ -2,10 +2,12 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ChevronRight, RotateCcw, Search, Store, Trash2 } from "lucide-react"
+import { Ban, CalendarPlus, ChevronRight, FlaskConical, RotateCcw, Search, Store, Trash2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  adminCancelSubscription,
+  adminExtendSubscription,
   adminPermanentDeleteDealer,
   adminRestoreDealer,
   fetchAdminBusinesses,
@@ -37,12 +39,12 @@ import {
  * owner, email or phone and filterable by subscription state. A row
  * opens the dealer detail screen where the plan is managed by hand.
  */
-type DealersView = "active" | "deleted"
+type DealersView = "real" | "demo" | "deleted"
 
 export function AdminDealersPage() {
   const { lang, t } = useDashboardLanguage()
   const toast = useToast()
-  const [view, setView] = React.useState<DealersView>("active")
+  const [view, setView] = React.useState<DealersView>("real")
   const [search, setSearch] = React.useState("")
   const [query, setQuery] = React.useState("")
   const [status, setStatus] = React.useState("")
@@ -60,7 +62,7 @@ export function AdminDealersPage() {
     (signal) =>
       view === "deleted"
         ? fetchAdminBusinesses({ q: query || undefined, deleted: true, signal })
-        : fetchAdminBusinesses({ q: query || undefined, status: status || undefined, signal }),
+        : fetchAdminBusinesses({ q: query || undefined, status: status || undefined, kind: view, signal }),
     [query, status, view]
   )
 
@@ -96,8 +98,40 @@ export function AdminDealersPage() {
     }
   }
 
+  const [busyId, setBusyId] = React.useState<string | null>(null)
+  const [blockTarget, setBlockTarget] = React.useState<AdminBusinessListItem | null>(null)
+
+  const extend = async (dealer: AdminBusinessListItem) => {
+    setBusyId(dealer.businessId)
+    try {
+      await adminExtendSubscription(dealer.businessId, 1)
+      toast.success(t.admin.dealers.extendedToast)
+      reload()
+    } catch {
+      toast.error(t.admin.dealers.extendFailed)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const block = async () => {
+    if (!blockTarget) return
+    setBusyId(blockTarget.businessId)
+    try {
+      await adminCancelSubscription(blockTarget.businessId)
+      toast.success(t.admin.dealers.blockedToast)
+      setBlockTarget(null)
+      reload()
+    } catch {
+      toast.error(t.admin.dealers.blockFailed)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const tabs: { key: DealersView; label: string }[] = [
-    { key: "active", label: t.admin.dealers.activeTab },
+    { key: "real", label: t.admin.dealers.realTab },
+    { key: "demo", label: t.admin.dealers.demoTab },
     { key: "deleted", label: t.admin.dealers.deletedTab },
   ]
 
@@ -143,7 +177,7 @@ export function AdminDealersPage() {
             aria-label={t.common.search}
           />
         </div>
-        {view === "active" && (
+        {view !== "deleted" && (
           <div className="sm:w-52">
             <select
               className={SELECT_CLASS}
@@ -228,7 +262,7 @@ export function AdminDealersPage() {
         </ul>
       )}
 
-      {data && data.length > 0 && view === "active" && (
+      {data && data.length > 0 && view !== "deleted" && (
         <ul
           className={cn(
             "ghd-rise divide-y divide-border overflow-hidden rounded-3xl border border-border/70 bg-card",
@@ -245,7 +279,10 @@ export function AdminDealersPage() {
                   <Store className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-sm font-bold">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-black tracking-wider text-white", dealer.isDemo ? "bg-sky-500" : "bg-emerald-600")}>
+                      {dealer.isDemo ? t.admin.overview.demoBadge : t.admin.overview.realBadge}
+                    </span>
                     {dealer.subscription?.status === "active" && (
                       <PremiumCrown className="h-4 w-4 shrink-0" />
                     )}
@@ -292,6 +329,24 @@ export function AdminDealersPage() {
                     </span>
                   )}
                 </div>
+                <span className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={busyId === dealer.businessId}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); extend(dealer) }}
+                    className="inline-flex h-8 items-center gap-1 rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 px-3 text-[11px] font-black text-white shadow transition hover:-translate-y-0.5 disabled:opacity-60"
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" /> {t.admin.dealers.extendButton}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === dealer.businessId}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBlockTarget(dealer) }}
+                    className="inline-flex h-8 items-center gap-1 rounded-full bg-gradient-to-r from-rose-600 to-red-500 px-3 text-[11px] font-black text-white shadow transition hover:-translate-y-0.5 disabled:opacity-60"
+                  >
+                    <Ban className="h-3.5 w-3.5" /> {t.admin.dealers.blockButton}
+                  </button>
+                </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Link>
             </li>
@@ -299,6 +354,16 @@ export function AdminDealersPage() {
         </ul>
       )}
 
+      <ConfirmDialog
+        open={blockTarget !== null}
+        title={t.admin.dealers.blockConfirmTitle}
+        body={blockTarget ? t.admin.dealers.blockConfirmBody(blockTarget.name) : undefined}
+        confirmLabel={t.admin.dealers.blockButton}
+        danger
+        busy={busyId !== null}
+        onConfirm={block}
+        onCancel={() => setBlockTarget(null)}
+      />
       <ConfirmDialog
         open={eraseTarget !== null}
         title={t.admin.dealers.permanentConfirmTitle}

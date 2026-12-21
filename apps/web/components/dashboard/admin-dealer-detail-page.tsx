@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeft, ReceiptText, Trash2 } from "lucide-react"
+import { ArrowLeft, Boxes, Clock3, ReceiptText, ShoppingCart, Trash2, Users } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -196,6 +196,51 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
                 {t.admin.detail.deletedBanner}
               </p>
             </div>
+          )}
+
+          {/* Dealer activity: sales / stock / staff / last active */}
+          {data.activity && (
+            <section className="ghd-rise grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[
+                {
+                  icon: ShoppingCart,
+                  grad: "from-violet-600 to-fuchsia-500",
+                  label: lang === "bn" ? "মোট বিক্রি" : "Total sales",
+                  value: formatTaka(data.activity.salesTotalPoisha, lang),
+                  sub: `${formatCount(data.activity.salesCount, lang)} ${lang === "bn" ? "টি বিক্রি" : "sales"} · ${lang === "bn" ? "এই মাসে" : "this month"} ${formatTaka(data.activity.salesThisMonthPoisha, lang)}`,
+                },
+                {
+                  icon: Boxes,
+                  grad: "from-orange-500 to-amber-400",
+                  label: lang === "bn" ? "স্টক (ভরা / খালি)" : "Stock (full / empty)",
+                  value: `${formatCount(data.activity.stock.fullQty, lang)} / ${formatCount(data.activity.stock.emptyQty, lang)}`,
+                  sub: `${lang === "bn" ? "নতুন" : "New"} ${formatCount(data.activity.stock.newQty, lang)} · ${lang === "bn" ? "নষ্ট" : "Damaged"} ${formatCount(data.activity.stock.damagedQty, lang)}`,
+                },
+                {
+                  icon: Users,
+                  grad: "from-sky-500 to-cyan-400",
+                  label: lang === "bn" ? "স্টাফ / কাস্টমার" : "Staff / Customers",
+                  value: `${formatCount(data.activity.staffCount, lang)} / ${formatCount(data.activity.customerCount, lang)}`,
+                  sub: data.isDemo ? t.admin.overview.demoBadge : t.admin.overview.realBadge,
+                },
+                {
+                  icon: Clock3,
+                  grad: "from-emerald-600 to-teal-400",
+                  label: lang === "bn" ? "শেষ সক্রিয়" : "Last active",
+                  value: data.activity.lastActiveAt ? formatDate(data.activity.lastActiveAt, lang) : "—",
+                  sub: `${lang === "bn" ? "বাকি" : "Due"} ${formatTaka(data.activity.salesDuePoisha, lang)}`,
+                },
+              ].map((card) => (
+                <div key={card.label} className={cn("rounded-3xl border border-border/70 bg-card p-5", CARD_SHADOW)}>
+                  <span className={cn("inline-grid size-11 place-items-center rounded-[14px] bg-gradient-to-br text-white shadow-lg", card.grad)}>
+                    <card.icon className="h-5 w-5" />
+                  </span>
+                  <p className="mt-3 truncate text-[22px] leading-none font-black tracking-tight tabular-nums">{card.value}</p>
+                  <p className="mt-1.5 text-[13px] font-bold text-foreground/80">{card.label}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{card.sub}</p>
+                </div>
+              ))}
+            </section>
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">

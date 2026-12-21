@@ -2207,11 +2207,14 @@ export async function checkAdminAccess(
 
 export interface AdminOverviewStats {
   totalBusinesses: number
+  realBusinesses?: number
+  demoBusinesses?: number
   totalUsers: number
   trialsActive: number
   paidActive: number
   expired: number
   paymentsThisMonthPoisha: number
+  paymentsTotalPoisha?: number
   signupsLast30Days: number
 }
 
@@ -2220,14 +2223,19 @@ export interface AdminRecentBusiness {
   name: string
   ownerName: string
   ownerEmail: string
+  ownerPhone?: string | null
+  isDemo?: boolean
   createdAt: string
   subscriptionStatus: SubscriptionStatus | string
+  isTrial?: boolean
+  daysLeft?: number
   currentPeriodEnd: string | null
 }
 
 export interface AdminOverview {
   stats: AdminOverviewStats
   recentBusinesses: AdminRecentBusiness[]
+  demoBusinesses?: AdminRecentBusiness[]
 }
 
 /** Platform totals + newest businesses (GET /api/admin/overview). */
@@ -2253,6 +2261,7 @@ export interface AdminBusinessListItem {
   ownerName: string
   ownerEmail: string
   ownerPhone?: string
+  isDemo?: boolean
   createdAt: string
   subscription: AdminSubscriptionInfo
 }
@@ -2263,12 +2272,14 @@ export async function fetchAdminBusinesses(params?: {
   q?: string
   status?: string
   deleted?: boolean
+  kind?: "real" | "demo"
   signal?: AbortSignal
 }): Promise<AdminBusinessListItem[]> {
   const query = new URLSearchParams()
   if (params?.q) query.set("q", params.q)
   if (params?.status) query.set("status", params.status)
   if (params?.deleted) query.set("deleted", "only")
+  if (params?.kind) query.set("kind", params.kind)
   const suffix = query.toString() ? `?${query}` : ""
   const data = await adminRequest<{ businesses: AdminBusinessListItem[] }>(
     "GET",
@@ -2295,7 +2306,22 @@ export interface AdminPaymentRecord {
   note?: string
 }
 
+export interface AdminDealerActivity {
+  salesCount: number
+  salesTotalPoisha: number
+  salesPaidPoisha: number
+  salesDuePoisha: number
+  salesThisMonthCount: number
+  salesThisMonthPoisha: number
+  stock: { fullQty: number; emptyQty: number; damagedQty: number; newQty: number }
+  staffCount: number
+  customerCount: number
+  lastActiveAt: string | null
+}
+
 export interface AdminBusinessDetail {
+  isDemo?: boolean
+  activity?: AdminDealerActivity
   business: {
     businessId?: string
     _id?: string
