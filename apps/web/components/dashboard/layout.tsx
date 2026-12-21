@@ -51,6 +51,28 @@ function DashboardShell({ children }: DashboardLayoutProps) {
   const pathname = usePathname()
   const router = useRouter()
 
+  // Presence heartbeat (privacy-safe): section name only, every 60s
+  // while the tab is visible — powers admin online/last-seen/regular.
+  React.useEffect(() => {
+    const section = (pathname ?? "/dashboard").split("/").filter(Boolean)[1] || "dashboard"
+    const beat = () => {
+      if (document.visibilityState !== "visible") return
+      fetch("/api/presence/heartbeat", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ section }),
+      }).catch(() => {})
+    }
+    beat()
+    const timer = window.setInterval(beat, 60000)
+    document.addEventListener("visibilitychange", beat)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", beat)
+    }
+  }, [pathname])
+
   // Subscription lock: an expired or admin-cancelled plan freezes the
   // whole tenant app except Billing (the backend enforces the same
   // rule with 403 SUBSCRIPTION_INACTIVE — this is the matching face of

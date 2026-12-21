@@ -243,6 +243,73 @@ export function AdminDealerDetailPage({ businessId }: { businessId: string }) {
             </section>
           )}
 
+
+          {/* Live-use proof: online, last login, today entries, 7-day timeline */}
+          {data.activity && (
+            <section className={cn("ghd-rise rounded-3xl border border-border/70 bg-card p-6", CARD_SHADOW)}>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-black tracking-tight">
+                  {lang === "bn" ? "ব্যবহারের প্রমাণ" : "Usage proof"}
+                </h2>
+                <span className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-black text-white", data.activity.online ? "bg-emerald-600" : "bg-slate-500")}>
+                  <span className={cn("size-2 rounded-full bg-white", data.activity.online && "animate-pulse")} />
+                  {data.activity.online ? (lang === "bn" ? "এখন অনলাইন" : "Online now") : (lang === "bn" ? "অফলাইন" : "Offline")}
+                </span>
+                <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-black text-white", data.activity.regular ? "bg-gradient-to-r from-violet-600 to-fuchsia-500" : "bg-amber-500")}>
+                  {data.activity.regular
+                    ? (lang === "bn" ? "নিয়মিত ব্যবহারকারী" : "Regular user")
+                    : (lang === "bn" ? "মাঝে মাঝে আসে" : "Occasional")}
+                </span>
+                <span className="rounded-full bg-sky-500 px-2.5 py-1 text-[11px] font-black text-white">
+                  {data.isDemo ? t.admin.overview.demoBadge : t.admin.overview.realBadge}
+                </span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { label: lang === "bn" ? "শেষ লগইন / ঢুকেছে" : "Last login", value: data.activity.lastLoginAt ? formatDate(data.activity.lastLoginAt, lang) : "—" },
+                  { label: lang === "bn" ? "শেষ সক্রিয়" : "Last seen", value: data.activity.lastActiveAt ? formatDateTime(data.activity.lastActiveAt, lang) : "—" },
+                  { label: lang === "bn" ? "আজকে এন্ট্রি" : "Entries today", value: formatCount(data.activity.entriesToday ?? 0, lang) },
+                  { label: lang === "bn" ? "৭ দিনে সক্রিয় দিন" : "Active days (7d)", value: `${formatCount(data.activity.activeDays7 ?? 0, lang)} / ${formatCount(7, lang)}` },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-2xl bg-muted/60 px-4 py-3 ring-1 ring-inset ring-border/50">
+                    <p className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">{item.label}</p>
+                    <p className="mt-1 truncate text-sm font-black tabular-nums">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+              {(data.activity.last7Days?.length ?? 0) > 0 && (
+                <div className="mt-5">
+                  <p className="text-xs font-black tracking-wide text-muted-foreground uppercase">
+                    {lang === "bn" ? "শেষ ৭ দিনের কার্যকলাপ" : "Last 7 days activity"}
+                  </p>
+                  <div className="mt-3 grid grid-cols-7 gap-2">
+                    {data.activity.last7Days!.map((day) => (
+                      <div
+                        key={day.dateKey}
+                        className={cn(
+                          "rounded-2xl px-2 py-3 text-center ring-1",
+                          day.present || day.entries > 0
+                            ? "bg-gradient-to-b from-emerald-500/15 to-violet-500/10 ring-emerald-500/40"
+                            : "bg-muted/50 ring-border/60 opacity-60"
+                        )}
+                      >
+                        <p className="text-[10px] font-black text-muted-foreground">
+                          {new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short", timeZone: "Asia/Dhaka" }).format(new Date(`${day.dateKey}T12:00:00+06:00`))}
+                        </p>
+                        <p className="mt-1 text-lg leading-none font-black tabular-nums">
+                          {formatCount(day.entries, lang)}
+                        </p>
+                        <p className="mt-1 text-[10px] font-bold text-muted-foreground">
+                          {day.present ? (lang === "bn" ? "এসেছে" : "came") : (lang === "bn" ? "আসেনি" : "absent")}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Owner + business facts */}
             <section

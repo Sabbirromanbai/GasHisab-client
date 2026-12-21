@@ -2317,6 +2317,50 @@ export interface AdminDealerActivity {
   staffCount: number
   customerCount: number
   lastActiveAt: string | null
+  online?: boolean
+  lastLoginAt?: string | null
+  entriesToday?: number
+  activeDays7?: number
+  regular?: boolean
+  last7Days?: {
+    dateKey: string
+    present: boolean
+    entries: number
+    firstSeenAt: string | null
+    lastSeenAt: string | null
+  }[]
+}
+
+export interface AdminLivePresence {
+  userId: string
+  name: string | null
+  email: string | null
+  isDemo: boolean
+  online: boolean
+  firstSeenAt: string
+  lastSeenAt: string
+  lastSection: string | null
+  sections: string[]
+  businesses: { businessId: string; name: string | null }[]
+}
+
+export interface AdminLiveFeedItem {
+  type: "sale" | "stock" | "purchase" | "expense" | "customer" | "login"
+  at: string
+  businessId: string | null
+  businessName: string | null
+  userName: string | null
+}
+
+export interface AdminLive {
+  onlineNow: AdminLivePresence[]
+  activeToday: AdminLivePresence[]
+  feed: AdminLiveFeedItem[]
+  generatedAt: string
+}
+
+export async function fetchAdminLive(signal?: AbortSignal): Promise<AdminLive> {
+  return adminRequest<AdminLive>("GET", "/api/admin/live", undefined, signal)
 }
 
 export interface AdminBusinessDetail {

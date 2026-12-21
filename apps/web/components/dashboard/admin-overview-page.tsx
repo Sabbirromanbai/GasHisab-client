@@ -18,9 +18,11 @@ import {
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  fetchAdminLive,
   fetchAdminOverview,
   formatCount,
   formatTaka,
+  type AdminLive,
   type AdminOverview,
   type AdminRecentBusiness,
 } from "@/lib/api"
@@ -37,6 +39,17 @@ import { CARD_SHADOW, ErrorState, INPUT_CLASS, SkeletonRows, formatDate } from "
 export function AdminOverviewPage() {
   const { lang, t } = useDashboardLanguage()
   const [search, setSearch] = React.useState("")
+  const [live, setLive] = React.useState<AdminLive | null>(null)
+  React.useEffect(() => {
+    let alive = true
+    const load = () =>
+      fetchAdminLive()
+        .then((data) => { if (alive) setLive(data) })
+        .catch(() => {})
+    load()
+    const timer = window.setInterval(load, 30000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [])
 
   const { data, error, loading, reload } = useAdminData<AdminOverview>(
     (signal) => fetchAdminOverview(signal),
@@ -268,6 +281,88 @@ export function AdminOverviewPage() {
               </div>
             ))}
           </section>
+
+
+          {/* LIVE: online now + today's activity feed (privacy-safe) */}
+          {live && (
+            <section className="ghd-rise rounded-3xl border border-emerald-500/30 bg-card p-5 shadow-[0_18px_44px_-20px_rgb(16_185_129/0.45)]">
+              <h2 className="flex flex-wrap items-center gap-2 text-lg font-black tracking-tight">
+                <span className="relative flex size-3">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex size-3 rounded-full bg-emerald-500" />
+                </span>
+                {lang === "bn" ? "এখন অনলাইন" : "Online now"}
+                <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-black text-white">
+                  {formatCount(live.onlineNow.length, lang)}
+                </span>
+                <span className="text-xs font-bold text-muted-foreground">
+                  {lang === "bn" ? "আজকে সক্রিয়" : "Active today"}: {formatCount(live.activeToday.length, lang)}
+                </span>
+              </h2>
+              {live.activeToday.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  {lang === "bn" ? "আজকে এখনো কেউ আসেনি।" : "Nobody has come in yet today."}
+                </p>
+              ) : (
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {live.activeToday.map((person) => (
+                    <li
+                      key={person.userId}
+                      className={cn(
+                        "flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold ring-1",
+                        person.online
+                          ? "bg-emerald-500/10 text-emerald-700 ring-emerald-500/40 dark:text-emerald-300"
+                          : "bg-muted/60 text-muted-foreground ring-border"
+                      )}
+                    >
+                      <span className={cn("size-2 rounded-full", person.online ? "bg-emerald-500" : "bg-slate-400")} />
+                      {person.name || person.email}
+                      {person.isDemo && <span className="rounded-full bg-sky-500 px-1.5 py-px text-[9px] font-black text-white">DEMO</span>}
+                      <span className="font-semibold opacity-75">
+                        {person.online
+                          ? person.lastSection || ""
+                          : `${lang === "bn" ? "শেষ" : "last"} ${new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(person.lastSeenAt))}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {live.feed.length > 0 && (
+                <>
+                  <h3 className="mt-6 text-sm font-black tracking-tight">
+                    {lang === "bn" ? "সাম্প্রতিক কার্যকলাপ" : "Recent activity"}
+                  </h3>
+                  <ul className="mt-2 divide-y divide-border/60">
+                    {live.feed.slice(0, 12).map((item, i) => (
+                      <li key={`${item.at}-${i}`} className="flex items-center gap-3 py-2.5 text-sm">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-violet-600 to-emerald-500 text-[11px] font-black text-white">
+                          {(item.userName || "?").charAt(0)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-semibold">
+                          {item.userName || "—"}
+                          <span className="font-normal text-muted-foreground">
+                            {" · "}
+                            {{
+                              sale: lang === "bn" ? "বিক্রি লিখেছে" : "recorded a sale",
+                              stock: lang === "bn" ? "স্টক বদলেছে" : "updated stock",
+                              purchase: lang === "bn" ? "কেনা লিখেছে" : "recorded a purchase",
+                              expense: lang === "bn" ? "খরচ লিখেছে" : "recorded an expense",
+                              customer: lang === "bn" ? "কাস্টমার যোগ করেছে" : "added a customer",
+                              login: lang === "bn" ? "আজকে ঢুকেছে" : "came in today",
+                            }[item.type]}
+                            {item.businessName ? ` · ${item.businessName}` : ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
+                          {new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(item.at))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
 
           {section(
             t.admin.overview.realSection,
