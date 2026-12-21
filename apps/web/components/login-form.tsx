@@ -7,7 +7,7 @@ import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Loader2, AlertCircle, ArrowRight, Sparkles } from "lucide-react"
+import { Loader2, AlertCircle, ArrowRight, Sparkles, Check } from "lucide-react"
 import { PasswordToggle } from "@/components/password-toggle"
 import { useAuthLanguage } from "@/components/auth-language"
 
@@ -41,6 +41,7 @@ export function LoginForm() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDemoSubmitting, setIsDemoSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -116,6 +117,7 @@ export function LoginForm() {
         email,
         password,
         callbackURL: "/dashboard",
+        rememberMe,
       })
 
       if (result.error) {
@@ -268,7 +270,20 @@ export function LoginForm() {
           )}
         </div>
 
-        <div className="text-right">
+        <div className="flex items-center justify-between gap-3">
+          <label className="flex cursor-pointer select-none items-center gap-2.5 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              disabled={busy}
+              className="peer sr-only"
+            />
+            <span aria-hidden="true" className={`flex size-6 items-center justify-center rounded-[7px] border-2 transition-all ${rememberMe ? "border-transparent bg-gradient-to-br from-[#2563eb] to-[#7c3aed] text-white shadow-[0_4px_14px_rgba(124,58,237,0.5)]" : "border-violet-500/40 bg-white/60 text-transparent dark:bg-white/10"}`}>
+              <Check className="size-4" strokeWidth={3.5} />
+            </span>
+            {a.rememberMe}
+          </label>
           <Link
             href="/forgot-password"
             className="text-sm font-semibold text-violet-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-violet-300"
