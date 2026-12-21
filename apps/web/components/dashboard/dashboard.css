@@ -144,15 +144,22 @@
 }
 
 /* ---------- Brand + gradient helpers ---------- */
+/* Light theme: deeper stops so gradient text passes contrast on the
+   pale aurora; dark theme keeps the bright neon stops. */
 .ghd-brand-text {
-  background: linear-gradient(100deg, #7c3aed, #e879f9 55%, #10b981);
+  background: linear-gradient(100deg, #6d28d9, #c026d3 55%, #047857);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
+.dark .ghd-brand-text {
+  background: linear-gradient(100deg, #a78bfa, #e879f9 55%, #34d399);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
 .ghd-grad-btn {
-  background: linear-gradient(115deg, #2563eb, #7c3aed 55%, #e879f9);
+  background: linear-gradient(115deg, #2563eb, #7c3aed 55%, #c026d3);
   box-shadow: 0 12px 30px -10px rgb(124 58 237 / 0.65);
   transition:
     transform 0.22s cubic-bezier(0.2, 1.4, 0.3, 1),

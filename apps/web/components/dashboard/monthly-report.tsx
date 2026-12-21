@@ -82,19 +82,19 @@ export function MonthlyReportSection() {
         {
           label: bn ? "ভরা সিলিন্ডার (রিফিল)" : "Full cylinders (refill)",
           value: totals.fullRefillQty,
-          gradient: "from-emerald-500 to-teal-600",
+          gradient: "from-emerald-600 to-teal-700",
           icon: Sparkles,
         },
         {
           label: bn ? "নতুন সিলিন্ডার" : "New cylinders",
           value: totals.newCylinderQty,
-          gradient: "from-blue-500 to-indigo-600",
+          gradient: "from-blue-600 to-indigo-700",
           icon: TrendingUp,
         },
         {
           label: bn ? "খালি সিলিন্ডার ফেরত" : "Empty cylinders returned",
           value: totals.emptyReturnedQty,
-          gradient: "from-orange-500 to-amber-600",
+          gradient: "from-orange-600 to-amber-700",
           icon: RotateCcw,
         },
       ]
@@ -244,7 +244,7 @@ export function MonthlyReportSection() {
                   <p className="mt-2 text-3xl font-black tabular-nums sm:text-4xl">
                     {formatCount(tile.value, lang)}
                   </p>
-                  <p className="mt-1 text-[13px] leading-snug font-bold text-white/90">
+                  <p className="mt-1 text-[13px] leading-snug font-bold text-white">
                     {tile.label}
                   </p>
                 </div>

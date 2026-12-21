@@ -207,7 +207,7 @@ export function Pricing() {
           <div className="absolute inset-x-0 -top-9 z-10 flex justify-center px-3">
             <div className="relative max-w-full">
               <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-emerald-400" />
-              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 px-5 py-2.5 text-center text-white shadow-[0_16px_40px_rgba(16,185,129,0.55)] ring-2 ring-emerald-300">
+              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-5 py-2.5 text-center text-white shadow-[0_16px_40px_rgba(16,185,129,0.55)] ring-2 ring-emerald-600">
                 <span aria-hidden="true" className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/40 blur-[2px]" />
                 <p className="relative flex items-center justify-center gap-2 text-base font-black tracking-tight whitespace-nowrap sm:text-lg">
                   <Sparkles aria-hidden="true" className="gh-twinkle size-5 shrink-0 text-white" />
@@ -218,7 +218,7 @@ export function Pricing() {
                     style={{ animationDelay: "0.6s" }}
                   />
                 </p>
-                <p className="relative mt-0.5 text-xs font-semibold text-white/85">
+                <p className="relative mt-0.5 text-xs font-semibold text-white">
                   {copy.offerSub.replace("{price}", zeroPrice)}
                 </p>
               </div>

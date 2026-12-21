@@ -47,14 +47,14 @@ const isValidStaffPassword = (value: string) =>
  * staff 1, 2, 3… are easy to tell apart at a glance.
  */
 export const STAFF_GRADIENTS = [
-  "from-violet-500 via-fuchsia-500 to-pink-500",
-  "from-emerald-500 via-teal-500 to-cyan-500",
-  "from-blue-500 via-indigo-500 to-violet-500",
-  "from-orange-500 via-amber-500 to-yellow-500",
-  "from-rose-500 via-red-500 to-orange-500",
-  "from-cyan-500 via-sky-500 to-blue-500",
-  "from-fuchsia-500 via-purple-500 to-indigo-500",
-  "from-lime-500 via-green-500 to-emerald-500",
+  "from-violet-600 via-fuchsia-600 to-pink-600",
+  "from-emerald-600 via-teal-600 to-cyan-700",
+  "from-blue-600 via-indigo-600 to-violet-600",
+  "from-orange-600 via-amber-600 to-yellow-700",
+  "from-rose-600 via-red-600 to-orange-600",
+  "from-cyan-700 via-sky-600 to-blue-600",
+  "from-fuchsia-600 via-purple-600 to-indigo-600",
+  "from-lime-700 via-green-600 to-emerald-600",
 ] as const
 
 export function staffGradient(serial: number): string {

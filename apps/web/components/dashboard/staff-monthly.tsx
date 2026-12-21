@@ -97,8 +97,8 @@ export function StaffMonthlySection({
       return "bg-muted/50 text-muted-foreground"
     const ratio = day.salesAmountPoisha / maxAmount
     if (ratio >= 0.75) return "bg-violet-600 text-white shadow-lg shadow-violet-600/30"
-    if (ratio >= 0.5) return "bg-violet-500/80 text-white"
-    if (ratio >= 0.25) return "bg-violet-500/45 text-white"
+    if (ratio >= 0.5) return "bg-violet-600/90 text-white"
+    if (ratio >= 0.25) return "bg-violet-300 text-violet-950 dark:bg-violet-500/45 dark:text-white"
     if (ratio > 0) return "bg-violet-500/20 text-violet-700 dark:text-violet-200"
     return "bg-emerald-500/25 text-emerald-700 dark:text-emerald-200"
   }

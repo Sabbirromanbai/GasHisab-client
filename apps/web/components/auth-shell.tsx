@@ -86,10 +86,10 @@ export function AuthShell({
         <main className="flex flex-1 items-center justify-center py-6 lg:py-10">
           <div className="gh-auth-rise grid w-full max-w-5xl overflow-hidden rounded-[28px] border border-violet-500/20 bg-white/55 shadow-[0_30px_80px_rgba(76,29,149,0.25),inset_0_1px_0_rgba(255,255,255,0.6)] backdrop-blur-xl [animation-delay:0.1s] lg:grid-cols-[1.05fr_1fr] dark:border-white/15 dark:bg-[rgba(30,10,69,0.45)] dark:shadow-[0_30px_80px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.18)]">
             {/* Stage — small real cylinder, never oversized, no branding on it */}
-            <aside className="relative grid place-items-center overflow-hidden bg-[radial-gradient(70%_60%_at_50%_42%,rgba(232,121,249,0.35),transparent_65%),linear-gradient(160deg,rgba(124,58,237,0.55),rgba(16,185,129,0.22))] px-6 pt-8 pb-6 text-white lg:min-h-[560px] lg:py-12">
+            <aside className="relative grid place-items-center overflow-hidden bg-[radial-gradient(70%_60%_at_50%_42%,rgba(232,121,249,0.30),transparent_65%),linear-gradient(160deg,rgba(124,58,237,0.28),rgba(16,185,129,0.16))] px-6 pt-8 pb-6 text-violet-950 dark:bg-[radial-gradient(70%_60%_at_50%_42%,rgba(232,121,249,0.35),transparent_65%),linear-gradient(160deg,rgba(124,58,237,0.55),rgba(16,185,129,0.22))] dark:text-white lg:min-h-[560px] lg:py-12">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-[-20%] bottom-[-32%] h-[55%] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.14)_0_1px,transparent_1px_44px),repeating-linear-gradient(0deg,rgba(255,255,255,0.12)_0_1px,transparent_1px_44px)] [transform:perspective(500px)_rotateX(62deg)]"
+                className="pointer-events-none absolute inset-x-[-20%] bottom-[-32%] h-[55%] bg-[repeating-linear-gradient(90deg,rgba(76,29,149,0.14)_0_1px,transparent_1px_44px),repeating-linear-gradient(0deg,rgba(76,29,149,0.12)_0_1px,transparent_1px_44px)] dark:bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.14)_0_1px,transparent_1px_44px),repeating-linear-gradient(0deg,rgba(255,255,255,0.12)_0_1px,transparent_1px_44px)] [transform:perspective(500px)_rotateX(62deg)]"
               />
               <div className="relative flex flex-col items-center text-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -102,19 +102,19 @@ export function AuthShell({
                 />
                 <p className="mt-5 max-w-sm text-xl leading-snug font-black [font-family:var(--font-display),var(--font-bn-display),serif] lg:text-[27px]">
                   বাকির খাতা থেকে মুক্তি —{" "}
-                  <span className="text-emerald-300">one hisab for the whole business.</span>
+                  <span className="text-emerald-800 dark:text-emerald-300">one hisab for the whole business.</span>
                 </p>
                 <ul className="mt-7 hidden space-y-3 text-left lg:block">
                   {t.auth.panelPoints.map((point) => (
-                    <li key={point} className="flex items-start gap-3 text-[15px] text-violet-50/95">
-                      <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-white/15 p-1">
-                        <Check className="size-3.5 text-emerald-300" aria-hidden="true" />
+                    <li key={point} className="flex items-start gap-3 text-[15px] font-medium text-violet-950 dark:text-violet-50/95">
+                      <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-white/70 p-1 dark:bg-white/15">
+                        <Check className="size-3.5 text-emerald-800 dark:text-emerald-300" aria-hidden="true" />
                       </span>
                       {point}
                     </li>
                   ))}
                 </ul>
-                <p className="mt-6 rounded-full border border-emerald-300/60 bg-emerald-400/15 px-4 py-1.5 text-sm font-bold text-emerald-100 shadow-[0_0_24px_rgba(16,185,129,0.35)]">
+                <p className="mt-6 rounded-full border border-emerald-700/50 bg-white/80 px-4 py-1.5 text-sm font-bold text-emerald-900 shadow-[0_0_24px_rgba(16,185,129,0.35)] dark:border-emerald-300/60 dark:bg-emerald-400/15 dark:text-emerald-100">
                   {t.auth.priceNote}
                 </p>
               </div>

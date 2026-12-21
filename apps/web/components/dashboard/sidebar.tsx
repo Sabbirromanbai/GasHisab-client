@@ -251,9 +251,9 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           className={cn(
             "flex items-center gap-1.5 text-[13px] font-bold",
             status === "active"
-              ? "text-amber-500 dark:text-[#fbbf24]"
+              ? "text-amber-700 dark:text-[#fbbf24]"
               : isLockedPlan
-                ? "text-red-300"
+                ? "text-red-700 dark:text-red-300"
                 : "text-sidebar-foreground"
           )}
         >
@@ -264,7 +264,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           {status === "cancelled" && t.footer.planCancelled}
         </p>
         {status === "trial" && (
-          <p className="shrink-0 text-[11px] font-semibold text-sidebar-foreground/55">
+          <p className="shrink-0 text-[11px] font-semibold text-sidebar-foreground/75">
             {t.footer.daysLeft(
               formatCount(subscription.daysLeft, lang),
               subscription.daysLeft === 1
@@ -273,7 +273,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         )}
       </div>
       {status === "active" && (
-        <p className="mt-0.5 text-[11px] font-medium text-sidebar-foreground/55">
+        <p className="mt-0.5 text-[11px] font-medium text-sidebar-foreground/75">
           {t.footer.validUntil}{" "}
           {formatDate(subscription.currentPeriodEnd, lang)}
         </p>
@@ -366,7 +366,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
           <p className="truncate text-[13px] font-semibold text-sidebar-foreground">
             {userName || t.topbar.userFallback}
           </p>
-          <p className="truncate text-[11px] text-sidebar-foreground/55">
+          <p className="truncate text-[11px] text-sidebar-foreground/75">
             {businessName || userEmail || ""}
           </p>
         </div>
@@ -383,7 +383,7 @@ function SidebarFooter({ collapsed }: { collapsed: boolean }) {
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-red-700 dark:hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           aria-label={t.topbar.signOut}
           title={t.topbar.signOut}
         >
@@ -541,7 +541,7 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
             items, same routes, same staff/locked/admin filtering. */}
         <nav className="ghd-nav-scroll flex-1 overflow-y-auto p-3" aria-label={t.nav.dashAria}>
           {!collapsed && (
-            <p className="px-2 pt-1 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
+            <p className="px-2 pt-1 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/70 uppercase lg:px-3">
               {t.nav.menu}
             </p>
           )}
@@ -576,7 +576,7 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           {showStaffSection && (
             <>
               {!collapsed ? (
-                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
+                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/70 uppercase lg:px-3">
                   {t.nav.staffSection}
                   {staffCount !== null && (
                     <span className="ml-2 rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-black tracking-normal text-violet-500 normal-case tabular-nums dark:text-violet-300">
@@ -614,7 +614,7 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
           {isAdmin && !isStaff && roleStatus !== "loading" && (
             <>
               {!collapsed ? (
-                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
+                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/70 uppercase lg:px-3">
                   {t.nav.adminSection}
                 </p>
               ) : (
