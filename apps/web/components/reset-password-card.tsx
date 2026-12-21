@@ -1,4 +1,5 @@
 "use client"
+import { CylinderLoader } from "@/components/cylinder-loader"
 
 import { useRef, useState } from "react"
 import Link from "next/link"
@@ -7,7 +8,6 @@ import {
   AlertCircle,
   CheckCircle2,
   KeyRound,
-  Loader2,
 } from "lucide-react"
 
 import { authClient } from "@/lib/auth-client"
@@ -164,7 +164,7 @@ export function ResetPasswordCard() {
             className="h-13 w-full rounded-full bg-gradient-to-r from-blue-600 via-violet-600 to-fuchsia-500 text-base font-black text-white shadow-lg shadow-violet-600/30 transition hover:-translate-y-0.5"
           >
             {submitting ? (
-              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+              <CylinderLoader size={34} />
             ) : (
               <KeyRound className="size-5" aria-hidden="true" />
             )}

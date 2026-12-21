@@ -1,4 +1,5 @@
 "use client"
+import { CylinderLoader } from "@/components/cylinder-loader"
 
 import { useRef, useState } from "react"
 import Link from "next/link"
@@ -8,7 +9,7 @@ import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { AlertCircle, ArrowRight } from "lucide-react"
 import { PasswordToggle } from "@/components/password-toggle"
 import { useAuthLanguage } from "@/components/auth-language"
 
@@ -365,7 +366,7 @@ export function SignupForm() {
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+              <CylinderLoader size={34} />
               {a.submitting}
             </>
           ) : (

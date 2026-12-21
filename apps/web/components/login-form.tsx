@@ -7,7 +7,8 @@ import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Loader2, AlertCircle, ArrowRight, Sparkles, Check } from "lucide-react"
+import { AlertCircle, ArrowRight, Sparkles, Check } from "lucide-react"
+import { CylinderLoader } from "@/components/cylinder-loader"
 import { PasswordToggle } from "@/components/password-toggle"
 import { useAuthLanguage } from "@/components/auth-language"
 
@@ -60,7 +61,7 @@ export function LoginForm() {
   // made the one-click demo fail on phones. A quiet session ping starts the
   // wake-up while the dealer is still reading the page.
   useEffect(() => {
-    fetch("/api/auth/get-session", { credentials: "include" }).catch(() => {})
+    fetch("/api/health", { credentials: "include" }).catch(() => {})
   }, [])
 
   const emailError = touched.email && !isValidEmail(email)
@@ -147,26 +148,37 @@ export function LoginForm() {
     setIsDemoError(false)
     setIsDemoSubmitting(true)
 
-    // The free backend sleeps when idle: while waking it can answer
-    // 429/502 or time out, so retry a few times with backoff instead of
-    // failing the demo on the first cold response. The spinner label
-    // ("ডেমো খুলছে…") stays up the whole time.
-    const delays = [0, 3000, 6000, 10000, 15000]
-    for (const delay of delays) {
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    // The free backend sleeps when idle. Old flow fired sign-in retries
+    // into a cold server: each burned the auth rate limit (10/min) and
+    // the demo died with an error. Now: poll /api/health until the
+    // server is awake (up to ~90s, cylinder loading showing), THEN
+    // sign in — at most 3 tries, waiting longer if rate-limited.
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    for (let i = 0; i < 30; i++) {
+      try {
+        const res = await fetch("/api/health", {
+          credentials: "include",
+          signal: AbortSignal.timeout(8000),
+        })
+        if (res.ok) break
+      } catch { /* still waking */ }
+      await sleep(3000)
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const result = await signIn.email({
           email: DEMO_EMAIL,
           password: DEMO_PASSWORD,
           callbackURL: "/dashboard",
         })
-
         if (!result.error && result.data) {
           enterDashboard(a.demoWelcomeToast)
           return
         }
+        if (result.error?.status === 429) await sleep(20000)
+        else await sleep(4000)
       } catch {
-        // Cold-start network failure — fall through to the next retry.
+        await sleep(4000)
       }
     }
 
@@ -301,7 +313,7 @@ export function LoginForm() {
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+              <CylinderLoader size={34} />
               {a.submitting}
             </>
           ) : (
@@ -333,7 +345,7 @@ export function LoginForm() {
       >
         {isDemoSubmitting ? (
           <>
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+            <CylinderLoader size={34} />
             {a.demoSubmitting}
           </>
         ) : (

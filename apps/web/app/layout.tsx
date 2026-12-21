@@ -4,6 +4,7 @@ import { Archivo, Fraunces, Geist_Mono, Hind_Siliguri, Inter, Noto_Serif_Bengali
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { PwaRegister } from "@/components/pwa-register"
+import { OpeningSplash } from "@/components/opening-splash"
 import { cn } from "@workspace/ui/lib/utils";
 
 /* Glass Neon redesign: Inter is the Latin UI face everywhere (dashboard
@@ -142,6 +143,7 @@ export default function RootLayout({
       )}
     >
       <body>
+        <OpeningSplash />
         <ThemeProvider defaultTheme="dark">{children}</ThemeProvider>
         <PwaRegister />
       </body>
