@@ -8,7 +8,8 @@ import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { PasswordToggle } from "@/components/password-toggle"
 import { useAuthLanguage } from "@/components/auth-language"
 
 /** Basic email format check — same rule as the login form. */
@@ -304,20 +305,13 @@ export function SignupForm() {
               aria-describedby={errors.password ? "password-error" : "password-hint"}
               className={`${fieldClass} pr-12`}
             />
-            <button
-              type="button"
-              className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-violet-500/10 hover:text-violet-600 active:scale-90 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300 dark:hover:text-white"
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? a.hidePassword : a.showPassword}
-              aria-pressed={showPassword}
+            <PasswordToggle
+              show={showPassword}
+              onToggle={() => setShowPassword((current) => !current)}
+              showLabel={a.showPassword}
+              hideLabel={a.hidePassword}
               disabled={isSubmitting}
-            >
-              {/* Animated eye: cross-fade, rotate and scale between states. */}
-              <span className="relative block size-5" aria-hidden="true">
-                <Eye className={`absolute inset-0 size-5 transition-all duration-300 ${showPassword ? "scale-50 rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"}`} />
-                <EyeOff className={`absolute inset-0 size-5 transition-all duration-300 ${showPassword ? "scale-100 rotate-0 opacity-100" : "scale-50 -rotate-90 opacity-0"}`} />
-              </span>
-            </button>
+            />
           </div>
           {errors.password ? (
             <p id="password-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.password}</p>
@@ -346,20 +340,13 @@ export function SignupForm() {
               aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
               className={`${fieldClass} pr-12`}
             />
-            <button
-              type="button"
-              className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-violet-500/10 hover:text-violet-600 active:scale-90 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300 dark:hover:text-white"
-              onClick={() => setShowConfirm((current) => !current)}
-              aria-label={showConfirm ? a.hidePassword : a.showPassword}
-              aria-pressed={showConfirm}
+            <PasswordToggle
+              show={showConfirm}
+              onToggle={() => setShowConfirm((current) => !current)}
+              showLabel={a.showPassword}
+              hideLabel={a.hidePassword}
               disabled={isSubmitting}
-            >
-              {/* Animated eye: cross-fade, rotate and scale between states. */}
-              <span className="relative block size-5" aria-hidden="true">
-                <Eye className={`absolute inset-0 size-5 transition-all duration-300 ${showConfirm ? "scale-50 rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"}`} />
-                <EyeOff className={`absolute inset-0 size-5 transition-all duration-300 ${showConfirm ? "scale-100 rotate-0 opacity-100" : "scale-50 -rotate-90 opacity-0"}`} />
-              </span>
-            </button>
+            />
           </div>
           {errors.confirmPassword && (
             <p id="confirmPassword-error" className="text-sm text-destructive dark:text-rose-300" role="alert">{errors.confirmPassword}</p>

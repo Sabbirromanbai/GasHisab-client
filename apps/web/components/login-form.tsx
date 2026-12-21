@@ -7,7 +7,8 @@ import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from "lucide-react"
+import { Loader2, AlertCircle, ArrowRight, Sparkles } from "lucide-react"
+import { PasswordToggle } from "@/components/password-toggle"
 import { useAuthLanguage } from "@/components/auth-language"
 
 /** Basic email format check. */
@@ -175,7 +176,7 @@ export function LoginForm() {
 
   return (
     <div>
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form onSubmit={handleSubmit} className="gh-stagger space-y-5" noValidate>
         {/* Server-side / unexpected errors are shown once, above the fields. */}
         {error && (
           <div
@@ -252,28 +253,13 @@ export function LoginForm() {
               aria-describedby={passwordError ? "password-error" : undefined}
               className={`${inputClass} pr-12`}
             />
-            <button
-              type="button"
-              className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-all duration-300 hover:scale-110 hover:bg-violet-500/10 hover:text-violet-600 active:scale-90 focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300 dark:hover:text-white"
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? a.hidePassword : a.showPassword}
-              aria-pressed={showPassword}
+            <PasswordToggle
+              show={showPassword}
+              onToggle={() => setShowPassword((current) => !current)}
+              showLabel={a.showPassword}
+              hideLabel={a.hidePassword}
               disabled={busy}
-            >
-              {/* Animated eye: the two icons cross-fade, rotate and scale. */}
-              <span className="relative block size-5" aria-hidden="true">
-                <Eye
-                  className={`absolute inset-0 size-5 transition-all duration-300 ${
-                    showPassword ? "scale-50 rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"
-                  }`}
-                />
-                <EyeOff
-                  className={`absolute inset-0 size-5 transition-all duration-300 ${
-                    showPassword ? "scale-100 rotate-0 opacity-100" : "scale-50 -rotate-90 opacity-0"
-                  }`}
-                />
-              </span>
-            </button>
+            />
           </div>
           {passwordError && (
             <p id="password-error" className="text-sm text-destructive dark:text-rose-300" role="alert">
@@ -296,7 +282,7 @@ export function LoginForm() {
           type="submit"
           size="lg"
           disabled={busy}
-          className="h-14 w-full rounded-[15px] bg-gradient-to-r from-[#2563eb] via-[#7c3aed] to-[#e879f9] text-lg font-extrabold text-white shadow-[0_12px_32px_rgba(124,58,237,0.55)] transition-all duration-300 hover:brightness-110 active:scale-[0.98]"
+          className="gh-shine h-14 w-full rounded-[15px] bg-gradient-to-r from-[#2563eb] via-[#7c3aed] to-[#e879f9] text-lg font-extrabold text-white shadow-[0_12px_32px_rgba(124,58,237,0.55)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98]"
         >
           {isSubmitting ? (
             <>
@@ -328,7 +314,7 @@ export function LoginForm() {
         variant="outline"
         disabled={busy}
         onClick={handleDemo}
-        className="h-14 w-full rounded-[15px] border-[1.5px] border-emerald-500/70 bg-emerald-400/15 text-lg font-extrabold text-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.35)] transition-all duration-300 hover:bg-emerald-400/25 hover:text-emerald-800 active:scale-[0.98] dark:border-emerald-400/75 dark:text-white dark:hover:bg-emerald-400/25 dark:hover:text-white"
+        className="gh-demo-btn gh-shine h-14 w-full rounded-[15px] text-lg font-extrabold text-emerald-800 transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] dark:text-white"
       >
         {isDemoSubmitting ? (
           <>
@@ -336,7 +322,10 @@ export function LoginForm() {
             {a.demoSubmitting}
           </>
         ) : (
-          a.demoSubmit
+          <>
+            <Sparkles className="gh-demo-spark mr-1 size-5 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+            {a.demoSubmit.replace("👀 ", "")}
+          </>
         )}
       </Button>
 

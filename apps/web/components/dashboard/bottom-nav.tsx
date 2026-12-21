@@ -59,6 +59,11 @@ export function MobileBottomNav({
   locked?: boolean
 }) {
   const pathname = usePathname()
+  // Optimistic active tab: the tapped tab lights up at once (page
+  // loads can lag on slow networks), then the real pathname takes
+  // over as soon as navigation lands.
+  const [pendingKey, setPendingKey] = React.useState<string | null>(null)
+  React.useEffect(() => setPendingKey(null), [pathname])
   const { lang, t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
   const { isStaff, status: roleStatus } = useBusinessRole()
@@ -75,7 +80,7 @@ export function MobileBottomNav({
     icon: House,
     // For staff the home tab is আজকের হিসাব, not হোম.
     label: isStaff ? t.staff.navToday : lang === "bn" ? "হোম" : "Home",
-    active: pathname === "/dashboard",
+    active: pendingKey ? pendingKey === "overview" : pathname === "/dashboard",
     tone: "p",
   }
   const salesTab: Tab = {
@@ -83,7 +88,7 @@ export function MobileBottomNav({
     href: "/dashboard/sales",
     icon: ShoppingCart,
     label: t.nav.sales,
-    active: pathname === "/dashboard/sales" || pathname.startsWith("/dashboard/sales/"),
+    active: pendingKey ? pendingKey === "sales" : pathname === "/dashboard/sales" || pathname.startsWith("/dashboard/sales/"),
     tone: "g",
   }
   const stockTab: Tab = {
@@ -91,7 +96,7 @@ export function MobileBottomNav({
     href: "/dashboard/stock",
     icon: Package,
     label: t.nav.stock,
-    active: pathname === "/dashboard/stock" || pathname.startsWith("/dashboard/stock/"),
+    active: pendingKey ? pendingKey === "stock" : pathname === "/dashboard/stock" || pathname.startsWith("/dashboard/stock/"),
     tone: "o",
   }
 
@@ -105,7 +110,7 @@ export function MobileBottomNav({
               href: "/dashboard/billing",
               icon: CreditCard,
               label: t.nav.billing,
-              active: pathname === "/dashboard/billing",
+              active: pendingKey ? pendingKey === "billing" : pathname === "/dashboard/billing",
               tone: "o",
             },
           ]
@@ -159,12 +164,23 @@ export function MobileBottomNav({
       return
     }
     const measure = () => {
-      const slot = list.children[activeSlot] as HTMLElement | undefined
+      // Only the <li> slots count — the pill <span> is also a child
+      // of the list, and counting it shifted the pill one tab left.
+      const slot = list.querySelectorAll(":scope > li")[activeSlot] as
+        | HTMLElement
+        | undefined
       if (slot) setPill({ left: slot.offsetLeft, width: slot.offsetWidth })
     }
     measure()
+    const raf = requestAnimationFrame(measure)
+    const observer = new ResizeObserver(measure)
+    observer.observe(list)
     window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      window.removeEventListener("resize", measure)
+    }
   }, [activeSlot, slotCount, lang])
 
   const tabClasses = (active: boolean) =>
@@ -176,26 +192,27 @@ export function MobileBottomNav({
   const labelClasses = (active: boolean) =>
     cn(
       "max-w-full truncate text-[11px] leading-tight font-bold transition-colors duration-300",
-      active ? "text-foreground" : "text-muted-foreground"
+      active ? "text-white" : "text-[#cfc3f5]"
     )
 
   const renderTab = (tab: Tab) => (
     <li key={tab.key} className="min-w-0">
       <Link
         href={tab.href}
+        onClick={() => setPendingKey(tab.key)}
         className={tabClasses(tab.active)}
         aria-current={tab.active ? "page" : undefined}
         prefetch={false}
       >
         <span
           className={cn(
-            "ghd-ic",
-            `ghd-ic-${tab.tone}`,
-            "h-9 w-9 rounded-xl",
-            tab.active ? "ghd-ic-on" : "opacity-85 group-hover:opacity-100"
+            "grid h-9 w-9 place-items-center transition-all duration-300",
+            tab.active
+              ? "ghd-ic-on text-white drop-shadow-[0_4px_10px_rgba(232,121,249,0.8)]"
+              : "text-[#cfc3f5] group-hover:text-white"
           )}
         >
-          <tab.icon className="h-5 w-5" aria-hidden="true" />
+          <tab.icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
         </span>
         <span className={labelClasses(tab.active)}>{tab.label}</span>
       </Link>
@@ -226,8 +243,8 @@ export function MobileBottomNav({
         className={cn(tabClasses(false), "w-full")}
         aria-label={t.nav.more}
       >
-        <span className="ghd-ic ghd-ic-b h-9 w-9 rounded-xl opacity-85 transition-opacity group-hover:opacity-100">
-          <Grip className="h-5 w-5" aria-hidden="true" />
+        <span className="grid h-9 w-9 place-items-center text-[#cfc3f5] transition-colors group-hover:text-white">
+          <Grip className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
         </span>
         <span className={labelClasses(false)}>{t.nav.more}</span>
       </button>
@@ -246,7 +263,7 @@ export function MobileBottomNav({
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 lg:hidden" aria-label={t.nav.dashAria}>
-      <div className="ghd-bottombar mx-3 mb-[calc(env(safe-area-inset-bottom)+0.625rem)] rounded-[26px] px-1.5 py-1.5">
+      <div className="ghd-bottombar mx-[11px] mb-[calc(env(safe-area-inset-bottom)+0.875rem)] rounded-[28px] px-2.5 py-2">
         <ul
           ref={listRef}
           className="relative grid"

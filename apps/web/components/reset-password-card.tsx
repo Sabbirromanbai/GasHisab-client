@@ -6,14 +6,13 @@ import { useSearchParams } from "next/navigation"
 import {
   AlertCircle,
   CheckCircle2,
-  Eye,
-  EyeOff,
   KeyRound,
   Loader2,
 } from "lucide-react"
 
 import { authClient } from "@/lib/auth-client"
 import { useAuthLanguage } from "@/components/auth-language"
+import { PasswordToggle } from "@/components/password-toggle"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -90,18 +89,12 @@ export function ResetPasswordCard() {
           onChange={(event) => onChange(event.target.value)}
           className="h-13 rounded-2xl px-4 pr-12 text-base"
         />
-        <button
-          type="button"
-          aria-label={show ? a.hidePassword : a.showPassword}
-          onClick={() => setShow((value) => !value)}
-          className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          {show ? (
-            <EyeOff className="size-5" aria-hidden="true" />
-          ) : (
-            <Eye className="size-5" aria-hidden="true" />
-          )}
-        </button>
+        <PasswordToggle
+          show={show}
+          onToggle={() => setShow((value) => !value)}
+          showLabel={a.showPassword}
+          hideLabel={a.hidePassword}
+        />
       </div>
     </div>
   )
