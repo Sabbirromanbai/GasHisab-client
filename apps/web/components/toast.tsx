@@ -85,27 +85,41 @@ const VARIANT_STYLES: Record<ToastVariant, { classes: string; Icon: typeof Check
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<ToastItem[]>([])
+  const toastsRef = React.useRef<ToastItem[]>([])
   const idRef = React.useRef(0)
   const timersRef = React.useRef<number[]>([])
 
   const dismiss = React.useCallback((id: number) => {
-    setToasts((current) =>
-      current.map((item) => (item.id === id ? { ...item, leaving: true } : item))
-    )
+    setToasts((current) => {
+      const next = current.map((item) => (item.id === id ? { ...item, leaving: true } : item))
+      toastsRef.current = next
+      return next
+    })
     const removeTimer = window.setTimeout(() => {
-      setToasts((current) => current.filter((item) => item.id !== id))
+      setToasts((current) => {
+        const next = current.filter((item) => item.id !== id)
+        toastsRef.current = next
+        return next
+      })
     }, EXIT_MS)
     timersRef.current.push(removeTimer)
   }, [])
 
   const push = React.useCallback(
     (variant: ToastVariant, message: string) => {
+      // Dedupe: the same message already on screen is not stacked again
+      // (repeated retry clicks used to pile up 4 identical red toasts).
+      if (toastsRef.current.some((item) => !item.leaving && item.variant === variant && item.message === message)) {
+        return
+      }
       idRef.current += 1
       const id = idRef.current
       setToasts((current) => {
         const alive = current.filter((item) => !item.leaving)
         const trimmed = alive.length >= MAX_STACK ? alive.slice(alive.length - MAX_STACK + 1) : alive
-        return [...trimmed, { id, variant, message, leaving: false }]
+        const next = [...trimmed, { id, variant, message, leaving: false }]
+        toastsRef.current = next
+        return next
       })
       const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS)
       timersRef.current.push(timer)

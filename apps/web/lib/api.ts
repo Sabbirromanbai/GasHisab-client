@@ -116,18 +116,66 @@ export interface DashboardData {
   }
 }
 
-async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    method: "GET",
-    credentials: "include",
-    headers: { accept: "application/json", ...(init?.headers ?? {}) },
-    cache: "no-store",
+/**
+ * GET with cold-start retry. The free Render backend sleeps when idle;
+ * while it wakes (~20-60s) requests fail with 502/503/504 or a network
+ * error. A single-shot fetch turned that into a dead dashboard with a
+ * red toast per manual retry click. GETs are safe to repeat, so retry
+ * transient failures with growing delays (~40s of patience total)
+ * before giving up. Real errors (401/403/404/…) fail immediately.
+ */
+const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
+const RETRY_DELAYS_MS = [2000, 4000, 7000, 10000, 15000]
+
+function sleepAbortable(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException("Aborted", "AbortError"))
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
   })
-  if (!response.ok) {
-    throw new Error(`GasHisab API request failed (${response.status}) for ${path}`)
+}
+
+async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  let lastError: unknown = null
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const response = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        method: "GET",
+        credentials: "include",
+        headers: { accept: "application/json", ...(init?.headers ?? {}) },
+        cache: "no-store",
+      })
+      if (response.ok) {
+        return (await response.json()) as T
+      }
+      lastError = new Error(`GasHisab API request failed (${response.status}) for ${path}`)
+      if (!TRANSIENT_STATUSES.has(response.status)) throw lastError
+    } catch (error) {
+      // Caller aborts and non-transient HTTP errors are final.
+      if ((error as { name?: string })?.name === "AbortError") throw error
+      if (error === lastError) throw error
+      lastError = error // network error while the backend wakes — retry
+    }
+    const delay = RETRY_DELAYS_MS[attempt]
+    if (delay === undefined) break
+    // Nudge the backend awake while waiting (fire-and-forget).
+    if (typeof window !== "undefined") {
+      fetch("/api/health", { credentials: "include" }).catch(() => {})
+    }
+    await sleepAbortable(delay, init?.signal)
   }
-  return (await response.json()) as T
+  throw lastError instanceof Error ? lastError : new Error(`GasHisab API request failed for ${path}`)
 }
 
 /** Businesses the signed-in user actively belongs to. */

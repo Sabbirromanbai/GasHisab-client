@@ -784,9 +784,20 @@ export function DashboardOverview() {
   // settles, whichever way it lands.
   const manualRefreshRef = React.useRef(false)
   const reload = React.useCallback(() => {
+    // One load at a time: extra clicks while loading only stacked
+    // duplicate error toasts.
+    if (state.status === "loading") return
     manualRefreshRef.current = true
     setReloadTick((n) => n + 1)
-  }, [])
+  }, [state.status])
+
+  // Auto-retry while unavailable (backend still waking): quiet reload
+  // every 15s, no toast — data appears by itself once the server is up.
+  React.useEffect(() => {
+    if (state.status !== "unavailable") return
+    const timer = window.setTimeout(() => setReloadTick((n) => n + 1), 15000)
+    return () => window.clearTimeout(timer)
+  }, [state.status, reloadTick])
 
   React.useEffect(() => {
     if (!manualRefreshRef.current) return
