@@ -2474,6 +2474,51 @@ export async function fetchStaffActivity(
   return unwrapList<StaffActivityItem>(data, ["activity", "items"])
 }
 
+/** One day of a staff member's monthly hisab. */
+export interface StaffMonthlyDay {
+  date: string
+  day: number
+  salesCount: number
+  salesAmountPoisha: number
+  collectedPoisha: number
+}
+
+export interface StaffMonthly {
+  userId: string
+  month: string
+  days: StaffMonthlyDay[]
+  totals: {
+    salesCount: number
+    salesAmountPoisha: number
+    collectedPoisha: number
+  }
+}
+
+/** Full-month daily hisab for one staff member (owner). month = YYYY-MM. */
+export async function fetchStaffMonthly(
+  userId: string,
+  month: string,
+  signal?: AbortSignal
+): Promise<StaffMonthly> {
+  const data = await tenantRequest<unknown>(
+    "GET",
+    `/api/businesses/staff/${encodeURIComponent(userId)}/monthly?month=${encodeURIComponent(month)}`,
+    undefined,
+    signal
+  )
+  const monthly = unwrapObject<StaffMonthly>(data, ["monthly"])
+  return {
+    userId: monthly?.userId ?? userId,
+    month: monthly?.month ?? month,
+    days: Array.isArray(monthly?.days) ? monthly.days : [],
+    totals: monthly?.totals ?? {
+      salesCount: 0,
+      salesAmountPoisha: 0,
+      collectedPoisha: 0,
+    },
+  }
+}
+
 /** My own today numbers — the staff home screen's three figures. */
 export async function fetchMyToday(signal?: AbortSignal): Promise<MyTodaySummary> {
   const data = await tenantRequest<unknown>(

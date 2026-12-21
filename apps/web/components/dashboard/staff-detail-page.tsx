@@ -21,6 +21,7 @@ import {
   formatTaka,
 } from "@/lib/api"
 import { useDashboardLanguage } from "./language"
+import { StaffMonthlySection } from "./staff-monthly"
 import {
   StaffActivityRow,
   StaffMemberActions,
@@ -247,6 +248,8 @@ export function StaffDetailPage({ userId }: { userId: string }) {
               </div>
             </div>
           </section>
+
+          <StaffMonthlySection userId={userId} gradient={gradient} />
 
           <section
             className={cn(
