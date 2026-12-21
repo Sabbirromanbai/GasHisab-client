@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { signIn } from "@/lib/auth-client"
 import { setPendingToast, useToast } from "@/components/toast"
@@ -52,6 +52,14 @@ export function LoginForm() {
 
   // Ref guard blocks rapid double submissions even before React re-renders.
   const submittingRef = useRef(false)
+
+  // Pre-warm the backend on mount: the free Render server sleeps when idle
+  // and its first response can take ~20s (or 429/502 while waking), which
+  // made the one-click demo fail on phones. A quiet session ping starts the
+  // wake-up while the dealer is still reading the page.
+  useEffect(() => {
+    fetch("/api/auth/get-session", { credentials: "include" }).catch(() => {})
+  }, [])
 
   const emailError = touched.email && !isValidEmail(email)
     ? a.emailError
@@ -136,22 +144,30 @@ export function LoginForm() {
     setIsDemoError(false)
     setIsDemoSubmitting(true)
 
-    try {
-      const result = await signIn.email({
-        email: DEMO_EMAIL,
-        password: DEMO_PASSWORD,
-        callbackURL: "/dashboard",
-      })
+    // The free backend sleeps when idle: while waking it can answer
+    // 429/502 or time out, so retry a few times with backoff instead of
+    // failing the demo on the first cold response. The spinner label
+    // ("ডেমো খুলছে…") stays up the whole time.
+    const delays = [0, 3000, 6000, 10000, 15000]
+    for (const delay of delays) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+      try {
+        const result = await signIn.email({
+          email: DEMO_EMAIL,
+          password: DEMO_PASSWORD,
+          callbackURL: "/dashboard",
+        })
 
-      if (result.error || !result.data) {
-        fail(a.demoError, true)
-        return
+        if (!result.error && result.data) {
+          enterDashboard(a.demoWelcomeToast)
+          return
+        }
+      } catch {
+        // Cold-start network failure — fall through to the next retry.
       }
-
-      enterDashboard(a.demoWelcomeToast)
-    } catch {
-      fail(a.demoError, true)
     }
+
+    fail(a.demoError, true)
   }
 
   const inputClass =
