@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { HandCoins, KeyRound, Plus, ShoppingCart, Trash2, UserRound, Users } from "lucide-react"
+import Link from "next/link"
+import { ChevronRight, HandCoins, KeyRound, Plus, ShoppingCart, Trash2, UserRound, Users } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -39,6 +40,26 @@ const MAX_STAFF_PASSWORD_LENGTH = 128
 const isValidStaffPassword = (value: string) =>
   value.length >= MIN_STAFF_PASSWORD_LENGTH &&
   value.length <= MAX_STAFF_PASSWORD_LENGTH
+
+/**
+ * Each staff gets his own colour — the serial badge and the big
+ * highlighted name share one gradient, cycling by list position so
+ * staff 1, 2, 3… are easy to tell apart at a glance.
+ */
+export const STAFF_GRADIENTS = [
+  "from-violet-500 via-fuchsia-500 to-pink-500",
+  "from-emerald-500 via-teal-500 to-cyan-500",
+  "from-blue-500 via-indigo-500 to-violet-500",
+  "from-orange-500 via-amber-500 to-yellow-500",
+  "from-rose-500 via-red-500 to-orange-500",
+  "from-cyan-500 via-sky-500 to-blue-500",
+  "from-fuchsia-500 via-purple-500 to-indigo-500",
+  "from-lime-500 via-green-500 to-emerald-500",
+] as const
+
+export function staffGradient(serial: number): string {
+  return STAFF_GRADIENTS[(Math.max(serial, 1) - 1) % STAFF_GRADIENTS.length]!
+}
 
 /**
  * Settings → স্টাফ (Staff) — owner only (the settings page renders
@@ -146,8 +167,13 @@ export function StaffSettingsSection() {
         )}
         {data && data.staff.length > 0 && (
           <ul className="space-y-3" role="list">
-            {data.staff.map((member) => (
-              <StaffRow key={member.userId} member={member} onChanged={reload} />
+            {data.staff.map((member, index) => (
+              <StaffRow
+                key={member.userId}
+                member={member}
+                serial={index + 1}
+                onChanged={reload}
+              />
             ))}
           </ul>
         )}
@@ -161,7 +187,7 @@ export function StaffSettingsSection() {
           ) : (
             <ul className="mt-2 divide-y divide-border/70" role="list">
               {data.activity.map((item, i) => (
-                <ActivityRow key={`${item.createdAt}-${i}`} item={item} />
+                <StaffActivityRow key={`${item.createdAt}-${i}`} item={item} />
               ))}
             </ul>
           )}
@@ -307,8 +333,105 @@ function AddStaffForm({ onCancel, onDone }: { onCancel: () => void; onDone: () =
   )
 }
 
-function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () => void }) {
+function StaffRow({
+  member,
+  serial,
+  onChanged,
+}: {
+  member: StaffMember
+  serial: number
+  onChanged: () => void
+}) {
   const { lang, t } = useDashboardLanguage()
+  const isActive = member.status === "active"
+  const gradient = staffGradient(serial)
+
+  return (
+    <li className="overflow-hidden rounded-2xl border border-border/70 bg-background/60 dark:bg-white/[0.02]">
+      {/* Serial + highlighted name — the whole head is one big tap
+          target into this staff member's detail page. */}
+      <Link
+        href={`/dashboard/staff/${encodeURIComponent(member.userId)}`}
+        className="group flex items-center gap-3.5 p-4 transition-colors hover:bg-violet-500/[0.05] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:gap-4"
+        aria-label={`${formatCount(serial, lang)}. ${member.name} — ${t.staff.viewDetail}`}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-black text-white tabular-nums shadow-lg transition-transform duration-300 group-hover:scale-110 sm:size-12 sm:text-xl",
+            gradient
+          )}
+        >
+          {formatCount(serial, lang)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              "block truncate bg-gradient-to-r bg-clip-text text-[22px] leading-tight font-black tracking-tight text-transparent sm:text-2xl",
+              gradient
+            )}
+          >
+            {member.name}
+          </span>
+          <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+            {member.email}
+            {member.phone ? ` · ${member.phone}` : ""}
+          </span>
+          <span className="mt-1 block text-sm font-semibold tabular-nums">
+            {t.staff.todayLine(
+              formatCount(member.todaySalesCount ?? 0, lang),
+              formatTaka(member.todaySalesAmountPoisha ?? 0, lang),
+              formatTaka(member.todayCollectedPoisha ?? 0, lang)
+            )}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1.5">
+          <span className="inline-flex items-center rounded-full bg-violet-500/12 px-2.5 py-1 text-[11px] font-bold text-violet-600 ring-1 ring-inset ring-violet-500/25 dark:text-violet-300">
+            {t.staff.roleSalesman}
+          </span>
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset",
+              isActive
+                ? "bg-[#175c3a]/12 text-[#175c3a] ring-[#175c3a]/20 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/20"
+                : "bg-muted text-muted-foreground ring-border"
+            )}
+          >
+            {isActive ? t.staff.activeBadge : t.staff.suspendedBadge}
+          </span>
+          <span className="inline-flex items-center gap-0.5 text-xs font-bold text-violet-600 dark:text-violet-300">
+            {t.staff.viewDetail}
+            <ChevronRight
+              className="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </span>
+        </span>
+      </Link>
+
+      <div className="border-t border-dashed border-border/70 px-4 pb-4">
+        <StaffMemberActions member={member} onChanged={onChanged} />
+      </div>
+    </li>
+  )
+}
+
+/**
+ * On/off, new password and remove for one staff member — shared by
+ * the staff list row and the staff detail page so the two doors can
+ * never drift apart. `onRemoved` lets the detail page leave after a
+ * removal; the list just reloads.
+ */
+export function StaffMemberActions({
+  member,
+  onChanged,
+  onRemoved,
+}: {
+  member: StaffMember
+  onChanged: () => void
+  onRemoved?: () => void
+}) {
+  const { t } = useDashboardLanguage()
   const toast = useToast()
   const [busy, setBusy] = React.useState(false)
   const [confirmingRemove, setConfirmingRemove] = React.useState(false)
@@ -334,7 +457,8 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
     try {
       await removeStaff(member.userId)
       toast.success(t.staff.removedToast)
-      onChanged()
+      if (onRemoved) onRemoved()
+      else onChanged()
     } catch {
       toast.error(t.staff.removeFailed)
       setBusy(false)
@@ -372,39 +496,7 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
   }
 
   return (
-    <li className="rounded-2xl border border-border/70 bg-background/60 p-4 dark:bg-white/[0.02]">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-[15px] font-bold">{member.name}</p>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">
-            {member.email}
-            {member.phone ? ` · ${member.phone}` : ""}
-          </p>
-          <p className="mt-1.5 text-sm font-semibold tabular-nums">
-            {t.staff.todayLine(
-              formatCount(member.todaySalesCount ?? 0, lang),
-              formatTaka(member.todaySalesAmountPoisha ?? 0, lang),
-              formatTaka(member.todayCollectedPoisha ?? 0, lang)
-            )}
-          </p>
-        </div>
-        <span className="flex shrink-0 flex-col items-end gap-1.5">
-        <span className="inline-flex items-center rounded-full bg-violet-500/12 px-2.5 py-1 text-[11px] font-bold text-violet-600 ring-1 ring-inset ring-violet-500/25 dark:text-violet-300">
-          {t.staff.roleSalesman}
-        </span>
-        <span
-          className={cn(
-            "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset",
-            isActive
-              ? "bg-[#175c3a]/12 text-[#175c3a] ring-[#175c3a]/20 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/20"
-              : "bg-muted text-muted-foreground ring-border"
-          )}
-        >
-          {isActive ? t.staff.activeBadge : t.staff.suspendedBadge}
-        </span>
-        </span>
-      </div>
-
+    <>
       {confirmingRemove ? (
         <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#b3271e]/30 bg-[#b3271e]/[0.05] px-4 py-3 sm:flex-row sm:items-center">
           <p className="flex-1 text-sm font-semibold">{t.staff.removeConfirm(member.name)}</p>
@@ -482,7 +574,7 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
           </div>
         </form>
       )}
-    </li>
+    </>
   )
 }
 
@@ -499,7 +591,7 @@ function formatDateTime(iso: string, lang: Lang): string {
   return `${formatDate(iso, lang)} · ${time}`
 }
 
-function ActivityRow({ item }: { item: StaffActivityItem }) {
+export function StaffActivityRow({ item }: { item: StaffActivityItem }) {
   const { lang, t } = useDashboardLanguage()
   const isSale = item.type === "sale"
   const details = [
