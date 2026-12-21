@@ -311,6 +311,7 @@ export function StockPage() {
   }, [adjustFor])
   const [to, setTo] = React.useState(todayInputValue())
   const [movementPage, setMovementPage] = React.useState(1)
+  const [detailMovement, setDetailMovement] = React.useState<StockMovementRow | null>(null)
   const [stockPage, setStockPage] = React.useState(1)
 
   const { data, error, loading, reload } = useApiData(
@@ -856,7 +857,7 @@ export function StockPage() {
           <>
             <ul className="space-y-2.5" role="list">
               {movements.data.items.map((movement) => (
-                <MovementRow key={movement._id} movement={movement} product={productById.get(movement.productId)} />
+                <MovementRow key={movement._id} movement={movement} product={productById.get(movement.productId)} onOpen={() => setDetailMovement(movement)} />
               ))}
             </ul>
             <Pagination
@@ -884,6 +885,16 @@ export function StockPage() {
               movements.reload()
             }}
           />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={detailMovement !== null}
+        title={lang === "bn" ? "বিস্তারিত হিসাব" : "Movement details"}
+        onClose={() => setDetailMovement(null)}
+      >
+        {detailMovement && (
+          <MovementDetail movement={detailMovement} product={productById.get(detailMovement.productId)} />
         )}
       </Sheet>
 
@@ -1203,7 +1214,7 @@ function BucketCount({ value }: { value: number }) {
   return <>{formatCount(Math.round(display), lang)}</>
 }
 
-function MovementRow({ movement, product }: { movement: StockMovementRow; product?: Product }) {
+function MovementRow({ movement, product, onOpen }: { movement: StockMovementRow; product?: Product; onOpen?: () => void }) {
   const { lang, t } = useDashboardLanguage()
   const isIn = movement.direction === "in"
   const bn = lang === "bn"
@@ -1242,7 +1253,8 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
   }
   const qty = formatCount(movement.quantity, lang)
   return (
-    <li className={cn("flex items-start gap-3.5 rounded-[20px] px-4 py-3.5", GLASS_CARD, CARD_SHADOW)}>
+    <li>
+      <button type="button" onClick={onOpen} className={cn("flex w-full items-start gap-3.5 rounded-[20px] px-4 py-3.5 text-left transition active:scale-[0.99]", GLASS_CARD, CARD_SHADOW)}>
       <span className={cn("mt-0.5 inline-flex shrink-0 rounded-xl p-2.5", isIn ? "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_6px_16px_rgb(16_185_129/0.4)]" : "bg-gradient-to-br from-rose-400 to-rose-700 text-white shadow-[0_6px_16px_rgb(244_63_94/0.4)]")}>
         {isIn ? <ArrowDownToLine className="size-4" aria-hidden="true" /> : <ArrowUpFromLine className="size-4" aria-hidden="true" />}
       </span>
@@ -1261,8 +1273,73 @@ function MovementRow({ movement, product }: { movement: StockMovementRow; produc
           <span>· {formatDate(movement.createdAt, lang)}</span>
         </p>
         {note ? <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{note}</p> : null}
+        <p className="mt-1 text-[12px] font-bold text-violet-700 dark:text-violet-300">{bn ? "বিস্তারিত দেখতে চাপ দিন ›" : "Tap for details ›"}</p>
       </div>
+      </button>
     </li>
+  )
+}
+
+
+function MovementDetail({ movement, product }: { movement: StockMovementRow; product?: Product }) {
+  const { lang, t } = useDashboardLanguage()
+  const bn = lang === "bn"
+  const isIn = movement.direction === "in"
+  const plain: Record<string, { bn: string; en: string }> = {
+    sale: { bn: "বিক্রি হয়েছে", en: "Sold" },
+    exchange: { bn: "খালি সিলিন্ডার ফেরত এসেছে", en: "Empty cylinder returned" },
+    purchase: { bn: "কিনে স্টকে ঢুকেছে", en: "Purchased into stock" },
+    refill_dispatch: { bn: "রিফিলে পাঠানো হয়েছে", en: "Sent for refill" },
+    refill_receipt: { bn: "রিফিল হয়ে ফিরেছে", en: "Refill received" },
+    refill_replacement: { bn: "রিফিল বদলি হয়েছে", en: "Refill replaced" },
+    opening_stock: { bn: "শুরুর স্টক লেখা হয়েছে", en: "Opening stock recorded" },
+    adjustment: { bn: isIn ? "স্টকে যোগ করা হয়েছে" : "স্টক থেকে কমানো হয়েছে", en: isIn ? "Added to stock" : "Removed from stock" },
+  }
+  const title = plain[movement.movementType]?.[bn ? "bn" : "en"] ?? movement.movementType
+  const rawNote = movement.reason || movement.note || ""
+  let note = rawNote
+  if (bn) {
+    const map: Array<[RegExp, string]> = [
+      [/Empty cylinder returned on sale.*/i, "বিক্রির সময় কাস্টমার খালি সিলিন্ডার ফেরত দিয়েছেন"],
+      [/Refill \(exchange\) sale.*/i, "রিফিল বিক্রি — ভরা সিলিন্ডার দেওয়া হয়েছে, খালিটা ফেরত"],
+      [/AI assistant:\s*(.*)/i, "AI সহকারী দিয়ে যোগ করা: $1"],
+    ]
+    for (const [re, rep] of map) if (re.test(rawNote)) { note = rawNote.replace(re, rep); break }
+  }
+  const when = new Date(movement.createdAt).toLocaleString(bn ? "bn-BD" : "en-GB", { dateStyle: "full", timeStyle: "short" })
+  const rows: Array<[string, React.ReactNode]> = [
+    [bn ? "কি হয়েছে" : "What happened", title],
+    [bn ? "ব্র্যান্ড ও সাইজ" : "Brand & size", product ? <BrandLabel product={product} /> : (movement.productName ?? "—")],
+    [bn ? "ধরন" : "Type", t.common.buckets[movement.stockBucket]],
+    [bn ? "কয়টা" : "Quantity", `${isIn ? "+" : "−"}${formatCount(movement.quantity, lang)} ${bn ? "টা" : "pcs"}`],
+    ...(movement.balanceBefore !== undefined ? [[bn ? "আগে স্টক ছিল" : "Stock before", `${formatCount(movement.balanceBefore, lang)} ${bn ? "টা" : "pcs"}`] as [string, React.ReactNode]] : []),
+    ...(movement.balanceAfter !== undefined ? [[bn ? "পরে স্টক হলো" : "Stock after", `${formatCount(movement.balanceAfter, lang)} ${bn ? "টা" : "pcs"}`] as [string, React.ReactNode]] : []),
+    [bn ? "কে করেছে" : "Done by", movement.createdByName ?? (bn ? "জানা নেই" : "Unknown")],
+    [bn ? "কবে" : "When", when],
+    ...(note ? [[bn ? "কারণ / নোট" : "Reason / note", note] as [string, React.ReactNode]] : []),
+  ]
+  return (
+    <div className="space-y-4">
+      <div className={cn("rounded-[20px] px-4 py-4 text-center", isIn ? "bg-emerald-500/10" : "bg-rose-500/10")}>
+        <p className="text-lg font-black">{title}</p>
+        <p className={cn("text-3xl font-black tabular-nums", isIn ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")}>
+          {isIn ? "+" : "−"}{formatCount(movement.quantity, lang)} {bn ? "টা" : "pcs"}
+        </p>
+        {movement.balanceBefore !== undefined && movement.balanceAfter !== undefined && (
+          <p className="mt-1 text-sm font-bold text-muted-foreground">
+            {formatCount(movement.balanceBefore, lang)} → {formatCount(movement.balanceAfter, lang)} {bn ? "টা" : "pcs"}
+          </p>
+        )}
+      </div>
+      <dl className="divide-y divide-border/60">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-start justify-between gap-4 py-2.5">
+            <dt className="shrink-0 text-[13px] font-bold text-muted-foreground">{label}</dt>
+            <dd className="text-right text-[14px] font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

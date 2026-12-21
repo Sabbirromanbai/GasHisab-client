@@ -1411,6 +1411,12 @@ export interface StockMovementRow {
   note?: string
   reason?: string
   createdAt: string
+  createdByName?: string | null
+  balanceBefore?: number
+  balanceAfter?: number
+  brand?: string | null
+  cylinderSizeKg?: number | null
+  productName?: string
 }
 
 /** One-time opening stock for a product whose refill buckets are empty. */
