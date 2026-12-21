@@ -20,6 +20,7 @@ import {
 } from "@/lib/api"
 import { useDashboardLanguage } from "./language"
 import { CARD_SHADOW, SkeletonRows, useApiData } from "./ui-bits"
+import { MonthlyBrandRows } from "./monthly-brands"
 
 /**
  * পুরো মাসের হিসাব — one staff member's full-month daily hisab,
@@ -228,6 +229,29 @@ export function StaffMonthlySection({
                 </div>
               ))}
             </div>
+
+            {/* Cylinder + brand breakdown of the month */}
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+              {[
+                { label: lang === "bn" ? "মোট সিলিন্ডার বিক্রি" : "Cylinders sold", value: data.totals.cylinderQty },
+                { label: lang === "bn" ? "ভরা (রিফিল)" : "Full (refill)", value: data.totals.fullRefillQty },
+                { label: lang === "bn" ? "নতুন সিলিন্ডার" : "New cylinders", value: data.totals.newCylinderQty },
+                { label: lang === "bn" ? "খালি ফেরত" : "Empty returned", value: data.totals.emptyReturnedQty },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-2xl bg-muted/50 px-4 py-3.5 dark:bg-white/[0.04]">
+                  <p className="text-2xl font-black tabular-nums">{formatCount(stat.value, lang)}</p>
+                  <p className="mt-0.5 text-xs font-bold text-muted-foreground">{stat.label}</p>
+                </div>
+              ))}
+            </div>
+            <h3 className="mt-6 text-base font-black tracking-tight">
+              {lang === "bn" ? "কোন ব্র্যান্ড কয়টা বিক্রি" : "Brand-wise sales"}
+            </h3>
+            <MonthlyBrandRows
+              brands={data.brands}
+              lang={lang}
+              emptyText={lang === "bn" ? "এই মাসে কোনো সিলিন্ডার বিক্রি হয়নি।" : "No cylinder sold this month."}
+            />
 
             <div className="mt-3 flex flex-wrap gap-2.5">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3.5 py-1.5 text-sm font-bold text-amber-600 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">

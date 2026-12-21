@@ -1260,6 +1260,51 @@ export async function fetchReport<TItem, TTotals>(params: {
   return data.report
 }
 
+export interface MonthlyReportDay {
+  date: string
+  day: number
+  salesCount: number
+  cylinderQty: number
+  emptyReturnedQty: number
+  salesAmountPoisha: number
+  collectedPoisha: number
+  expensePoisha: number
+}
+
+export interface MonthlyReport {
+  month: string
+  days: MonthlyReportDay[]
+  brands: MonthlyBrand[]
+  totals: {
+    salesCount: number
+    salesAmountPoisha: number
+    paidOnSalesPoisha: number
+    newDuePoisha: number
+    cylinderQty: number
+    fullRefillQty: number
+    newCylinderQty: number
+    emptyReturnedQty: number
+    accessoryQty: number
+    collectedPoisha: number
+    expensePoisha: number
+    estimatedProfitPoisha: number
+  }
+}
+
+/** পুরো মাসের complete hisab (owner/admin). month = YYYY-MM. */
+export async function fetchMonthlyReport(
+  month: string,
+  signal?: AbortSignal
+): Promise<MonthlyReport> {
+  const data = await tenantRequest<{ monthly: MonthlyReport }>(
+    "GET",
+    `/api/reports/monthly?month=${encodeURIComponent(month)}`,
+    undefined,
+    signal
+  )
+  return data.monthly
+}
+
 /**
  * Every current-stock row, page by page (100/page, sequential) — the
  * report endpoint is paginated, so a single limit=100/200 read used to
@@ -2481,16 +2526,34 @@ export interface StaffMonthlyDay {
   salesCount: number
   salesAmountPoisha: number
   collectedPoisha: number
+  cylinderQty?: number
+  emptyReturnedQty?: number
+}
+
+export interface MonthlyBrand {
+  brand: string
+  cylinderQty: number
+  fullRefillQty: number
+  newCylinderQty: number
+  emptyReturnedQty: number
+  amountPoisha: number
+  sizes: { sizeKg: number | null; cylinderQty: number; amountPoisha: number }[]
 }
 
 export interface StaffMonthly {
   userId: string
   month: string
   days: StaffMonthlyDay[]
+  brands: MonthlyBrand[]
   totals: {
     salesCount: number
     salesAmountPoisha: number
     collectedPoisha: number
+    cylinderQty: number
+    fullRefillQty: number
+    newCylinderQty: number
+    emptyReturnedQty: number
+    accessoryQty: number
   }
 }
 
@@ -2511,11 +2574,20 @@ export async function fetchStaffMonthly(
     userId: monthly?.userId ?? userId,
     month: monthly?.month ?? month,
     days: Array.isArray(monthly?.days) ? monthly.days : [],
-    totals: monthly?.totals ?? {
-      salesCount: 0,
-      salesAmountPoisha: 0,
-      collectedPoisha: 0,
-    },
+    brands: Array.isArray(monthly?.brands) ? monthly.brands : [],
+    totals: Object.assign(
+      {
+        salesCount: 0,
+        salesAmountPoisha: 0,
+        collectedPoisha: 0,
+        cylinderQty: 0,
+        fullRefillQty: 0,
+        newCylinderQty: 0,
+        emptyReturnedQty: 0,
+        accessoryQty: 0,
+      },
+      monthly?.totals ?? {}
+    ),
   }
 }
 

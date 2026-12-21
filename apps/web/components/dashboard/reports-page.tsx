@@ -29,6 +29,7 @@ import {
 } from "@/lib/api"
 import { useToast } from "@/components/toast"
 import { useDashboardLanguage } from "./language"
+import { MonthlyReportSection } from "./monthly-report"
 import {
   BTN_GHOST,
   CARD_SHADOW,
@@ -407,7 +408,10 @@ export function ReportsPage() {
         }
       />
 
-      {/* Today / Yesterday first — one tap, no date picking. */}
+      {/* পুরো মাসের হিসাব first — cylinder, brand, daily, profit. */}
+      <MonthlyReportSection />
+
+      {/* Today / Yesterday — one tap, no date picking. */}
       <div className="ghd-rise grid grid-cols-2 gap-3" role="group" aria-label={pick(lang, "দিন বাছুন", "Pick a day")}>
         {(["today", "yesterday"] as const).map((option) => (
           <button

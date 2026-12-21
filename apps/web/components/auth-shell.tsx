@@ -19,7 +19,7 @@ export function AuthShell({
   variant,
   children,
 }: {
-  variant: "login" | "signup" | "forgot"
+  variant: "login" | "signup" | "forgot" | "reset"
   children: React.ReactNode
 }) {
   const { t } = useAuthLanguage()
@@ -28,7 +28,9 @@ export function AuthShell({
       ? t.auth.login
       : variant === "signup"
         ? t.auth.signup
-        : { heading: t.auth.forgot.heading, subheading: t.auth.forgot.body }
+        : variant === "reset"
+          ? { heading: t.auth.reset.heading, subheading: t.auth.reset.body }
+          : { heading: t.auth.forgot.heading, subheading: t.auth.forgot.body }
 
   return (
     <div className="relative min-h-svh overflow-hidden bg-[#f1efff] text-foreground [font-family:var(--font-body),var(--font-bn-body),sans-serif] dark:bg-[#160b2e] dark:text-white">
