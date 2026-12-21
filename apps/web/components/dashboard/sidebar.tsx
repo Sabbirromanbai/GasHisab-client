@@ -33,6 +33,7 @@ import { Avatar } from "@/components/ui/avatar"
 import { setPendingToast } from "@/components/toast"
 import {
   fetchBusinesses,
+  fetchStaff,
   fetchSubscription,
   formatCount,
   type Subscription,
@@ -407,6 +408,7 @@ function NavItem({
   isActive,
   collapsed,
   index,
+  badge,
 }: {
   href: string
   icon: typeof House
@@ -415,6 +417,8 @@ function NavItem({
   isActive: boolean
   collapsed: boolean
   index: number
+  /** Count pill on the icon corner (staff count in the More sheet). */
+  badge?: string
 }) {
   return (
     <li className="relative min-w-0">
@@ -434,15 +438,22 @@ function NavItem({
         title={collapsed ? label : undefined}
         prefetch={false}
       >
-        <span
-          className={cn(
-            "ghd-ic",
-            `ghd-ic-${tone}`,
-            "h-11 w-11 rounded-[14px] lg:h-9 lg:w-9 lg:rounded-[11px]",
-            isActive && "ghd-ic-on"
+        <span className="relative inline-flex shrink-0">
+          <span
+            className={cn(
+              "ghd-ic",
+              `ghd-ic-${tone}`,
+              "h-11 w-11 rounded-[14px] lg:h-9 lg:w-9 lg:rounded-[11px]",
+              isActive && "ghd-ic-on"
+            )}
+          >
+            <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
+          </span>
+          {badge !== undefined && (
+            <span className="absolute -top-1.5 -right-2 inline-flex min-w-5 items-center justify-center rounded-full bg-gradient-to-r from-violet-500 to-emerald-500 px-1.5 py-0.5 text-[11px] leading-none font-black text-white tabular-nums ring-2 ring-sidebar">
+              {badge}
+            </span>
           )}
-        >
-          <Icon className="h-5 w-5 lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
         </span>
         {!collapsed && <span className="max-w-full truncate leading-tight">{label}</span>}
       </Link>
@@ -452,9 +463,27 @@ function NavItem({
 
 export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps) {
   const pathname = usePathname()
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
   const isAdmin = useAdminAccess()
   const { isStaff, status: roleStatus } = useBusinessRole()
+  // Staff count for the "আমার টিম" tile badge — owner only, silent
+  // fail (no badge beats a wrong badge). Re-checked on navigation
+  // so adding/removing staff on the staff page updates the count
+  // the moment the dealer opens the More sheet again.
+  const [staffCount, setStaffCount] = React.useState<number | null>(null)
+  const showStaffSection = !locked && !isStaff && roleStatus !== "loading"
+  React.useEffect(() => {
+    if (!showStaffSection) return
+    const controller = new AbortController()
+    fetchStaff(controller.signal)
+      .then((staff) => {
+        if (!controller.signal.aborted) setStaffCount(staff.length)
+      })
+      .catch(() => {
+        // Offline / older backend — the tile simply shows no count.
+      })
+    return () => controller.abort()
+  }, [pathname, showStaffSection])
   // While the role loads, show NO menu rather than flashing the
   // owner's full menu at a salesman for a split second.
   const visibleNavigation =
@@ -539,6 +568,47 @@ export function Sidebar({ collapsed, onToggle, className, locked }: SidebarProps
               )
             })}
           </ul>
+
+          {/* স্টাফ — the owner's team, its own section in the More
+              sheet (and the desktop sidebar): one tile with the
+              staff count badge, opening the staff screen (list,
+              add, role, on/off, remove). Staff never see it. */}
+          {showStaffSection && (
+            <>
+              {!collapsed ? (
+                <p className="px-2 pt-5 pb-2.5 text-[11px] font-bold tracking-[0.18em] text-sidebar-foreground/45 uppercase lg:px-3">
+                  {t.nav.staffSection}
+                  {staffCount !== null && (
+                    <span className="ml-2 rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-black tracking-normal text-violet-500 normal-case tabular-nums dark:text-violet-300">
+                      {t.staff.countLine(formatCount(staffCount, lang))}
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <div className="mx-2 mt-5 border-t border-sidebar-border" aria-hidden="true" />
+              )}
+              <ul
+                className="grid grid-cols-3 gap-2.5 lg:flex lg:flex-col lg:gap-1"
+                role="list"
+                aria-label={t.nav.staffSection}
+              >
+                <NavItem
+                  href="/dashboard/staff"
+                  icon={Users}
+                  tone="g"
+                  label={t.nav.staff}
+                  isActive={pathname === "/dashboard/staff"}
+                  collapsed={collapsed}
+                  index={0}
+                  badge={
+                    staffCount !== null
+                      ? formatCount(staffCount, lang)
+                      : undefined
+                  }
+                />
+              </ul>
+            </>
+          )}
 
           {/* Platform admin — visible only to the confirmed super admin */}
           {isAdmin && !isStaff && roleStatus !== "loading" && (

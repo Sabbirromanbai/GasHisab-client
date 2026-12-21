@@ -53,7 +53,7 @@ const isValidStaffPassword = (value: string) =>
  * owner can see who sold and who collected.
  */
 export function StaffSettingsSection() {
-  const { t } = useDashboardLanguage()
+  const { lang, t } = useDashboardLanguage()
   const [formOpen, setFormOpen] = React.useState(false)
 
   const { data, error, loading, reload } = useApiData(async (signal) => {
@@ -83,6 +83,11 @@ export function StaffSettingsSection() {
               <Users className="h-4 w-4" aria-hidden="true" />
             </span>
             {t.staff.sectionTitle}
+            {data && (
+              <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-gradient-to-r from-violet-500 to-emerald-500 px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                {formatCount(data.staff.length, lang)}
+              </span>
+            )}
           </h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
             {t.staff.sectionSub}
@@ -104,6 +109,23 @@ export function StaffSettingsSection() {
             reload()
           }}
         />
+      )}
+
+      {data && (
+        <div className="mt-5 grid grid-cols-3 gap-2.5" role="list" aria-label={t.staff.countLine(formatCount(data.staff.length, lang))}>
+          {[
+            { label: t.staff.totalLabel, value: data.staff.length, tone: "from-violet-500 to-fuchsia-500" },
+            { label: t.staff.activeCountLabel, value: data.staff.filter((m) => m.status === "active").length, tone: "from-emerald-500 to-teal-500" },
+            { label: t.staff.offCountLabel, value: data.staff.filter((m) => m.status !== "active").length, tone: "from-slate-500 to-slate-400" },
+          ].map((chip) => (
+            <div key={chip.label} role="listitem" className="rounded-2xl border border-border/70 bg-background/60 px-3 py-3 text-center dark:bg-white/[0.02]">
+              <p className={cn("bg-gradient-to-r bg-clip-text text-2xl font-black tabular-nums text-transparent", chip.tone)}>
+                {formatCount(chip.value, lang)}
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-muted-foreground">{chip.label}</p>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="mt-5">
@@ -366,15 +388,20 @@ function StaffRow({ member, onChanged }: { member: StaffMember; onChanged: () =>
             )}
           </p>
         </div>
+        <span className="flex shrink-0 flex-col items-end gap-1.5">
+        <span className="inline-flex items-center rounded-full bg-violet-500/12 px-2.5 py-1 text-[11px] font-bold text-violet-600 ring-1 ring-inset ring-violet-500/25 dark:text-violet-300">
+          {t.staff.roleSalesman}
+        </span>
         <span
           className={cn(
-            "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset",
+            "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset",
             isActive
               ? "bg-[#175c3a]/12 text-[#175c3a] ring-[#175c3a]/20 dark:bg-green-400/10 dark:text-green-300 dark:ring-green-400/20"
               : "bg-muted text-muted-foreground ring-border"
           )}
         >
           {isActive ? t.staff.activeBadge : t.staff.suspendedBadge}
+        </span>
         </span>
       </div>
 
