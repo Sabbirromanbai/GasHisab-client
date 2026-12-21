@@ -1206,60 +1206,62 @@ function BucketCount({ value }: { value: number }) {
 function MovementRow({ movement, product }: { movement: StockMovementRow; product?: Product }) {
   const { lang, t } = useDashboardLanguage()
   const isIn = movement.direction === "in"
+  const bn = lang === "bn"
+  // Clear dealer language: what happened, in plain words.
+  const plain: Record<string, { bn: string; en: string }> = {
+    sale: { bn: "বিক্রি হয়েছে", en: "Sold" },
+    exchange: { bn: "খালি সিলিন্ডার ফেরত এসেছে", en: "Empty cylinder returned" },
+    purchase: { bn: "কিনে স্টকে ঢুকেছে", en: "Purchased into stock" },
+    refill_dispatch: { bn: "রিফিলে পাঠানো হয়েছে", en: "Sent for refill" },
+    refill_receipt: { bn: "রিফিল হয়ে ফিরেছে", en: "Refill received" },
+    refill_replacement: { bn: "রিফিল বদলি হয়েছে", en: "Refill replaced" },
+    opening_stock: { bn: "শুরুর স্টক লেখা হয়েছে", en: "Opening stock recorded" },
+    adjustment: {
+      bn: isIn ? "স্টকে যোগ করা হয়েছে" : "স্টক থেকে কমানো হয়েছে",
+      en: isIn ? "Added to stock" : "Removed from stock",
+    },
+  }
   const typeLabel =
+    plain[movement.movementType]?.[bn ? "bn" : "en"] ??
     (t.pages.stock.movementTypes as Record<string, string>)[movement.movementType] ??
     movement.movementType.replace(/_/g, " ")
+  // Translate known English system notes to Bangla; show user reason in full.
+  const rawNote = movement.reason || movement.note || ""
+  const noteBn: Array<[RegExp, string]> = [
+    [/Empty cylinder returned on sale.*/i, "বিক্রির সময় কাস্টমার খালি সিলিন্ডার ফেরত দিয়েছেন"],
+    [/Refill \(exchange\) sale.*/i, "রিফিল বিক্রি — ভরা সিলিন্ডার দেওয়া হয়েছে, খালিটা ফেরত"],
+    [/New cylinder sale.*/i, "নতুন সিলিন্ডার বিক্রি"],
+    [/AI assistant:\s*(.*)/i, "AI সহকারী দিয়ে যোগ করা: $1"],
+    [/Opening stock.*/i, "শুরুর হিসাব"],
+  ]
+  let note = rawNote
+  if (bn) {
+    for (const [re, rep] of noteBn) {
+      if (re.test(rawNote)) { note = rawNote.replace(re, rep); break }
+    }
+  }
+  const qty = formatCount(movement.quantity, lang)
   return (
-    <li
-      className={cn(
-        "flex items-center gap-3.5 rounded-[20px] px-4 py-3",
-        GLASS_CARD,
-        CARD_SHADOW
-      )}
-    >
-      <span
-        className={cn(
-          "inline-flex shrink-0 rounded-xl p-2",
-          isIn
-            ? "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_6px_16px_rgb(16_185_129/0.4)]"
-            : "bg-gradient-to-br from-rose-400 to-rose-700 text-white shadow-[0_6px_16px_rgb(244_63_94/0.4)]"
-        )}
-      >
-        {isIn ? (
-          <ArrowDownToLine className="size-4" aria-hidden="true" />
-        ) : (
-          <ArrowUpFromLine className="size-4" aria-hidden="true" />
-        )}
+    <li className={cn("flex items-start gap-3.5 rounded-[20px] px-4 py-3.5", GLASS_CARD, CARD_SHADOW)}>
+      <span className={cn("mt-0.5 inline-flex shrink-0 rounded-xl p-2.5", isIn ? "bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-[0_6px_16px_rgb(16_185_129/0.4)]" : "bg-gradient-to-br from-rose-400 to-rose-700 text-white shadow-[0_6px_16px_rgb(244_63_94/0.4)]")}>
+        {isIn ? <ArrowDownToLine className="size-4" aria-hidden="true" /> : <ArrowUpFromLine className="size-4" aria-hidden="true" />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold">
+        <p className="text-[15px] font-black leading-snug">
           {typeLabel}
-          <span className="ml-2 font-medium text-muted-foreground">
-            {product ? <BrandLabel product={product} /> : "—"} ·{" "}
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full px-1.5 py-px align-middle text-[11px] font-black",
-                BUCKET_BADGE_BY_LABEL[movement.stockBucket]
-              )}
-            >
-              {t.common.buckets[movement.stockBucket]}
-            </span>
+          <span className={cn("ml-2 align-middle text-base font-black tabular-nums", isIn ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")}>
+            {isIn ? "+" : "−"}{qty} {bn ? "টা" : "pcs"}
           </span>
         </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {formatDate(movement.createdAt, lang)}
-          {movement.note ? ` · ${movement.note}` : movement.reason ? ` · ${movement.reason}` : ""}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-muted-foreground">
+          {product ? <BrandLabel product={product} /> : "—"}
+          <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-black", BUCKET_BADGE_BY_LABEL[movement.stockBucket])}>
+            {t.common.buckets[movement.stockBucket]}
+          </span>
+          <span>· {formatDate(movement.createdAt, lang)}</span>
         </p>
+        {note ? <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{note}</p> : null}
       </div>
-      <span
-        className={cn(
-          "shrink-0 text-base font-black tabular-nums",
-          isIn ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
-        )}
-      >
-        {isIn ? "+" : "−"}
-        {formatCount(movement.quantity, lang)}
-      </span>
     </li>
   )
 }

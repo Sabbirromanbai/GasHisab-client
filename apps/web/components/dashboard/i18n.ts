@@ -1786,7 +1786,7 @@ export const bn: DashboardDictionary = {
     stock: {
       title: "স্টক",
       blurb: "ভরা, খালি, নষ্ট আর রিজেক্ট সিলিন্ডার — আর নতুন সিলিন্ডারের স্টক, আলাদা রাখা।",
-      willInclude: ["ধরন অনুযায়ী স্টক", "শুরুর স্টক ও সংশোধন", "আনা-নেওয়ার ইতিহাস"],
+      willInclude: ["ধরন অনুযায়ী স্টক", "শুরুর স্টক ও যোগ/কমানো", "আনা-নেওয়ার ইতিহাস"],
     },
     reports: {
       title: "রিপোর্ট",
@@ -2054,8 +2054,8 @@ export const bn: DashboardDictionary = {
       openingBody: "যে প্রোডাক্টের এখনো কোনো স্টক নেই, তার জন্য একবারের শুরুর হিসাব। ভরা, খালি, নষ্ট আর রিজেক্ট — নতুন সিলিন্ডারের স্টক আসে শুধু কেনা থেকে।",
       openingSaved: "শুরুর স্টক লেখা হয়েছে।",
       openingUnavailable: "শুরুর স্টক শুধু সেই প্রোডাক্টের জন্য, যার ভরা, খালি, নষ্ট আর রিজেক্ট — সবগুলোই শূন্য।",
-      adjustButton: "স্টক যোগ/সংশোধন",
-      adjustTitle: "স্টক যোগ/সংশোধন",
+      adjustButton: "স্টক যোগ/কমানো",
+      adjustTitle: "স্টক যোগ/কমানো",
       adjustBody:
         "ভরা, খালি, নষ্ট বা রিজেক্ট স্টকে সিলিন্ডার যোগ করুন বা গণনার ভুল ঠিক করুন। নতুন সিলিন্ডারের স্টক এখানে বদলানো যায় না — ওটা আসে শুধু কেনা থেকে।",
       adjustBucketLabel: "স্টকের ধরন",
@@ -2066,7 +2066,7 @@ export const bn: DashboardDictionary = {
       adjustQtyLabel: "কয়টি সিলিন্ডার",
       adjustReasonLabel: "কারণ",
       adjustReasonPlaceholder: "যেমন: গণনায় ভুল ছিল / নতুন করে গুনে পেয়েছি",
-      adjustSaved: "স্টক সংশোধন হয়েছে।",
+      adjustSaved: "স্টক আপডেট হয়েছে।",
       movementsTitle: "স্টকের আনা-নেওয়া",
       movementsEmpty: "এই সময়ে কোনো স্টক আনা-নেওয়া হয়নি।",
       fromLabel: "থেকে",
@@ -2080,7 +2080,7 @@ export const bn: DashboardDictionary = {
         refill_dispatch: "রিফিলে পাঠানো",
         refill_receipt: "রিফিল ফেরত",
         opening_stock: "শুরুর স্টক",
-        adjustment: "সংশোধন",
+        adjustment: "স্টক যোগ/কমানো",
         refill_replacement: "রিফিল বদলি",
       },
       addProductsButton: "আপনার পণ্য যোগ করুন",
