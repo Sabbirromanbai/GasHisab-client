@@ -177,7 +177,7 @@ export function LoginForm() {
     "h-12 rounded-[14px] border-violet-500/25 bg-white/70 text-base focus-visible:ring-fuchsia-400/50 dark:border-white/15 dark:bg-[rgba(10,4,30,0.45)] dark:text-white dark:placeholder:text-violet-300/50"
 
   return (
-    <div>
+    <div className="relative">
       <form onSubmit={handleSubmit} className="gh-stagger space-y-5" noValidate>
         {/* Server-side / unexpected errors are shown once, above the fields. */}
         {error && (
@@ -350,15 +350,21 @@ export function LoginForm() {
         {a.demoNote}
       </p>
 
-      <div className="mt-6 border-t border-dashed border-violet-500/25 pt-5 text-center text-sm text-muted-foreground dark:border-white/15 dark:text-violet-200/80">
-        {a.newHere}{" "}
+      <div className="mt-6 border-t border-dashed border-violet-500/25 pt-5 text-center dark:border-white/15">
+        <p className="mb-3 text-sm text-muted-foreground dark:text-violet-200/80">{a.newHere}</p>
         <Link
           href="/signup"
-          className="font-bold text-violet-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring dark:text-emerald-300"
+          className="gh-signup-btn gh-shine mx-auto flex h-12 w-full max-w-[320px] items-center justify-center gap-2 rounded-[14px] border-2 border-emerald-500/60 bg-emerald-500/10 text-[16px] font-extrabold text-emerald-800 transition-all duration-300 hover:-translate-y-0.5 hover:bg-emerald-500/20 active:scale-[0.98] dark:text-emerald-200"
         >
+          <Sparkles className="gh-demo-spark size-5 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
           {a.createAccount}
+          <ArrowRight aria-hidden="true" className="size-5" />
         </Link>
       </div>
+      {/* Gorgeous floating sparkles around the login card */}
+      <span aria-hidden="true" className="gh-login-sparkles pointer-events-none absolute inset-0 -z-10 overflow-visible">
+        <i /><i /><i /><i /><i /><i />
+      </span>
     </div>
   )
 }

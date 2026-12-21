@@ -1007,3 +1007,30 @@
 }
 .gh-landing [class~="border-border"] { border-color: rgb(124 58 237 / 0.18); }
 .dark .gh-landing [class~="border-border"] { border-color: rgb(255 255 255 / 0.12); }
+
+/* Signup highlight button: gentle breathing glow, balanced size */
+.gh-signup-btn { animation: gh-signup-breathe 3.2s ease-in-out infinite; }
+@keyframes gh-signup-breathe {
+  0%,100% { box-shadow: 0 6px 20px rgb(16 185 129 / 0.18); }
+  50% { box-shadow: 0 10px 30px rgb(16 185 129 / 0.42); }
+}
+/* Floating sparkles rising around login */
+.gh-login-sparkles i {
+  position: absolute; bottom: 6%; width: 7px; height: 7px; border-radius: 9999px;
+  background: radial-gradient(circle, #fff 0%, #a78bfa 45%, transparent 72%);
+  opacity: 0; animation: gh-spark-rise 7s ease-in infinite;
+}
+.gh-login-sparkles i:nth-child(1){left:6%;animation-delay:0s}
+.gh-login-sparkles i:nth-child(2){left:22%;animation-delay:1.4s;width:5px;height:5px}
+.gh-login-sparkles i:nth-child(3){left:48%;animation-delay:2.6s}
+.gh-login-sparkles i:nth-child(4){left:68%;animation-delay:.8s;width:5px;height:5px}
+.gh-login-sparkles i:nth-child(5){left:84%;animation-delay:3.4s}
+.gh-login-sparkles i:nth-child(6){left:94%;animation-delay:2s;width:5px;height:5px}
+@keyframes gh-spark-rise {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  18% { opacity: .95; }
+  100% { transform: translateY(-420px) translateX(18px) scale(1.15); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-signup-btn, .gh-login-sparkles i { animation: none; }
+}
