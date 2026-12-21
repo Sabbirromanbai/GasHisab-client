@@ -22,6 +22,9 @@ const BRAND_LOGOS: { keywords: string[]; src: string }[] = [
   { keywords: ["fresh", "ফ্রেশ"], src: "/brands/fresh.png" },
   { keywords: ["laugfs", "লাফস", "লাউগফস"], src: "/brands/laugfs.png" },
   { keywords: ["navana", "নাভানা"], src: "/brands/navana.png" },
+  { keywords: ["delta", "ডেল্টা"], src: "/brands/delta.png" },
+  { keywords: ["aygaz", "ay gas", "আইগ্যাস"], src: "/brands/aygaz.png" },
+  { keywords: ["sena", "সেনা"], src: "/brands/sena.png" },
 ]
 
 export function brandLogoSrc(brand: string): string | null {
@@ -50,12 +53,15 @@ export function BrandLogo({
   const src = brandLogoSrc(brand)
   const [failed, setFailed] = React.useState(false)
   if (!src || failed) {
-    const initial = brand.trim().charAt(0).toUpperCase() || "?"
+    const initial = brand.trim().slice(0, 2).toUpperCase() || "?"
+    const palette = ["bg-violet-600","bg-emerald-600","bg-blue-600","bg-orange-500","bg-rose-600","bg-teal-600","bg-indigo-600","bg-amber-600"]
+    const colour = palette[[...brand].reduce((a, c) => a + c.charCodeAt(0), 0) % palette.length]
     return (
       <span
         aria-hidden="true"
         className={cn(
-          "inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-[#0c3527] text-[11px] font-black text-white ring-1 ring-inset ring-black/10 dark:bg-emerald-600",
+          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md px-1 text-[10px] font-black text-white ring-1 ring-inset ring-black/10",
+          colour,
           className
         )}
       >
