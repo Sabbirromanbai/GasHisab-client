@@ -6,7 +6,7 @@ import { HowItWorks, RefillWorkflow } from "@/components/landing/workflow"
 import { Reports, WhyGasHisab } from "@/components/landing/reports-why"
 import { Pricing } from "@/components/landing/pricing"
 import { AppDownload } from "@/components/landing/app-download"
-import { EarlyAccessCta, Faq, SiteFooter } from "@/components/landing/closing"
+import { StartCta, Faq, SiteFooter } from "@/components/landing/closing"
 import { LanguageProvider } from "@/components/landing/language"
 import { Reveal } from "@/components/landing/reveal"
 
@@ -42,7 +42,7 @@ export default function Page() {
             <WhyGasHisab />
           </Reveal>
           <Reveal>
-            <EarlyAccessCta />
+            <StartCta />
           </Reveal>
           <Reveal>
             <Faq />

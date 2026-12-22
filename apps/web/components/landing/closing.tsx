@@ -10,7 +10,7 @@ import { useLanguage } from "@/components/landing/language"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import { useSession } from "@/lib/auth-client"
 
-export function EarlyAccessCta() {
+export function StartCta() {
   const { t } = useLanguage()
   const c = t.cta
   const { data: session, isPending } = useSession()

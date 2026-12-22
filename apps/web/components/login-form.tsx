@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { signIn } from "@/lib/auth-client"
+import { prewarmBackend, signInToDemo } from "@/lib/demo-login"
 import { setPendingToast, useToast } from "@/components/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@/components/ui/input"
@@ -17,15 +18,6 @@ const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
 /** Backend requires a minimum password length of 12. */
 const isValidPassword = (value: string) => value.length >= 12
-
-/**
- * Shared one-click demo account. This is a public demo login by design —
- * its hisab is example data, kept fully separate from any real dealer's.
- * If the account is not ready yet the sign-in fails and we say so honestly
- * (with a signup link) instead of faking a demo session.
- */
-const DEMO_EMAIL = "demo@gashisab.app"
-const DEMO_PASSWORD = "DemoGasHisab2026!"
 
 /**
  * LoginForm - Client component handling email/password authentication.
@@ -61,7 +53,7 @@ export function LoginForm() {
   // made the one-click demo fail on phones. A quiet session ping starts the
   // wake-up while the dealer is still reading the page.
   useEffect(() => {
-    fetch("/api/health", { credentials: "include" }).catch(() => {})
+    prewarmBackend()
   }, [])
 
   const emailError = touched.email && !isValidEmail(email)
@@ -139,7 +131,7 @@ export function LoginForm() {
     }
   }
 
-  /** One-click demo: sign in with the shared demo account, no typing. */
+  /** One-click demo: shared sign-in (wake + retry) straight to dashboard. */
   const handleDemo = async () => {
     if (submittingRef.current || busy) return
 
@@ -148,38 +140,9 @@ export function LoginForm() {
     setIsDemoError(false)
     setIsDemoSubmitting(true)
 
-    // The free backend sleeps when idle. Old flow fired sign-in retries
-    // into a cold server: each burned the auth rate limit (10/min) and
-    // the demo died with an error. Now: poll /api/health until the
-    // server is awake (up to ~90s, cylinder loading showing), THEN
-    // sign in — at most 3 tries, waiting longer if rate-limited.
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-    for (let i = 0; i < 30; i++) {
-      try {
-        const res = await fetch("/api/health", {
-          credentials: "include",
-          signal: AbortSignal.timeout(8000),
-        })
-        if (res.ok) break
-      } catch { /* still waking */ }
-      await sleep(3000)
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const result = await signIn.email({
-          email: DEMO_EMAIL,
-          password: DEMO_PASSWORD,
-          callbackURL: "/dashboard",
-        })
-        if (!result.error && result.data) {
-          enterDashboard(a.demoWelcomeToast)
-          return
-        }
-        if (result.error?.status === 429) await sleep(20000)
-        else await sleep(4000)
-      } catch {
-        await sleep(4000)
-      }
+    if (await signInToDemo()) {
+      enterDashboard(a.demoWelcomeToast)
+      return
     }
 
     fail(a.demoError, true)

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowRight, ChevronDown, Factory, Languages, MessageCircle, Play, Repeat, Smartphone } from "lucide-react"
 
@@ -8,6 +9,9 @@ import { DashboardPreview } from "@/components/landing/dashboard-preview"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
 import { useSession } from "@/lib/auth-client"
+import { prewarmBackend, signInToDemo } from "@/lib/demo-login"
+import { CylinderLoader } from "@/components/cylinder-loader"
+import { setPendingToast } from "@/components/toast"
 
 export function Hero() {
   const { t } = useLanguage()
@@ -18,6 +22,35 @@ export function Hero() {
   // default), so the static page never flashes the wrong state.
   const { data: session, isPending } = useSession()
   const loggedIn = !isPending && Boolean(session?.user)
+  const [demoOpening, setDemoOpening] = useState(false)
+  const [demoError, setDemoError] = useState(false)
+  const demoRef = useRef(false)
+
+  // Wake the free backend while the dealer reads the hero, so the demo
+  // button opens fast instead of waiting on a cold server.
+  useEffect(() => {
+    prewarmBackend()
+  }, [])
+
+  /** Demo button: direct demo sign-in → dashboard. No login page, no scroll. */
+  const openDemo = async () => {
+    if (demoRef.current) return
+    if (loggedIn) {
+      window.location.assign("/dashboard")
+      return
+    }
+    demoRef.current = true
+    setDemoError(false)
+    setDemoOpening(true)
+    if (await signInToDemo()) {
+      setPendingToast("success", t.auth.login.demoWelcomeToast)
+      window.location.assign("/dashboard")
+      return
+    }
+    demoRef.current = false
+    setDemoOpening(false)
+    setDemoError(true)
+  }
 
   const trustPoints = [
     { icon: Factory, label: h.trust1 },
@@ -81,18 +114,30 @@ export function Hero() {
                 {loggedIn ? t.nav.dashboard : h.ctaPrimary}
                 <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
               </Button>
-              {/* Watch demo — scrolls to the live dashboard preview below. */}
-              <a
-                href="#demo"
-                className="group inline-flex h-12 items-center gap-3 rounded-[15px] border-[1.5px] border-emerald-500/60 bg-emerald-400/10 py-1.5 pr-7 pl-1.5 text-base font-bold text-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.30)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-emerald-200"
+              {/* View demo — direct demo sign-in, straight to the dashboard. */}
+              <button
+                type="button"
+                onClick={openDemo}
+                disabled={demoOpening}
+                className="group inline-flex h-12 cursor-pointer items-center gap-3 rounded-[15px] border-[1.5px] border-emerald-500/60 bg-emerald-400/10 py-1.5 pr-7 pl-1.5 text-base font-bold text-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.30)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-80 dark:text-emerald-200"
               >
                 <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-md shadow-emerald-500/40 transition-transform duration-300 group-hover:scale-110">
                   <span aria-hidden="true" className="gh-ring-pulse absolute inset-0 rounded-full border-2 border-[#c026d3]/50 dark:border-fuchsia-400/50" />
-                  <Play className="relative ml-0.5 size-4 fill-current" aria-hidden="true" />
+                  {demoOpening ? (
+                    <CylinderLoader size={26} />
+                  ) : (
+                    <Play className="relative ml-0.5 size-4 fill-current" aria-hidden="true" />
+                  )}
                 </span>
-                {h.demo}
-              </a>
+                {demoOpening ? t.auth.login.demoSubmitting : h.demo}
+              </button>
             </div>
+
+            {demoError && (
+              <p role="alert" className="mt-4 text-sm font-semibold text-rose-600 dark:text-rose-300">
+                {t.auth.login.demoError}
+              </p>
+            )}
 
             <ul className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 lg:justify-start">
               {trustPoints.map((point, index) => (
@@ -120,8 +165,7 @@ export function Hero() {
             </ul>
           </div>
 
-          {/* Dashboard mock with hand-placed accent chips — the "demo" target
-              the hero's Watch demo button scrolls to. */}
+          {/* Dashboard mock with hand-placed accent chips. */}
           <div id="demo" className="gh-hero-demo relative scroll-mt-24 lg:col-span-6">
             <div
               aria-hidden="true"
