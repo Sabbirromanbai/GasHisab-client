@@ -17,13 +17,13 @@ export function StartCta() {
   const loggedIn = !isPending && Boolean(session?.user)
 
   return (
-    <section aria-labelledby="cta-heading" className="border-b border-border bg-muted/40">
+    <section aria-labelledby="cta-heading" className="gh-aurora-section border-b border-border bg-muted/40">
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm sm:px-12">
-          <CylinderMark className="pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.12]" />
-          <CylinderMark className="pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.12]" />
-          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{c.label}</p>
-          <h2 id="cta-heading" className="mt-3 text-4xl font-black tracking-tight text-balance sm:text-5xl">
+        <div className="gh-card gh-cta-glow gh-rise-in relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-[#7c3aed]/30 bg-card px-6 py-12 text-center shadow-sm sm:px-12">
+          <CylinderMark className="gh-animate-float pointer-events-none absolute -bottom-6 -left-4 w-20 opacity-[0.12]" />
+          <CylinderMark className="gh-animate-float-slow pointer-events-none absolute -right-4 -top-6 w-20 rotate-12 opacity-[0.12]" />
+          <p className="gh-rise-in text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{c.label}</p>
+          <h2 id="cta-heading" className="gh-rise-in gh-heading-accent gh-heading-center mt-3 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {c.heading}
           </h2>
           <p className="mx-auto mt-4 max-w-xl leading-relaxed text-muted-foreground">{c.body}</p>
@@ -51,11 +51,11 @@ export function Faq() {
   const { t } = useLanguage()
 
   return (
-    <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 border-b border-border">
+    <section id="faq" aria-labelledby="faq-heading" className="gh-aurora-section scroll-mt-20 border-b border-border">
       <div className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="text-center sm:text-left">
-          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{t.faq.label}</p>
-          <h2 id="faq-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
+          <p className="gh-rise-in text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{t.faq.label}</p>
+          <h2 id="faq-heading" className="gh-rise-in gh-heading-accent mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
             {t.faq.heading}
           </h2>
         </div>
@@ -63,14 +63,14 @@ export function Faq() {
           {t.faq.items.map((faq, index) => (
             <details
               key={faq.q}
-              className="gh-card gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
+              className="gh-card gh-faq gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
               style={{ "--gh-delay": `${Math.min(index * 0.07, 0.35)}s` } as CSSProperties}
             >
               <summary className="flex cursor-pointer list-none items-center justify-center gap-4 py-4 text-center font-semibold text-card-foreground sm:justify-between sm:text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 {faq.q}
                 <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <p className="pb-5 text-center text-sm leading-relaxed text-muted-foreground sm:text-left">{faq.a}</p>
+              <div className="gh-faq-body"><p className="overflow-hidden pb-5 text-center text-sm leading-relaxed text-muted-foreground sm:text-left">{faq.a}</p></div>
             </details>
           ))}
         </div>

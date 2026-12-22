@@ -1176,3 +1176,213 @@
 @keyframes gh-price-flow{from{background-position:0% 0%}to{background-position:100% 100%}}
 @media (hover:hover){.gh-price-card:hover{box-shadow:0 34px 75px -24px rgb(76 29 149/.38),0 0 0 1px rgb(16 185 129/.18)} .gh-price-free:hover{box-shadow:0 40px 95px -24px rgb(5 150 105/.65)}}
 @media (prefers-reduced-motion:reduce){.gh-price-orb,.gh-price-free{animation:none}.gh-price-card{transition:none}.gh-price-spot{display:none}}
+
+/* ==== Lively sections (2026-12-22): hero-এর বাইরে সব section যেন
+   মরা না লাগে — stronger reveal, continuous sheen/float/aurora,
+   scroll-driven parallax. Transform/opacity only. ==== */
+.gh-reveal {
+  transition:
+    opacity 1.05s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.05s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gh-reveal.gh-reveal-pending {
+  opacity: 0;
+  transform: translateY(44px) scale(0.985);
+  filter: blur(6px);
+}
+.gh-reveal.is-visible { filter: blur(0); }
+@keyframes gh-rise {
+  from { opacity: 0; transform: translateY(38px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+/* backwards (not both): hover transform must work after reveal ends */
+.gh-reveal.is-visible .gh-rise-in {
+  animation: gh-rise 0.95s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--gh-delay, 0s);
+}
+
+/* Heading gradient underline draws in on reveal */
+.gh-heading-accent { position: relative; }
+.gh-heading-accent::after {
+  content: ""; display: block; width: 76px; height: 5px; margin-top: 0.32em;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c026d3, #7c3aed 55%, #10b981);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.35s;
+}
+.gh-heading-center::after { margin-inline: auto; transform-origin: center; }
+@media (max-width: 639px) { .gh-heading-accent::after { margin-inline: auto; transform-origin: center; } }
+.gh-reveal.is-visible .gh-heading-accent::after { transform: scaleX(1); }
+
+/* Every card: slow sheen sweep loop (staggered) + hover lift */
+.gh-card {
+  position: relative; overflow: hidden; isolation: isolate;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.4s ease;
+}
+.gh-card::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.16) 50%, transparent 58%);
+  transform: translateX(-130%);
+  animation: gh-pain-shine 6.5s cubic-bezier(0.22, 1, 0.36, 1) calc(1.4s + var(--gh-delay, 0s)) infinite;
+}
+@media (hover: hover) and (pointer: fine) {
+  .gh-card:hover { transform: translateY(-6px); }
+}
+.gh-card:active { transform: scale(0.99); }
+
+/* Floating icons everywhere, staggered */
+.gh-live-icon { animation: gh-pain-float 3.6s ease-in-out var(--gh-delay, 0s) infinite alternate; }
+
+/* Aurora glow drifting behind a section */
+.gh-aurora-section { position: relative; overflow: hidden; }
+.gh-aurora-section::before {
+  content: ""; position: absolute; inset: -25% -10%; pointer-events: none;
+  background:
+    radial-gradient(38% 42% at 12% 18%, rgb(192 38 211 / 0.16), transparent 70%),
+    radial-gradient(36% 40% at 88% 24%, rgb(16 185 129 / 0.15), transparent 70%),
+    radial-gradient(42% 46% at 55% 92%, rgb(124 58 237 / 0.15), transparent 70%);
+  animation: gh-aurora-drift 16s ease-in-out infinite alternate;
+}
+.gh-aurora-section > div { position: relative; z-index: 1; }
+
+/* Subtle scroll parallax for the giant outline word */
+@supports (animation-timeline: view()) {
+  .gh-outline-word {
+    animation: gh-parallax linear both;
+    animation-timeline: view();
+    animation-range: entry 0% exit 100%;
+  }
+  @keyframes gh-parallax {
+    from { transform: translateY(46px); }
+    to { transform: translateY(-46px); }
+  }
+}
+
+/* Step number ring pulse + sliding arrows + pulsing dots */
+.gh-step-num { position: relative; animation: gh-pulse-soft 2.6s ease-in-out var(--gh-delay, 0s) infinite; }
+@keyframes gh-arrow-slide { from { transform: translateX(-3px); opacity: 0.5; } to { transform: translateX(3px); opacity: 1; } }
+.gh-arrow-slide { animation: gh-arrow-slide 1.3s ease-in-out var(--gh-delay, 0s) infinite alternate; }
+.gh-dot-pulse { animation: gh-pulse-soft 2s ease-in-out var(--gh-delay, 0s) infinite; }
+
+/* Pain combo: before/after slider */
+.gh-ba-before {
+  background: repeating-linear-gradient(#fffdf5, #fffdf5 30px, #f3e9c8 31px);
+}
+.dark .gh-ba-before { background: repeating-linear-gradient(#2a2113, #2a2113 30px, #453a1e 31px); }
+.dark .gh-ba-before li { color: #e7d9ae; }
+.gh-ba-after {
+  background: linear-gradient(150deg, #1b1030, #2a1450 55%, #06382a);
+  clip-path: inset(0 0 0 var(--gh-ba-x, 55%));
+}
+.gh-ba-handle {
+  position: absolute; top: 0; bottom: 0; left: var(--gh-ba-x, 55%); width: 3px;
+  background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15), 0 0 24px rgb(124 58 237 / 0.55);
+  transform: translateX(-50%); z-index: 4; display: grid; place-items: center;
+}
+@property --gh-ba-x { syntax: "<percentage>"; inherits: false; initial-value: 55%; }
+.gh-ba-hint { animation: gh-ba-wiggle 2.8s cubic-bezier(0.22, 1, 0.36, 1) 0.8s 2; }
+@keyframes gh-ba-wiggle {
+  0%, 100% { --gh-ba-x: 55%; }
+  30% { --gh-ba-x: 68%; }
+  65% { --gh-ba-x: 42%; }
+}
+
+/* Pain solution panel smooth open */
+.gh-sol { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease; }
+.gh-sol-open { grid-template-rows: 1fr; opacity: 1; }
+
+/* Dealer-day timeline: gradient line fills on reveal, dots pulse */
+.gh-timeline::before, .gh-timeline::after {
+  content: ""; position: absolute; border-radius: 999px;
+  background: linear-gradient(180deg, #c026d3, #7c3aed, #10b981);
+}
+.gh-timeline::before { left: 14px; top: 10px; bottom: 10px; width: 3px; opacity: 0.25; }
+.gh-timeline::after {
+  left: 14px; top: 10px; bottom: 10px; width: 3px;
+  transform: scaleY(0); transform-origin: top;
+  transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
+}
+.gh-reveal.is-visible .gh-timeline::after { transform: scaleY(1); }
+.gh-timeline-dot {
+  position: absolute; left: -34px; top: 22px; width: 17px; height: 17px;
+  border-radius: 50%; background: #fff; border: 4px solid #7c3aed; z-index: 2;
+  animation: gh-pulse-soft 2.4s ease-in-out var(--gh-delay, 0s) infinite;
+}
+@media (min-width: 768px) {
+  .gh-timeline::before, .gh-timeline::after {
+    left: 4%; right: 4%; top: -14px; bottom: auto; width: auto; height: 3px;
+    background: linear-gradient(90deg, #c026d3, #7c3aed, #10b981);
+  }
+  .gh-timeline::after { transform: scaleX(0); transform-origin: left; }
+  .gh-reveal.is-visible .gh-timeline::after { transform: scaleX(1); }
+  .gh-timeline-dot { left: 22px; top: -21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-card::after, .gh-live-icon, .gh-aurora-section::before,
+  .gh-step-num, .gh-arrow-slide, .gh-dot-pulse, .gh-ba-hint,
+  .gh-timeline-dot, .gh-outline-word { animation: none; }
+  .gh-reveal, .gh-reveal.gh-reveal-pending { filter: none; }
+  .gh-heading-accent::after { transform: scaleX(1); transition: none; }
+  .gh-timeline::after { transform: none; transition: none; }
+  .gh-sol { transition: none; }
+}
+.gh-timeline > li { overflow: visible; }
+.gh-timeline > li::after { border-radius: inherit; }
+
+/* ==== Template research apply: spotlight, bento, scrub, tabs, FAQ, CTA ==== */
+/* Mouse spotlight on every card (vars set by SmoothScroll delegation) */
+.gh-card::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(320px circle at var(--gh-mx, 50%) var(--gh-my, 50%), rgb(192 38 211 / 0.14), rgb(16 185 129 / 0.07) 45%, transparent 65%);
+  opacity: 0; transition: opacity 0.45s ease;
+}
+@media (hover: hover) and (pointer: fine) { .gh-card:hover::before { opacity: 1; } }
+
+/* Bento micro-animation: equalizer bars in wide feature cards */
+.gh-bento-bars > span {
+  width: 14px; border-radius: 5px 5px 2px 2px; transform-origin: bottom;
+  background: linear-gradient(180deg, #e879f9, #7c3aed 60%, #10b981);
+  animation: gh-bento-eq 2.2s ease-in-out var(--gh-delay, 0s) infinite alternate;
+}
+@keyframes gh-bento-eq { from { transform: scaleY(0.45); } to { transform: scaleY(1); } }
+
+/* Dashboard/phone scale + tilt scrub tied to scroll position */
+@supports (animation-timeline: view()) {
+  .gh-scrub-tilt {
+    animation: gh-scrub linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 55%;
+    will-change: transform;
+  }
+  @keyframes gh-scrub {
+    from { transform: perspective(1100px) rotateX(9deg) scale(0.92) translateY(36px); }
+    to { transform: perspective(1100px) rotateX(0deg) scale(1) translateY(0); }
+  }
+}
+
+/* Sticky auto-advance tab progress */
+.gh-tab-progress {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+  background: rgb(255 255 255 / 0.85); transform-origin: left;
+  animation: gh-bar-grow 2.8s linear both;
+}
+
+/* FAQ morph: smooth height + fade via grid rows */
+.gh-faq .gh-faq-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.55s cubic-bezier(0.22,1,0.36,1), opacity 0.45s ease; }
+.gh-faq[open] .gh-faq-body { grid-template-rows: 1fr; opacity: 1; }
+.gh-faq { transition: border-color 0.4s ease, box-shadow 0.5s ease, transform 0.55s cubic-bezier(0.22,1,0.36,1); }
+.gh-faq[open] { border-color: rgb(124 58 237 / 0.55); box-shadow: 0 18px 40px -18px rgb(124 58 237 / 0.4); }
+
+/* CTA breathing glow */
+.gh-cta-glow { animation: gh-cta-glow 3.6s ease-in-out infinite alternate; }
+@keyframes gh-cta-glow {
+  from { box-shadow: 0 0 0 0 rgb(124 58 237 / 0.0), 0 24px 50px -24px rgb(124 58 237 / 0.35); }
+  to { box-shadow: 0 0 44px 2px rgb(192 38 211 / 0.28), 0 24px 60px -20px rgb(16 185 129 / 0.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-bento-bars > span, .gh-tab-progress, .gh-cta-glow, .gh-scrub-tilt { animation: none; }
+  .gh-faq .gh-faq-body { transition: none; }
+}
