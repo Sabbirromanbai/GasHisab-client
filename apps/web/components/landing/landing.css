@@ -155,6 +155,36 @@
   animation-play-state: paused;
 }
 
+/* Rotating hero headline — each new line fades in while sliding up. */
+@keyframes gh-headline-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.gh-headline-rotate {
+  animation: gh-headline-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Brand logo scroller runs the other way, slower — logos need reading time. */
+.gh-marquee-reverse {
+  animation-direction: reverse;
+  animation-duration: 36s;
+}
+
+/* Soft fade at both edges so logo chips melt in/out instead of cutting. */
+.gh-brand-mask {
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+
 /* Gentle flame flicker for the cylinder mark — transform/opacity only. */
 @keyframes gh-flicker {
   from {
@@ -874,6 +904,7 @@
   .gh-animate-pulse-soft,
   .gh-animate-chip,
   .gh-marquee-track,
+  .gh-headline-rotate,
   .gh-bar,
   .gh-flame,
   .gh-hero-in,

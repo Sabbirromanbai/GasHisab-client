@@ -12,8 +12,45 @@ import { prewarmBackend, signInToDemo } from "@/lib/demo-login"
 import { CylinderLoader } from "@/components/cylinder-loader"
 import { setPendingToast } from "@/components/toast"
 
+const LPG_BRANDS = [
+  { name: "Bashundhara", src: "/brands/bashundhara.png" },
+  { name: "Jamuna", src: "/brands/jamuna.png" },
+  { name: "Omera", src: "/brands/omera.png" },
+  { name: "Totalgaz", src: "/brands/totalgaz.png" },
+  { name: "Beximco", src: "/brands/beximco.png" },
+  { name: "Delta", src: "/brands/delta.png" },
+  { name: "Aygaz", src: "/brands/aygaz.png" },
+  { name: "Fresh", src: "/brands/fresh.png" },
+  { name: "BM Energy", src: "/brands/bm.png" },
+  { name: "Navana", src: "/brands/navana.png" },
+  { name: "Petromax", src: "/brands/petromax.png" },
+  { name: "Sena", src: "/brands/sena.png" },
+  { name: "Laugfs", src: "/brands/laugfs.png" },
+]
+
+const HEADLINES = {
+  bn: [
+    "গোডাউনের স্টক — কোন ব্র্যান্ড কয়টা, সব চোখের সামনে।",
+    "রিফিলের হিসাব — খালি গেল, ভরা এলো, এক পয়সাও হারাবে না।",
+    "বাকি আদায় — কার কাছে কত, সব পরিষ্কার।",
+  ],
+  en: [
+    "Godown stock — every brand, every cylinder, always in sight.",
+    "Refill hisab — empties out, fulls in, nothing ever lost.",
+    "Due collection — who owes how much, always clear.",
+  ],
+} as const
+
 export function Hero() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const [headline, setHeadline] = useState(0)
+
+  // Rotating headline — a new line every 3.6s, fade + slide up.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const id = setInterval(() => setHeadline((i) => (i + 1) % HEADLINES.bn.length), 3600)
+    return () => clearInterval(id)
+  }, [])
   const h = t.hero
   // Same client-side session check as the header: a signed-in dealer gets
   // a straight door back into the app instead of another trip to /login.
@@ -82,6 +119,24 @@ export function Hero() {
       <div aria-hidden="true" className="gh-hero-orb gh-hero-orb-c pointer-events-none absolute" />
       <CylinderMark className="gh-hero-cylinder pointer-events-none absolute -right-8 top-24 hidden w-56 opacity-[0.06] lg:block xl:right-16" />
 
+      {/* Dealer-vocabulary marquee — very top of the hero. */}
+      <div className="relative border-b border-border bg-muted/50 py-3.5">
+        <div className="overflow-hidden" role="presentation">
+          <div className="gh-marquee-track flex w-max">
+            {[false, true].map((hidden) => (
+              <div key={String(hidden)} aria-hidden={hidden} className="flex shrink-0 items-center">
+                {t.marquee.map((item) => (
+                  <span key={item} className="flex items-center text-sm font-semibold whitespace-nowrap text-foreground">
+                    <span className="px-5">{item}</span>
+                    <CylinderMark className="h-5 w-3.5" />
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       <div className="relative mx-auto w-full max-w-7xl px-4 pt-14 sm:px-6 sm:pt-20 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           {/* Copy — left-aligned editorial column on desktop */}
@@ -99,6 +154,19 @@ export function Hero() {
               <span className="gh-hero-word" style={{ animationDelay: "0.42s" }}>{h.titleC}</span>{" "}
               <span className="gh-hero-word text-emerald-600 italic dark:text-emerald-300" style={{ animationDelay: "0.58s" }}>{h.titleD}</span>
             </h1>
+
+            {/* Rotating line alongside the headline — headline itself stays. */}
+            <div className="mt-5 flex min-h-8 items-center justify-center gap-3 lg:justify-start">
+              <span aria-hidden="true" className="hidden h-px w-10 bg-emerald-500/60 sm:block" />
+              <p key={`${lang}-${headline}`} className="gh-headline-rotate text-lg font-bold text-emerald-600 sm:text-xl dark:text-emerald-300">
+                {HEADLINES[lang][headline]}
+              </p>
+            </div>
+            <div aria-hidden="true" className="mt-2 flex items-center justify-center gap-1.5 lg:justify-start">
+              {HEADLINES.bn.map((_, i) => (
+                <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i === headline ? "w-7 bg-emerald-500" : "w-1.5 bg-muted-foreground/30"}`} />
+              ))}
+            </div>
 
             <p className="gh-hero-in-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg lg:mx-0">
               {h.sub}
@@ -182,6 +250,7 @@ export function Hero() {
                 aria-label="GasHisab dashboard video"
               />
             </div>
+
           </div>
         </div>
 
@@ -197,16 +266,22 @@ export function Hero() {
         </div>
       </div>
 
-      {/* Dealer-vocabulary marquee */}
-      <div className="relative border-t border-border bg-muted/50 py-3.5">
-        <div className="overflow-hidden" role="presentation">
-          <div className="gh-marquee-track flex w-max">
+      {/* LPG brand scroller — real logos, where the vocabulary marquee was. */}
+      <div className="relative border-t border-border bg-muted/50 py-4">
+        <p className="pb-3 text-center text-xs font-bold tracking-widest text-muted-foreground uppercase">
+          Unlimited LPG brand support
+        </p>
+        <div className="gh-brand-mask overflow-hidden">
+          <div className="gh-marquee-track gh-marquee-reverse flex w-max">
             {[false, true].map((hidden) => (
-              <div key={String(hidden)} aria-hidden={hidden} className="flex shrink-0 items-center">
-                {t.marquee.map((item) => (
-                  <span key={item} className="flex items-center text-sm font-semibold whitespace-nowrap text-foreground">
-                    <span className="px-5">{item}</span>
-                    <CylinderMark className="h-5 w-3.5" />
+              <div key={String(hidden)} aria-hidden={hidden} className="flex shrink-0 items-center gap-3 pr-3">
+                {LPG_BRANDS.map((brand) => (
+                  <span
+                    key={brand.name}
+                    className="flex h-12 w-28 shrink-0 items-center justify-center rounded-xl border border-border bg-white px-3 shadow-sm"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={brand.src} alt={hidden ? "" : `${brand.name} LPG`} className="max-h-8 w-auto object-contain" loading="lazy" />
                   </span>
                 ))}
               </div>
