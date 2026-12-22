@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, ChevronDown, Factory, Languages, MessageCircle, Play, Repeat, Smartphone } from "lucide-react"
+import { ArrowRight, ChevronDown, Factory, Languages, MessageCircle, Play, Smartphone } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
-import { DashboardPreview } from "@/components/landing/dashboard-preview"
 import { CylinderMark } from "@/components/landing/cylinder-art"
 import { useLanguage } from "@/components/landing/language"
 import { useSession } from "@/lib/auth-client"
@@ -167,32 +166,22 @@ export function Hero() {
 
           {/* Dashboard mock with hand-placed accent chips. */}
           <div id="demo" className="gh-hero-demo relative scroll-mt-24 lg:col-span-6">
-            <div
-              aria-hidden="true"
-              className="gh-chip-float-a pointer-events-none absolute -top-5 left-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
-            >
-              <p className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <span className="inline-flex rounded-lg bg-[#7c3aed]/10 p-1.5 dark:bg-emerald-400/10">
-                  <Repeat className="size-4 text-[#7c3aed] dark:text-emerald-300" />
-                </span>
-                {h.chip1Title}
-              </p>
-              <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{h.chip1Body}</p>
+            {/* Sabbir's promo video — always playing, muted loop.
+                aspect-video matches the 16:9 file exactly, so nothing is cut
+                on mobile or desktop. */}
+            <div className="overflow-hidden rounded-3xl border border-border bg-black shadow-2xl">
+              <video
+                className="aspect-video w-full object-cover"
+                src="/gashisab-hero.mp4"
+                poster="/gashisab-hero-poster.jpg"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                aria-label="GasHisab dashboard video"
+              />
             </div>
-            <div
-              aria-hidden="true"
-              className="gh-chip-float-b pointer-events-none absolute -bottom-5 right-2 z-10 hidden w-60 rounded-2xl border border-border bg-card/95 p-3.5 shadow-xl backdrop-blur md:block"
-            >
-              <p className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <span className="inline-flex rounded-lg bg-[#c026d3]/10 p-1.5 dark:bg-fuchsia-400/10">
-                  <Factory className="size-4 text-[#c026d3] dark:text-fuchsia-300" />
-                </span>
-                {h.chip2Title}
-              </p>
-              <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{h.chip2Body}</p>
-            </div>
-
-            <DashboardPreview />
           </div>
         </div>
 
