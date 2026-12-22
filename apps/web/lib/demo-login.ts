@@ -1,4 +1,4 @@
-import { signIn } from "@/lib/auth-client"
+import { signIn, authClient } from "@/lib/auth-client"
 
 /**
  * Shared one-click demo sign-in — used by the login page AND the homepage
@@ -54,6 +54,28 @@ export async function signInToDemo(): Promise<boolean> {
         callbackURL: "/dashboard",
       })
       if (!result.error && result.data) return true
+      // Self-heal (2026-12-22 outage): the demo user row was missing from
+      // the DB, so sign-in 401'd forever. If that ever happens again,
+      // recreate the demo account + its business once, then sign in.
+      if (result.error?.status === 401 && attempt === 0) {
+        const up = await authClient.signUp.email({
+          email: DEMO_EMAIL,
+          password: DEMO_PASSWORD,
+          name: "Demo Dealer",
+        })
+        if (!up.error) {
+          await fetch("/api/businesses", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name: "Demo Gas Agency",
+              contact: { phone: "01608941748" },
+            }),
+          }).catch(() => {})
+          return true
+        }
+      }
       if (result.error?.status === 429) await sleep(20000)
       else await sleep(4000)
     } catch {
