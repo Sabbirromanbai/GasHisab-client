@@ -1,13 +1,13 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import { ArrowRight, ClipboardList, Factory, PackageCheck, Repeat, UserRound } from "lucide-react"
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ClipboardList, RefreshCcw, Truck } from "lucide-react"
 
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
 import { formatNumber } from "@/components/landing/i18n"
 import { useLanguage } from "@/components/landing/language"
 
-const REFILL_ICONS = [UserRound, Repeat, Factory, PackageCheck] as const
+const REFILL_ICONS = [ArrowDownToLine, ArrowUpFromLine, Truck, RefreshCcw] as const
 
 export function HowItWorks() {
   const { t, lang } = useLanguage()
@@ -27,7 +27,7 @@ export function HowItWorks() {
           {t.how.steps.map((step, index) => (
             <li
               key={step.title}
-              className="gh-card gh-rise-in sticky rounded-3xl border border-white/15 bg-[#241047] p-6 text-center shadow-2xl shadow-black/30 md:text-left"
+              className="gh-card gh-rise-in rounded-3xl lg:sticky border border-white/15 bg-[#241047] p-6 text-center shadow-2xl shadow-black/30 md:text-left"
               style={{ "--gh-delay": `${index * 0.12}s`, top: `${96 + index * 18}px` } as CSSProperties}
             >
               <div className="flex justify-center md:justify-start">
@@ -61,7 +61,6 @@ export function RefillWorkflow() {
       <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="gh-rise-in flex items-center justify-center gap-2 text-sm font-bold tracking-wide text-[#c026d3] dark:text-fuchsia-300">
-            <CylinderMark className="h-7 w-5" />
             {t.refill.label}
           </p>
           <h2 id="refill-heading" className="gh-rise-in gh-heading-accent gh-heading-center mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
@@ -84,15 +83,15 @@ export function RefillWorkflow() {
 
         <ol className="mt-10 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] lg:gap-3">
           {t.refill.steps.map((step, index) => {
-            const Icon = REFILL_ICONS[index] ?? Repeat
+            const Icon = REFILL_ICONS[index] ?? RefreshCcw
             return (
               <li key={step.title} className="contents">
                 <article
                   className={`gh-card gh-rise-in rounded-2xl border bg-card p-5 text-center shadow-sm transition-all duration-700 sm:text-left ${active === index ? "border-[#c026d3]/70 shadow-xl shadow-[#c026d3]/15 ring-2 ring-[#c026d3]/25 lg:-translate-y-2" : "border-border opacity-75"}`}
                   style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
                 >
-                  <div className="gh-live-icon mx-auto flex w-fit rounded-xl bg-[#c026d3]/10 p-2.5 sm:mx-0 dark:bg-fuchsia-400/10" style={{ "--gh-delay": `${index * 0.4}s` } as CSSProperties}>
-                    <Icon className="size-5.5 text-[#c026d3] dark:text-fuchsia-300" aria-hidden="true" />
+                  <div className="gh-refill-icon mx-auto grid size-12 place-items-center rounded-2xl text-white sm:mx-0">
+                    <Icon className="size-5" strokeWidth={1.7} aria-hidden="true" />
                   </div>
                   <p className="mt-3 text-xs font-bold tracking-wide text-muted-foreground uppercase">
                     {t.refill.stepWord} {index + 1}

@@ -148,21 +148,21 @@ export function Pricing() {
       <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <Reveal>
           <div className="mx-auto max-w-3xl text-center">
-            <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{copy.label}</p>
+            <p className="text-base font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{copy.label}</p>
             <h2 id="pricing-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl lg:text-6xl">
               {copy.heading}
             </h2>
-            <p className="mx-auto mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg">{copy.sub}</p>
+            <p className="mx-auto mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl">{copy.sub}</p>
             <div className="relative mx-auto mt-7 w-fit max-w-full">
               <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-full bg-emerald-400" />
-              <p className="gh-offer-pulse relative flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-6 py-3 text-base font-black whitespace-nowrap text-white shadow-[0_18px_45px_rgba(16,185,129,0.5)] ring-1 ring-white/40 sm:text-lg">
+              <p className="gh-offer-pulse relative flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-7 py-3.5 text-lg font-black whitespace-nowrap text-white shadow-[0_18px_45px_rgba(16,185,129,0.5)] ring-1 ring-white/40 sm:text-xl">
                 <span aria-hidden="true" className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/40 blur-[2px]" />
                 <Sparkles aria-hidden="true" className="gh-twinkle relative size-5 shrink-0" />
                 <span className="relative">{copy.offerBadge} · {zeroPrice}</span>
                 <Sparkles aria-hidden="true" className="gh-twinkle relative size-5 shrink-0" style={{ animationDelay: "0.6s" }} />
               </p>
             </div>
-            <p className="mt-3 text-sm font-semibold text-muted-foreground">{copy.offerSub.replace("{price}", zeroPrice)}</p>
+            <p className="mt-3 text-base font-semibold text-muted-foreground">{copy.offerSub.replace("{price}", zeroPrice)}</p>
           </div>
         </Reveal>
 
@@ -191,35 +191,35 @@ export function Pricing() {
                   <span aria-hidden="true" className="gh-price-spot" />
                   <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1.5", isFree ? "bg-gradient-to-r from-amber-300 via-white to-emerald-300" : "bg-gradient-to-r from-blue-600 via-violet-600 to-emerald-500")} />
                   <div className="relative flex items-center justify-between gap-2">
-                    <h3 className="text-lg font-black tracking-tight">{copy.periods[index]}</h3>
+                    <h3 className="text-xl font-black sm:text-2xl tracking-tight">{copy.periods[index]}</h3>
                     {isFree ? (
-                      <span className="gh-pop rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-700 shadow">FREE</span>
+                      <span className="gh-pop rounded-full bg-white px-3.5 py-1.5 text-sm font-black text-emerald-700 shadow">FREE</span>
                     ) : (
-                      <span className="rounded-full bg-[#c026d3]/10 px-3 py-1 text-xs font-black text-[#c026d3] dark:bg-fuchsia-400/10 dark:text-fuchsia-200">{period.badge}</span>
+                      <span className="rounded-full bg-[#c026d3]/10 px-3.5 py-1.5 text-sm font-black text-[#c026d3] dark:bg-fuchsia-400/10 dark:text-fuchsia-200">{period.badge}</span>
                     )}
                   </div>
-                  {isYear && <p className="relative mt-2 text-xs font-black tracking-wide text-emerald-600 uppercase dark:text-emerald-300">{copy.bestValue}</p>}
+                  {isYear && <p className="relative mt-2 text-sm font-black tracking-wide text-emerald-600 uppercase dark:text-emerald-300">{copy.bestValue}</p>}
                   <p className="relative mt-6 flex items-baseline justify-center gap-1.5">
                     <span className={cn("text-2xl font-black", isFree ? "text-emerald-100" : "text-muted-foreground")}>{PRICING_CONFIG.currency}</span>
                     <span className={cn("font-black tracking-tight tabular-nums", isFree ? "text-7xl" : "text-6xl")}><AnimatedPrice value={total} /></span>
                   </p>
-                  <p className={cn("relative mt-2 min-h-10 text-sm font-semibold", isFree ? "text-emerald-50" : "text-muted-foreground")}>
+                  <p className={cn("relative mt-2 min-h-12 text-base font-semibold sm:text-lg", isFree ? "text-emerald-50" : "text-muted-foreground")}>
                     {isFree ? copy.firstMonthNote : copy.totalFor.replace("{n}", formatNumber(period.months, lang))}
                   </p>
-                  <p className="relative mt-2 text-base">
+                  <p className="relative mt-2 text-lg sm:text-xl">
                     {copy.thatIs}{" "}
                     <strong>{isFree ? copy.thenMonthly.replace("{price}", monthlyPriceLabel) : `${PRICING_CONFIG.currency}${formatNumber(perMonth, lang)}${copy.perMonth}`}</strong>
                   </p>
                   <p className="relative mt-4">
-                    <span className={cn("gh-pop inline-flex rounded-full px-3 py-1 text-xs font-black", isFree ? "bg-white/20 text-white ring-1 ring-white/40" : "bg-[#7c3aed]/10 text-[#7c3aed] dark:bg-emerald-400/10 dark:text-emerald-300")}>
+                    <span className={cn("gh-pop inline-flex rounded-full px-4 py-1.5 text-sm font-black sm:text-base", isFree ? "bg-white/20 text-white ring-1 ring-white/40" : "bg-[#7c3aed]/10 text-[#7c3aed] dark:bg-emerald-400/10 dark:text-emerald-300")}>
                       {copy.save} {PRICING_CONFIG.currency}{formatNumber(saving, lang)}
                     </span>
                   </p>
                   <div className={cn("relative my-6 h-px", isFree ? "bg-white/25" : "bg-border")} />
-                  <p className={cn("relative flex-1 text-sm leading-relaxed", isFree ? "text-emerald-50" : "text-muted-foreground")}>{copy.planTagline}</p>
+                  <p className={cn("relative flex-1 text-base leading-relaxed sm:text-lg", isFree ? "text-emerald-50" : "text-muted-foreground")}>{copy.planTagline}</p>
                   <Button
                     size="lg"
-                    className={cn("gh-btn group/btn relative mt-7 h-12 w-full rounded-[15px] text-base font-black", isFree ? "bg-white text-emerald-800 shadow-[0_14px_35px_rgba(0,0,0,0.25)] hover:bg-emerald-50" : "gh-neon-cta text-white")}
+                    className={cn("gh-btn group/btn relative mt-7 h-14 w-full rounded-[15px] text-lg font-black", isFree ? "bg-white text-emerald-800 shadow-[0_14px_35px_rgba(0,0,0,0.25)] hover:bg-emerald-50" : "gh-neon-cta text-white")}
                     render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
                   >
                     {loggedIn ? t.nav.dashboard : copy.cta}
@@ -233,12 +233,12 @@ export function Pricing() {
 
         <Reveal>
           <div className="gh-glass relative mx-auto mt-8 max-w-5xl overflow-hidden rounded-[28px] p-6 shadow-[0_24px_60px_rgba(76,29,149,0.14)] sm:p-8">
-            <h3 className="text-center text-xl font-black tracking-tight">{copy.planName}</h3>
+            <h3 className="text-center text-2xl font-black sm:text-3xl tracking-tight">{copy.planName}</h3>
             <ul className="mt-6 grid gap-x-8 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {copy.features.map((feature, index) => (
-                <li key={feature} className="gh-rise-in flex items-start gap-2.5 text-sm leading-snug" style={{ "--gh-delay": `${Math.min(index * 0.07, 0.63)}s` } as React.CSSProperties}>
+                <li key={feature} className="gh-rise-in flex items-start gap-2.5 text-base leading-snug" style={{ "--gh-delay": `${Math.min(index * 0.07, 0.63)}s` } as React.CSSProperties}>
                   <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-gradient-to-br from-violet-600 to-emerald-600 p-0.5 text-white shadow">
-                    <Check className="size-3.5" aria-hidden="true" />
+                    <Check className="size-4" aria-hidden="true" />
                   </span>
                   {feature}
                 </li>
@@ -248,14 +248,14 @@ export function Pricing() {
               {trust.map((label, i) => {
                 const Icon = trustIcons[i] ?? BadgeCheck
                 return (
-                  <span key={label} className="inline-flex items-center gap-2 rounded-full bg-[#7c3aed]/8 px-3.5 py-1.5 text-xs font-bold dark:bg-emerald-400/10">
+                  <span key={label} className="inline-flex items-center gap-2 rounded-full bg-[#7c3aed]/8 px-4 py-2 text-sm font-bold dark:bg-emerald-400/10">
                     <Icon aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-300" />{label}
                   </span>
                 )
               })}
             </div>
           </div>
-          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-muted-foreground">{copy.footnote}</p>
+          <p className="mx-auto mt-8 max-w-xl text-center text-base text-muted-foreground">{copy.footnote}</p>
         </Reveal>
       </div>
     </section>

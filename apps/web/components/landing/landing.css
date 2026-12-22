@@ -1405,3 +1405,17 @@
   .gh-review-track, .gh-review-star { animation: none; }
   .gh-review-mask { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
 }
+
+/* ==== Premium stat cards (2026-12-22): 30 FREE / 499 / 24-7 / 100% ==== */
+.gh-stat{isolation:isolate;border:1px solid rgb(255 255 255/.35);box-shadow:0 26px 55px -22px rgb(30 10 69/.55),inset 0 1px 0 rgb(255 255 255/.45);background-size:180% 180%;animation:gh-price-flow 10s ease-in-out infinite alternate}
+.gh-stat-free{background-image:linear-gradient(150deg,#047857,#10b981 48%,#0f766e 78%,#134e4a)}
+.gh-stat-price{background-image:linear-gradient(150deg,#4c1d95,#7c3aed 48%,#c026d3 82%,#701a75)}
+.gh-stat-support{background-image:linear-gradient(150deg,#9d174d,#db2777 45%,#c026d3 78%,#6d28d9)}
+.gh-stat-exact{background-image:linear-gradient(150deg,#0f766e,#0891b2 48%,#2563eb 82%,#1e3a8a)}
+.gh-stat-orb{position:absolute;z-index:0;width:150px;height:150px;right:-55px;top:-70px;border-radius:9999px;background:radial-gradient(circle,rgb(255 255 255/.42),transparent 68%);filter:blur(4px);animation:gh-orb-float 9s ease-in-out infinite alternate;pointer-events:none}
+.gh-stat::before{background:radial-gradient(280px circle at var(--gh-mx,50%) var(--gh-my,50%),rgb(255 255 255/.30),transparent 65%)!important}
+.gh-stat-icon{background:rgb(255 255 255/.20);border:1px solid rgb(255 255 255/.42);box-shadow:inset 0 1px 0 rgb(255 255 255/.5),0 12px 24px -12px rgb(0 0 0/.45);backdrop-filter:blur(8px)}
+.gh-stat-bar>span{transform-origin:left;animation:gh-bar-grow 1.6s cubic-bezier(.22,1,.36,1) calc(.3s + var(--gh-delay,0s)) both}
+@media (hover:hover) and (pointer:fine){.gh-stat:hover{transform:translateY(-8px) scale(1.015);box-shadow:0 38px 75px -24px rgb(30 10 69/.65),0 0 0 1px rgb(255 255 255/.35)}}
+@media (prefers-reduced-motion:reduce){.gh-stat,.gh-stat-orb,.gh-stat-bar>span{animation:none}}
+.gh-refill-icon{background:linear-gradient(145deg,#2a1450,#7c3aed 55%,#0f766e);border:1px solid rgb(255 255 255/.35);box-shadow:0 16px 32px -16px rgb(76 29 149/.65),inset 0 1px 0 rgb(255 255 255/.45)}

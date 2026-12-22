@@ -1,7 +1,7 @@
 "use client"
 
 import type { CSSProperties } from "react"
-import { BarChart3, Coins, FileText, Languages, Scale, ShieldCheck, Smartphone } from "lucide-react"
+import { BadgeCheck, BarChart3, Coins, FileText, Gift, Headphones, Languages, Scale, ShieldCheck, Smartphone, Wallet } from "lucide-react"
 
 import { useLanguage } from "@/components/landing/language"
 import { CountUp } from "@/components/landing/count-up"
@@ -61,16 +61,32 @@ export function Reports() {
             })}
           </div>
         </div>
-        <div className="gh-rise-in mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4" style={{ "--gh-delay": "0.2s" } as CSSProperties}>
+        <div className="gh-rise-in mt-12 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4" style={{ "--gh-delay": "0.2s" } as CSSProperties}>
           {[
-            { value: 30, suffix: bn ? " দিন FREE" : " days FREE", label: bn ? "প্রথম মাস সম্পূর্ণ ফ্রি" : "First month fully free" },
-            { value: 499, suffix: bn ? " টাকা/মাস" : " BDT/month", label: bn ? "তারপর মাত্র" : "Then only" },
-            { value: 24, suffix: "/7", label: bn ? "WhatsApp support" : "WhatsApp support" },
-            { value: 100, suffix: "%", label: bn ? "পয়সা পর্যন্ত নির্ভুল হিসাব" : "Accurate to the last poisha" },
+            { value: 30, prefix: "", unit: bn ? "দিন FREE" : "days FREE", label: bn ? "প্রথম মাস সম্পূর্ণ ফ্রি" : "First month fully free", Icon: Gift, theme: "gh-stat-free" },
+            { value: 499, prefix: "৳", unit: bn ? "টাকা / মাস" : "BDT / month", label: bn ? "তারপর মাত্র" : "Then only", Icon: Wallet, theme: "gh-stat-price" },
+            { value: 24, prefix: "", unit: "/ 7", label: bn ? "WhatsApp support" : "WhatsApp support", Icon: Headphones, theme: "gh-stat-support" },
+            { value: 100, prefix: "", unit: "%", label: bn ? "পয়সা পর্যন্ত নির্ভুল হিসাব" : "Accurate to the last poisha", Icon: BadgeCheck, theme: "gh-stat-exact" },
           ].map((stat, i) => (
-            <div key={stat.label} className="gh-card rounded-3xl border border-border bg-card p-5 text-center shadow-sm" style={{ "--gh-delay": `${i * 0.45}s` } as CSSProperties}>
-              <p className="text-3xl font-black text-[#7c3aed] sm:text-4xl dark:text-emerald-300"><CountUp value={stat.value} durationMs={1500} />{stat.suffix}</p>
-              <p className="mt-1 text-xs font-semibold text-muted-foreground">{stat.label}</p>
+            <div
+              key={stat.label}
+              className={`gh-card gh-stat ${stat.theme} rounded-[26px] p-4 text-center text-white sm:p-6`}
+              style={{ "--gh-delay": `${i * 0.45}s` } as CSSProperties}
+            >
+              <span className="gh-stat-orb" aria-hidden="true" />
+              <span className="gh-stat-icon gh-live-icon relative z-[2] mx-auto grid size-11 place-items-center rounded-2xl sm:size-12" style={{ "--gh-delay": `${i * 0.4}s` } as CSSProperties}>
+                <stat.Icon className="size-5 sm:size-6" aria-hidden="true" />
+              </span>
+              <p className="relative z-[2] mt-3 flex flex-wrap items-baseline justify-center gap-x-1.5 leading-none font-black tracking-tight">
+                <span className="text-[clamp(1.9rem,8vw,3rem)] whitespace-nowrap">
+                  {stat.prefix}<CountUp value={stat.value} durationMs={1500} />
+                </span>
+                <span className="text-[clamp(0.72rem,3vw,1rem)] font-extrabold whitespace-nowrap opacity-95">{stat.unit}</span>
+              </p>
+              <p className="relative z-[2] mx-auto mt-2 max-w-[16ch] text-[11px] leading-snug font-semibold text-white/85 sm:text-xs">{stat.label}</p>
+              <span className="gh-stat-bar relative z-[2] mx-auto mt-4 block h-1 w-12 overflow-hidden rounded-full bg-white/25" aria-hidden="true">
+                <span className="block h-full rounded-full bg-white/90" />
+              </span>
             </div>
           ))}
         </div>
