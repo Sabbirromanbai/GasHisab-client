@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRight, Check, Sparkles } from "lucide-react"
+import { ArrowRight, BadgeCheck, Check, ShieldCheck, Sparkles, Wallet } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -126,206 +126,137 @@ export function Pricing() {
   const { data: session, isPending } = useSession()
   const loggedIn = !isPending && Boolean(session?.user)
   const copy = t.pricing
-  const [periodId, setPeriodId] = React.useState<string>("monthly")
-  const periodIndex = Math.max(
-    0,
-    PRICING_CONFIG.periods.findIndex((p) => p.id === periodId)
-  )
-  const period = (PRICING_CONFIG.periods[periodIndex] ?? PRICING_CONFIG.periods[0]) as Period
-  const { total, perMonth, saving } = priceFor(period)
-  const isMonthly = period.months === 1
+  const [selectedId, setSelectedId] = React.useState<string>("monthly")
   const zeroPrice = `${PRICING_CONFIG.currency}${formatNumber(0, lang)}`
   const monthlyPriceLabel = `${PRICING_CONFIG.currency}${formatNumber(PRICING_CONFIG.monthlyPrice, lang)}`
+  const trust = lang === "bn"
+    ? ["কার্ড লাগে না", "লুকানো চার্জ নেই", "২৪/৭ WhatsApp সাপোর্ট"]
+    : ["No card needed", "No hidden charges", "24/7 WhatsApp support"]
+  const trustIcons = [Wallet, ShieldCheck, BadgeCheck]
+
+  const spotlight = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty("--gh-x", `${e.clientX - r.left}px`)
+    e.currentTarget.style.setProperty("--gh-y", `${e.clientY - r.top}px`)
+  }
 
   return (
-    <section id="pricing" aria-labelledby="pricing-heading" className="scroll-mt-20 border-b border-border">
-      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{copy.label}</p>
-          <h2 id="pricing-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
-            {copy.heading}
-          </h2>
-          <p className="mt-3 text-muted-foreground">{copy.sub}</p>
-        </div>
-
-        {/* Billing period selector — 1 Month / 6 Months (−10%) / 1 Year (−20%).
-            Two-line buttons (label, then discount chip) so nothing wraps or
-            clips at 360px in either language; the sliding pill is sized from
-            the same padding/gap math: width = (100% − 2×6px pad − 2×4px gap)/3,
-            each step shifts by one button width + one 4px gap. */}
-        <div className="mt-9 flex justify-center">
-          <div
-            role="group"
-            aria-label={copy.periodGroup}
-            className="relative grid w-full max-w-md grid-cols-3 gap-1 rounded-3xl border border-border bg-card p-1.5 shadow-sm"
-          >
-            <span
-              aria-hidden="true"
-              className="gh-period-pill absolute inset-y-1.5 left-1.5 w-[calc((100%-1.25rem)/3)] rounded-[1.15rem] bg-[#7c3aed] shadow-md shadow-[#7c3aed]/30 transition-transform duration-500 [transition-timing-function:cubic-bezier(0.34,1.35,0.64,1)] dark:bg-violet-600"
-              style={{ transform: `translateX(calc(${periodIndex} * (100% + 0.25rem)))` }}
-            />
-            {PRICING_CONFIG.periods.map((p, index) => {
-              const active = p.id === periodId
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setPeriodId(p.id)}
-                  className={cn(
-                    "relative z-10 flex flex-col items-center justify-center gap-1 rounded-[1.15rem] px-1 py-2 transition-all duration-300 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    active ? "text-white" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <span className="text-[13px] leading-tight font-semibold whitespace-nowrap sm:text-sm">
-                    {copy.periods[index]}
-                  </span>
-                  <span className="flex h-[18px] items-center">
-                    {p.badge ? (
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 py-px text-[10px] leading-tight font-bold whitespace-nowrap transition-colors duration-300",
-                          active
-                            ? "bg-white/20 text-white"
-                            : "bg-[#c026d3]/10 text-[#c026d3] dark:bg-fuchsia-400/10 dark:text-fuchsia-200"
-                        )}
-                      >
-                        {p.badge}
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Single plan card — the FREE first-month ribbon sits on top of it
-            and is deliberately the loudest element in the section. Ribbon
-            and card float together as one piece, very slowly. */}
-        <div className="gh-animate-float-slow relative mx-auto mt-16 max-w-3xl">
-          <div className="absolute inset-x-0 -top-9 z-10 flex justify-center px-3">
-            <div className="relative max-w-full">
-              <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-2xl bg-emerald-400" />
-              <div className="gh-offer-pulse relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-5 py-2.5 text-center text-white shadow-[0_16px_40px_rgba(16,185,129,0.55)] ring-2 ring-emerald-600">
+    <section id="pricing" aria-labelledby="pricing-heading" className="gh-price-section relative scroll-mt-20 overflow-hidden border-b border-border">
+      <span aria-hidden="true" className="gh-price-orb gh-price-orb-a" />
+      <span aria-hidden="true" className="gh-price-orb gh-price-orb-b" />
+      <span aria-hidden="true" className="gh-price-orb gh-price-orb-c" />
+      <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <Reveal>
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-sm font-bold tracking-wide text-[#7c3aed] dark:text-emerald-300">{copy.label}</p>
+            <h2 id="pricing-heading" className="mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl lg:text-6xl">
+              {copy.heading}
+            </h2>
+            <p className="mx-auto mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg">{copy.sub}</p>
+            <div className="relative mx-auto mt-7 w-fit max-w-full">
+              <span aria-hidden="true" className="gh-offer-ring absolute inset-0 rounded-full bg-emerald-400" />
+              <p className="gh-offer-pulse relative flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 px-6 py-3 text-base font-black whitespace-nowrap text-white shadow-[0_18px_45px_rgba(16,185,129,0.5)] ring-1 ring-white/40 sm:text-lg">
                 <span aria-hidden="true" className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/40 blur-[2px]" />
-                <p className="relative flex items-center justify-center gap-2 text-base font-black tracking-tight whitespace-nowrap sm:text-lg">
-                  <Sparkles aria-hidden="true" className="gh-twinkle size-5 shrink-0 text-white" />
-                  {copy.offerBadge}
-                  <Sparkles
-                    aria-hidden="true"
-                    className="gh-twinkle size-5 shrink-0 text-white"
-                    style={{ animationDelay: "0.6s" }}
-                  />
-                </p>
-                <p className="relative mt-0.5 text-xs font-semibold text-white">
-                  {copy.offerSub.replace("{price}", zeroPrice)}
-                </p>
-              </div>
+                <Sparkles aria-hidden="true" className="gh-twinkle relative size-5 shrink-0" />
+                <span className="relative">{copy.offerBadge} · {zeroPrice}</span>
+                <Sparkles aria-hidden="true" className="gh-twinkle relative size-5 shrink-0" style={{ animationDelay: "0.6s" }} />
+              </p>
+            </div>
+            <p className="mt-3 text-sm font-semibold text-muted-foreground">{copy.offerSub.replace("{price}", zeroPrice)}</p>
+          </div>
+        </Reveal>
+
+        <div className="mt-12 grid items-stretch gap-5 md:grid-cols-3 lg:gap-6" role="group" aria-label={copy.periodGroup}>
+          {PRICING_CONFIG.periods.map((period, index) => {
+            const { total, perMonth, saving } = priceFor(period)
+            const isFree = period.months === 1
+            const isYear = period.months === 12
+            const selected = selectedId === period.id
+            return (
+              <Reveal key={period.id} className="h-full">
+                <article
+                  onMouseMove={spotlight}
+                  onClick={() => setSelectedId(period.id)}
+                  aria-label={`${copy.periods[index]} — ${PRICING_CONFIG.currency}${formatNumber(total, lang)}`}
+                  className={cn(
+                    "gh-price-card group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-[28px] p-6 text-center transition-all duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] sm:p-7",
+                    isFree
+                      ? "gh-price-free text-white shadow-[0_35px_90px_rgba(5,150,105,0.45)] md:-translate-y-3 md:scale-[1.03]"
+                      : "gh-glass text-card-foreground shadow-[0_24px_60px_rgba(76,29,149,0.16)] hover:-translate-y-2",
+                    selected && !isFree && "ring-2 ring-[#7c3aed] dark:ring-emerald-400",
+                    selected && isFree && "ring-2 ring-emerald-300"
+                  )}
+                  style={{ "--gh-delay": `${index * 0.12}s` } as React.CSSProperties}
+                >
+                  <span aria-hidden="true" className="gh-price-spot" />
+                  <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1.5", isFree ? "bg-gradient-to-r from-amber-300 via-white to-emerald-300" : "bg-gradient-to-r from-blue-600 via-violet-600 to-emerald-500")} />
+                  <div className="relative flex items-center justify-between gap-2">
+                    <h3 className="text-lg font-black tracking-tight">{copy.periods[index]}</h3>
+                    {isFree ? (
+                      <span className="gh-pop rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-700 shadow">FREE</span>
+                    ) : (
+                      <span className="rounded-full bg-[#c026d3]/10 px-3 py-1 text-xs font-black text-[#c026d3] dark:bg-fuchsia-400/10 dark:text-fuchsia-200">{period.badge}</span>
+                    )}
+                  </div>
+                  {isYear && <p className="relative mt-2 text-xs font-black tracking-wide text-emerald-600 uppercase dark:text-emerald-300">{copy.bestValue}</p>}
+                  <p className="relative mt-6 flex items-baseline justify-center gap-1.5">
+                    <span className={cn("text-2xl font-black", isFree ? "text-emerald-100" : "text-muted-foreground")}>{PRICING_CONFIG.currency}</span>
+                    <span className={cn("font-black tracking-tight tabular-nums", isFree ? "text-7xl" : "text-6xl")}><AnimatedPrice value={total} /></span>
+                  </p>
+                  <p className={cn("relative mt-2 min-h-10 text-sm font-semibold", isFree ? "text-emerald-50" : "text-muted-foreground")}>
+                    {isFree ? copy.firstMonthNote : copy.totalFor.replace("{n}", formatNumber(period.months, lang))}
+                  </p>
+                  <p className="relative mt-2 text-base">
+                    {copy.thatIs}{" "}
+                    <strong>{isFree ? copy.thenMonthly.replace("{price}", monthlyPriceLabel) : `${PRICING_CONFIG.currency}${formatNumber(perMonth, lang)}${copy.perMonth}`}</strong>
+                  </p>
+                  <p className="relative mt-4">
+                    <span className={cn("gh-pop inline-flex rounded-full px-3 py-1 text-xs font-black", isFree ? "bg-white/20 text-white ring-1 ring-white/40" : "bg-[#7c3aed]/10 text-[#7c3aed] dark:bg-emerald-400/10 dark:text-emerald-300")}>
+                      {copy.save} {PRICING_CONFIG.currency}{formatNumber(saving, lang)}
+                    </span>
+                  </p>
+                  <div className={cn("relative my-6 h-px", isFree ? "bg-white/25" : "bg-border")} />
+                  <p className={cn("relative flex-1 text-sm leading-relaxed", isFree ? "text-emerald-50" : "text-muted-foreground")}>{copy.planTagline}</p>
+                  <Button
+                    size="lg"
+                    className={cn("gh-btn group/btn relative mt-7 h-12 w-full rounded-[15px] text-base font-black", isFree ? "bg-white text-emerald-800 shadow-[0_14px_35px_rgba(0,0,0,0.25)] hover:bg-emerald-50" : "gh-neon-cta text-white")}
+                    render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
+                  >
+                    {loggedIn ? t.nav.dashboard : copy.cta}
+                    <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover/btn:translate-x-1" />
+                  </Button>
+                </article>
+              </Reveal>
+            )
+          })}
+        </div>
+
+        <Reveal>
+          <div className="gh-glass relative mx-auto mt-8 max-w-5xl overflow-hidden rounded-[28px] p-6 shadow-[0_24px_60px_rgba(76,29,149,0.14)] sm:p-8">
+            <h3 className="text-center text-xl font-black tracking-tight">{copy.planName}</h3>
+            <ul className="mt-6 grid gap-x-8 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              {copy.features.map((feature, index) => (
+                <li key={feature} className="gh-rise-in flex items-start gap-2.5 text-sm leading-snug" style={{ "--gh-delay": `${Math.min(index * 0.07, 0.63)}s` } as React.CSSProperties}>
+                  <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-gradient-to-br from-violet-600 to-emerald-600 p-0.5 text-white shadow">
+                    <Check className="size-3.5" aria-hidden="true" />
+                  </span>
+                  {feature}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 border-t border-border pt-6">
+              {trust.map((label, i) => {
+                const Icon = trustIcons[i] ?? BadgeCheck
+                return (
+                  <span key={label} className="inline-flex items-center gap-2 rounded-full bg-[#7c3aed]/8 px-3.5 py-1.5 text-xs font-bold dark:bg-emerald-400/10">
+                    <Icon aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-300" />{label}
+                  </span>
+                )
+              })}
             </div>
           </div>
-
-          <Reveal className="relative h-full">
-            {/* Animated border halo — rings expand out of the card and
-                fade, behind the card itself (transform/opacity only). */}
-            <span
-              aria-hidden="true"
-              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#7c3aed]/40 dark:border-emerald-400/40"
-            />
-            <span
-              aria-hidden="true"
-              className="gh-card-ring pointer-events-none absolute inset-0 rounded-3xl border-2 border-[#10b981]/50"
-              style={{ animationDelay: "1.7s" }}
-            />
-            <article
-              aria-label={copy.planName}
-              className="gh-glass relative flex h-full flex-col overflow-hidden rounded-[28px] border-2 border-violet-500/40 px-6 pt-16 pb-7 text-center shadow-[0_30px_80px_rgba(124,58,237,0.28)] sm:px-9 dark:border-violet-400/40"
-            >
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-1.5 overflow-hidden bg-[linear-gradient(to_right,#2563eb,#7c3aed,#e879f9,#10b981)]"
-              >
-                <span className="gh-shine-bar absolute inset-y-0 w-1/3 bg-white/50 blur-[2px]" />
-              </span>
-
-              <h3 className="text-xl font-black tracking-tight text-card-foreground">{copy.planName}</h3>
-              <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">{copy.planTagline}</p>
-
-              <p className="mt-6 flex items-baseline justify-center gap-1.5">
-                <span key={period.id} className="gh-price-roll items-baseline gap-1.5">
-                  <span className="text-xl font-bold text-muted-foreground">{PRICING_CONFIG.currency}</span>{" "}
-                  <span className="text-6xl font-black tracking-tight text-foreground">
-                    <AnimatedPrice value={total} />
-                  </span>
-                </span>
-              </p>
-              <p className="mt-1.5 text-xs font-medium text-muted-foreground">
-                {isMonthly
-                  ? copy.firstMonthNote
-                  : copy.totalFor.replace("{n}", formatNumber(period.months, lang))}
-              </p>
-
-              <p className="mt-3 text-sm text-foreground">
-                {copy.thatIs}{" "}
-                {isMonthly ? (
-                  <span key={period.id} className="gh-price-roll font-bold">
-                    {copy.thenMonthly.replace("{price}", monthlyPriceLabel)}
-                  </span>
-                ) : (
-                  <span key={period.id} className="gh-price-roll font-bold">
-                    {PRICING_CONFIG.currency}
-                    <AnimatedPrice value={perMonth} />
-                    {copy.perMonth}
-                  </span>
-                )}
-              </p>
-              <p className="mt-2.5 flex h-6 flex-wrap items-center justify-center gap-1.5 text-xs">
-                {saving > 0 ? (
-                  <span
-                    key={saving}
-                    className="gh-pop rounded-full bg-[#7c3aed]/10 px-2 py-0.5 font-bold text-[#7c3aed] dark:bg-emerald-400/10 dark:text-emerald-300"
-                  >
-                    {copy.save} {PRICING_CONFIG.currency}
-                    {formatNumber(saving, lang)}
-                  </span>
-                ) : null}
-                {period.months === 12 ? (
-                  <span className="gh-pop rounded-full bg-[#10b981]/15 px-2 py-0.5 font-bold text-[#047857] dark:bg-emerald-400/10 dark:text-emerald-300">
-                    {copy.bestValue}
-                  </span>
-                ) : null}
-              </p>
-
-              <ul className="mt-7 grid flex-1 gap-x-8 gap-y-3 text-left sm:grid-cols-2">
-                {copy.features.map((feature, index) => (
-                  <li
-                    key={feature}
-                    className="gh-rise-in flex items-start gap-2.5 text-sm leading-snug text-foreground"
-                    style={{ "--gh-delay": `${Math.min(index * 0.06, 0.54)}s` } as React.CSSProperties}
-                  >
-                    <span className="mt-0.5 inline-flex shrink-0 rounded-full bg-[#7c3aed] p-0.5 text-white dark:bg-violet-600">
-                      <Check className="size-3.5" aria-hidden="true" />
-                    </span>
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-9 flex justify-center">
-                <Button
-                  size="lg"
-                  className="gh-btn gh-neon-cta group h-12 w-full rounded-[15px] px-10 text-base font-bold text-white sm:w-auto"
-                  render={<Link href={loggedIn ? "/dashboard" : "/signup"} />}
-                >
-                  {loggedIn ? t.nav.dashboard : copy.cta}
-                  <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1" />
-                </Button>
-              </div>
-            </article>
-          </Reveal>
-        </div>
-
-        <p className="mx-auto mt-10 max-w-xl text-center text-sm text-muted-foreground">{copy.footnote}</p>
+          <p className="mx-auto mt-8 max-w-xl text-center text-sm text-muted-foreground">{copy.footnote}</p>
+        </Reveal>
       </div>
     </section>
   )

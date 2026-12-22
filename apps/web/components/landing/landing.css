@@ -1160,3 +1160,19 @@
   .gh-card:hover { transform: none; }
   .gh-reveal { transition: none; filter: none; }
 }
+
+/* ---- World-class pricing (2026-12-22): aurora orbs, spotlight cards,
+   animated emerald FREE card. Transform/opacity/filter only. ---- */
+.gh-price-section{background:radial-gradient(55% 45% at 50% 0%,rgb(16 185 129/.14),transparent 65%),radial-gradient(45% 40% at 8% 90%,rgb(124 58 237/.16),transparent 65%),radial-gradient(45% 40% at 95% 85%,rgb(192 38 211/.12),transparent 65%)}
+.gh-price-orb{position:absolute;border-radius:9999px;filter:blur(42px);pointer-events:none}
+.gh-price-orb-a{width:340px;height:340px;top:-120px;left:8%;background:radial-gradient(circle,rgb(16 185 129/.38),transparent 70%);animation:gh-orb-float 13s ease-in-out infinite alternate}
+.gh-price-orb-b{width:300px;height:300px;bottom:-130px;right:4%;background:radial-gradient(circle,rgb(124 58 237/.36),transparent 70%);animation:gh-orb-float 16s ease-in-out infinite alternate-reverse}
+.gh-price-orb-c{width:190px;height:190px;top:42%;left:46%;background:radial-gradient(circle,rgb(245 158 11/.26),transparent 70%);animation:gh-orb-float 11s ease-in-out 1s infinite alternate}
+.gh-price-card{isolation:isolate}
+.gh-price-spot{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity .5s ease;background:radial-gradient(340px circle at var(--gh-x,50%) var(--gh-y,50%),rgb(124 58 237/.16),transparent 65%)}
+.gh-price-card:hover .gh-price-spot{opacity:1}
+.gh-price-free{background:linear-gradient(155deg,#065f46,#059669 45%,#0f766e 75%,#134e4a);background-size:180% 180%;animation:gh-price-flow 9s ease-in-out infinite alternate,gh-float 9s ease-in-out infinite alternate}
+.gh-price-free .gh-price-spot{background:radial-gradient(360px circle at var(--gh-x,50%) var(--gh-y,50%),rgb(255 255 255/.28),transparent 65%)}
+@keyframes gh-price-flow{from{background-position:0% 0%}to{background-position:100% 100%}}
+@media (hover:hover){.gh-price-card:hover{box-shadow:0 34px 75px -24px rgb(76 29 149/.38),0 0 0 1px rgb(16 185 129/.18)} .gh-price-free:hover{box-shadow:0 40px 95px -24px rgb(5 150 105/.65)}}
+@media (prefers-reduced-motion:reduce){.gh-price-orb,.gh-price-free{animation:none}.gh-price-card{transition:none}.gh-price-spot{display:none}}
