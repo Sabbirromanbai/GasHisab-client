@@ -1452,3 +1452,23 @@
 .gh-stat-band .gh-stat-bar{background:rgb(255 255 255/.14)}
 .gh-stat-band .gh-stat-bar>span{background:linear-gradient(90deg,#e879f9,#10b981)}
 @media(prefers-reduced-motion:reduce){.gh-stat-band::before{animation:none}}
+
+/* Night audit: page chrome + lively finishing touches */
+.gh-scroll-progress{position:fixed;inset:0 auto auto 0;height:3px;width:100%;z-index:80;transform-origin:0 50%;background:linear-gradient(90deg,#dc2626,#c026d3,#7c3aed,#10b981);pointer-events:none}
+.gh-sticky-cta{position:fixed;left:12px;right:12px;bottom:12px;z-index:70;display:flex;gap:8px;align-items:center;padding:8px;border-radius:999px;background:rgb(30 10 69/.92);backdrop-filter:blur(14px);box-shadow:0 24px 50px -18px rgb(30 10 69/.65);transform:translateY(140%);opacity:0;transition:transform .6s cubic-bezier(.22,1,.36,1),opacity .45s}
+.gh-sticky-cta.is-show{transform:none;opacity:1}
+.gh-sticky-demo,.gh-sticky-start{flex:1;display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:44px;border-radius:999px;font-weight:800;font-size:14px;white-space:nowrap}
+.gh-sticky-demo{background:#fff;color:#3b0764}
+.gh-sticky-start{background:linear-gradient(90deg,#059669,#10b981);color:#fff}
+.gh-sticky-wa{display:grid;place-items:center;width:44px;height:44px;border-radius:999px;background:#25d366;color:#fff;flex:none}
+@media(min-width:1024px){.gh-sticky-cta{display:none}}
+.gh-back-top{position:fixed;right:16px;bottom:92px;z-index:70;width:48px;height:48px;display:grid;place-items:center;border-radius:999px;background:#fff;color:#7c3aed;box-shadow:0 16px 36px -14px rgb(76 29 149/.55);opacity:0;transform:translateY(16px);pointer-events:none;transition:.5s cubic-bezier(.22,1,.36,1)}
+@media(min-width:1024px){.gh-back-top{bottom:24px}}
+.gh-back-top.is-show{opacity:1;transform:none;pointer-events:auto}
+.gh-back-top svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.gh-ring-bg{fill:none;stroke:rgb(124 58 237/.15);stroke-width:3}
+.gh-ring-fg{fill:none;stroke:#10b981;stroke-width:3;stroke-linecap:round}
+.gh-footer-link{position:relative}
+.gh-footer-link::after{content:"";position:absolute;left:0;bottom:-3px;height:2px;width:100%;border-radius:99px;background:linear-gradient(90deg,#c026d3,#10b981);transform:scaleX(0);transform-origin:0 50%;transition:transform .45s cubic-bezier(.22,1,.36,1)}
+.gh-footer-link:hover::after,.gh-footer-link:focus-visible::after{transform:scaleX(1)}
+@media(prefers-reduced-motion:reduce){.gh-sticky-cta,.gh-back-top,.gh-footer-link::after{transition:none}}

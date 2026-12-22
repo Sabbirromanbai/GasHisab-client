@@ -63,6 +63,7 @@ export function Faq() {
           {t.faq.items.map((faq, index) => (
             <details
               key={faq.q}
+              open={index===0}
               className="gh-card gh-faq gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
               style={{ "--gh-delay": `${Math.min(index * 0.07, 0.35)}s` } as CSSProperties}
             >
@@ -120,7 +121,7 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2 text-muted-foreground">
               {t.footer.productLinks.map((label, index) => (
                 <li key={label}>
-                  <a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href={productHrefs[index]}>
+                  <a className="gh-footer-link rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href={productHrefs[index]}>
                     {label}
                   </a>
                 </li>
@@ -135,9 +136,9 @@ export function SiteFooter() {
           >
             <p className="font-semibold text-foreground">{t.footer.startTitle}</p>
             <ul className="mt-3 space-y-2 text-muted-foreground">
-              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
-              <li><Link className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/signup">{t.footer.startLinks[1]}</Link></li>
-              <li><a className="rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="#faq">{t.footer.startLinks[2]}</a></li>
+              <li><Link className="gh-footer-link rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/login">{t.footer.startLinks[0]}</Link></li>
+              <li><Link className="gh-footer-link rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="/signup">{t.footer.startLinks[1]}</Link></li>
+              <li><a className="gh-footer-link rounded transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" href="#faq">{t.footer.startLinks[2]}</a></li>
             </ul>
           </nav>
         </div>
