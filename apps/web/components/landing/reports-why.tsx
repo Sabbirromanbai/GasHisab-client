@@ -61,7 +61,7 @@ export function Reports() {
             })}
           </div>
         </div>
-        <div className="gh-rise-in mt-12 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4" style={{ "--gh-delay": "0.2s" } as CSSProperties}>
+        <div className="gh-rise-in gh-stat-band mt-12 grid grid-cols-2 lg:grid-cols-4" style={{ "--gh-delay": "0.2s" } as CSSProperties}>
           {[
             { value: 30, prefix: "", unit: bn ? "দিন FREE" : "days FREE", label: bn ? "প্রথম মাস সম্পূর্ণ ফ্রি" : "First month fully free", Icon: Gift, theme: "gh-stat-free" },
             { value: 499, prefix: "৳", unit: bn ? "টাকা / মাস" : "BDT / month", label: bn ? "তারপর মাত্র" : "Then only", Icon: Wallet, theme: "gh-stat-price" },
@@ -70,7 +70,7 @@ export function Reports() {
           ].map((stat, i) => (
             <div
               key={stat.label}
-              className={`gh-card gh-stat ${stat.theme} rounded-[26px] p-4 text-center text-white sm:p-6`}
+              className={`gh-stat ${stat.theme} p-5 text-center text-white sm:p-7`}
               style={{ "--gh-delay": `${i * 0.45}s` } as CSSProperties}
             >
               <span className="gh-stat-orb" aria-hidden="true" />

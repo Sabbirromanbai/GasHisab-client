@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ClipboardList, RefreshCcw, Truck } from "lucide-react"
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Boxes, ClipboardList, MoonStar, PenLine, RefreshCcw, Truck } from "lucide-react"
 
 import { CylinderMark, RefillRouteLine } from "@/components/landing/cylinder-art"
 import { formatNumber } from "@/components/landing/i18n"
@@ -9,36 +9,40 @@ import { useLanguage } from "@/components/landing/language"
 
 const REFILL_ICONS = [ArrowDownToLine, ArrowUpFromLine, Truck, RefreshCcw] as const
 
+const HOW_ICONS = [Boxes, PenLine, MoonStar] as const
+const HOW_GRADIENTS = ["from-fuchsia-500 to-violet-600","from-violet-600 to-blue-500","from-emerald-400 to-teal-600"]
+
 export function HowItWorks() {
   const { t, lang } = useLanguage()
-
   return (
-    <section id="how-it-works" aria-labelledby="how-heading" className="gh-deepband scroll-mt-20">
-      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+    <section id="how-it-works" aria-labelledby="how-heading" className="gh-deepband relative scroll-mt-20 overflow-hidden">
+      <div aria-hidden="true" className="gh-how-orb" />
+      <div className="relative mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16">
-          <div className="max-w-2xl text-center sm:text-left lg:sticky lg:top-28 lg:self-start">
+          <div className="max-w-2xl text-center sm:text-left">
             <p className="gh-rise-in text-sm font-bold tracking-wide text-[#10b981]">{t.how.label}</p>
-            <h2 id="how-heading" className="gh-rise-in gh-heading-accent mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">
-              {t.how.heading}
-            </h2>
+            <h2 id="how-heading" className="gh-rise-in gh-heading-accent mt-2 text-4xl font-black tracking-tight text-balance sm:text-5xl">{t.how.heading}</h2>
             <CylinderMark className="gh-animate-float mx-auto mt-8 hidden h-28 w-20 opacity-90 sm:mx-0 md:block" />
           </div>
-          <ol className="grid gap-5">
-          {t.how.steps.map((step, index) => (
-            <li
-              key={step.title}
-              className="gh-card gh-rise-in rounded-3xl lg:sticky border border-white/15 bg-[#241047] p-6 text-center shadow-2xl shadow-black/30 md:text-left"
-              style={{ "--gh-delay": `${index * 0.12}s`, top: `${96 + index * 18}px` } as CSSProperties}
-            >
-              <div className="flex justify-center md:justify-start">
-                <span className="gh-step-num inline-flex size-9 items-center justify-center rounded-full bg-[#c026d3] text-sm font-bold text-white" style={{ "--gh-delay": `${index * 0.6}s` } as CSSProperties} aria-hidden="true">
-                  {formatNumber(index + 1, lang)}
+          {/* No sticky/pin anywhere: cards flow normally, so they can
+              never ride up over the next (Refill) section on mobile. */}
+          <ol className="relative grid gap-5">
+            <span aria-hidden="true" className="gh-how-line" />
+            {t.how.steps.map((step, index) => {
+              const Icon = HOW_ICONS[index] ?? Boxes
+              return (
+              <li key={step.title} className={`gh-how-card gh-rise-in relative overflow-hidden rounded-3xl border border-white/15 bg-[#241047]/95 p-6 pl-16 text-left shadow-2xl shadow-black/30 sm:pl-20 ${index%2?"sm:ml-10":"sm:mr-10"}`}
+                style={{ "--gh-delay": `${index*0.15}s` } as CSSProperties}>
+                <span aria-hidden="true" className="gh-how-ghost">{formatNumber(index+1, lang)}</span>
+                <span className={`absolute left-4 top-6 grid size-10 place-items-center rounded-2xl bg-gradient-to-br ${HOW_GRADIENTS[index]} text-white shadow-lg sm:left-5 sm:size-11`}>
+                  <Icon className="size-5" strokeWidth={1.8} />
+                  <span className="gh-how-pulse" />
                 </span>
-              </div>
-              <h3 className="mt-4 font-semibold">{step.title}</h3>
-              <p className="gh-deepband-muted mt-2 text-sm leading-relaxed">{step.description}</p>
-            </li>
-          ))}
+                <p className="text-xs font-black uppercase tracking-widest text-emerald-300">{formatNumber(index+1, lang)} / {formatNumber(t.how.steps.length, lang)}</p>
+                <h3 className="relative mt-1.5 text-lg font-bold">{step.title}</h3>
+                <p className="gh-deepband-muted relative mt-2 text-[15px] leading-relaxed">{step.description}</p>
+                <span aria-hidden="true" className="gh-how-bar" style={{ "--gh-delay": `${0.3+index*0.25}s` } as CSSProperties} />
+              </li>)})}
           </ol>
         </div>
       </div>

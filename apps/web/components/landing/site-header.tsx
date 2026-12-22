@@ -2,13 +2,14 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRight, Menu } from "lucide-react"
+import { ArrowRight, Download, Menu, Smartphone, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { ThemeToggle } from "@/components/landing/theme-toggle"
 import { LanguageToggle, useLanguage } from "@/components/landing/language"
 import { LOGO_DATA_URI } from "@/components/landing/logo-data"
 import { useSession } from "@/lib/auth-client"
+import { APK_DOWNLOAD_URL } from "@/components/landing/app-download"
 
 export function SiteHeader() {
   const { t } = useLanguage()
@@ -18,8 +19,22 @@ export function SiteHeader() {
   // swap in, never a "Login" button for an account they're already in.
   const { data: session, isPending } = useSession()
   const loggedIn = !isPending && Boolean(session?.user)
-  const menuRef = React.useRef<HTMLDetailsElement>(null)
-  const closeMenu = () => menuRef.current?.removeAttribute("open")
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const closeMenu = React.useCallback(() => setMenuOpen(false), [])
+  const menuWrapRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu() }
+    // Tap/click ANYWHERE outside the menu closes it. (A fixed backdrop
+    // alone fails here: the header's backdrop-blur makes fixed children
+    // position relative to the header, not the viewport.)
+    const onPointer = (e: PointerEvent) => {
+      if (!menuWrapRef.current?.contains(e.target as Node)) closeMenu()
+    }
+    window.addEventListener("keydown", onKey)
+    document.addEventListener("pointerdown", onPointer, true)
+    return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer, true) }
+  }, [menuOpen, closeMenu])
 
   const navLinks = [
     { href: "#features", label: t.nav.features },
@@ -88,33 +103,41 @@ export function SiteHeader() {
             </>
           )}
 
-          <details ref={menuRef} className="relative lg:hidden">
-            <summary
-              aria-label={t.nav.menu}
-              className="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-full border border-violet-500/25 bg-white/60 backdrop-blur-md transition-colors hover:bg-violet-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/15 dark:bg-white/10 [&::-webkit-details-marker]:hidden"
-            >
-              <Menu className="size-4.5" aria-hidden="true" />
-            </summary>
-            <nav aria-label={t.nav.mobile} className="gh-glass absolute right-0 mt-2 w-56 rounded-2xl p-2">
-              {navLinks.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={closeMenu}
-                  className="block rounded-lg px-3 py-2 text-sm font-medium text-popover-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {link.label}
+          <div ref={menuWrapRef} className="relative lg:hidden">
+            <button type="button" aria-label={t.nav.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen(v=>!v)}
+              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-violet-500/30 bg-white shadow-sm transition hover:bg-violet-50 dark:border-white/20 dark:bg-white/10 dark:text-white">
+              {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+            </button>
+            {menuOpen && <>
+              {/* Full-screen backdrop: tap anywhere outside to close */}
+              <button type="button" aria-label="Close menu" onClick={closeMenu} className="fixed inset-0 z-40 cursor-default bg-[#160b2e]/45 backdrop-blur-[2px]" />
+              <nav aria-label={t.nav.mobile} className="gh-menu-panel absolute right-0 z-50 mt-3 w-72 overflow-hidden rounded-3xl border border-violet-200 bg-white p-2.5 shadow-[0_28px_70px_-18px_rgba(76,29,149,0.45)] dark:border-white/15 dark:bg-[#1e0a45]">
+                <div className="mb-1 flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-500 to-emerald-500 px-3.5 py-3 text-white">
+                  <Smartphone className="size-5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-black leading-tight">{t.app.apk}</p>
+                    <p className="truncate text-xs text-white/85">{t.app.label}</p>
+                  </div>
+                </div>
+                <a href={APK_DOWNLOAD_URL} download onClick={closeMenu} className="mb-1 flex items-center gap-3 rounded-2xl bg-emerald-50 px-3.5 py-3 text-[15px] font-bold text-emerald-800 transition hover:bg-emerald-100 dark:bg-emerald-400/10 dark:text-emerald-200">
+                  <Download className="size-5 shrink-0" /> {t.app.apk}
+                  <span className="ml-auto rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-black text-white">APK</span>
                 </a>
-              ))}
-              <a
-                href={loggedIn ? "/dashboard" : "/signup"}
-                onClick={closeMenu}
-                className="gh-btn gh-neon-cta mt-1 block rounded-lg px-3 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {loggedIn ? t.nav.dashboard : t.nav.cta}
-              </a>
-            </nav>
-          </details>
+                <a href="#app" onClick={closeMenu} className="mb-2 flex items-center gap-3 rounded-2xl px-3.5 py-3 text-[15px] font-semibold text-slate-800 transition hover:bg-violet-50 dark:text-white dark:hover:bg-white/10">
+                  <Smartphone className="size-5 shrink-0 text-violet-600 dark:text-emerald-300" /> {t.app.install}
+                </a>
+                <div className="mx-2 border-t border-slate-200 dark:border-white/10" />
+                {navLinks.map((link) => (
+                  <a key={link.href} href={link.href} onClick={closeMenu} className="block rounded-xl px-3.5 py-2.5 text-[15px] font-semibold text-slate-800 transition hover:bg-violet-50 hover:text-violet-700 dark:text-white dark:hover:bg-white/10">
+                    {link.label}
+                  </a>
+                ))}
+                <a href={loggedIn ? "/dashboard" : "/signup"} onClick={closeMenu} className="gh-btn gh-neon-cta mt-2 block rounded-2xl px-3.5 py-3 text-center text-[15px] font-bold text-white">
+                  {loggedIn ? t.nav.dashboard : t.nav.cta}
+                </a>
+              </nav>
+            </>}
+          </div>
         </div>
       </div>
     </header>

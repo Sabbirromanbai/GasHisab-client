@@ -1419,3 +1419,36 @@
 @media (hover:hover) and (pointer:fine){.gh-stat:hover{transform:translateY(-8px) scale(1.015);box-shadow:0 38px 75px -24px rgb(30 10 69/.65),0 0 0 1px rgb(255 255 255/.35)}}
 @media (prefers-reduced-motion:reduce){.gh-stat,.gh-stat-orb,.gh-stat-bar>span{animation:none}}
 .gh-refill-icon{background:linear-gradient(145deg,#2a1450,#7c3aed 55%,#0f766e);border:1px solid rgb(255 255 255/.35);box-shadow:0 16px 32px -16px rgb(76 29 149/.65),inset 0 1px 0 rgb(255 255 255/.45)}
+
+@keyframes gh-menu-in{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+.gh-menu-panel{animation:gh-menu-in .28s cubic-bezier(.22,1,.36,1) both;transform-origin:top right}
+
+/* How: glowing route line + ghost numbers, NO sticky (overlap-proof) */
+.gh-how-line{position:absolute;left:33px;top:12px;bottom:12px;width:3px;border-radius:99px;background:linear-gradient(#e879f9,#7c3aed,#10b981);opacity:.55}
+@media(min-width:640px){.gh-how-line{left:41px}}
+.gh-how-ghost{position:absolute;right:10px;top:-18px;font-size:96px;font-weight:900;line-height:1;color:rgb(255 255 255/.06);pointer-events:none}
+.gh-how-card{transition:transform .5s cubic-bezier(.22,1,.36,1),border-color .5s}
+.gh-how-card:hover{transform:translateY(-4px) scale(1.01);border-color:rgb(232 121 249/.5)}
+.gh-how-bar{display:block;height:4px;margin-top:16px;border-radius:99px;background:linear-gradient(90deg,#e879f9,#10b981);transform-origin:left;animation:gh-how-fill 1.2s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--gh-delay,0s)}
+@keyframes gh-how-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.gh-how-pulse{position:absolute;inset:0;border-radius:16px;border:2px solid rgb(255 255 255/.5);animation:gh-how-ping 2.6s ease-out infinite}
+@keyframes gh-how-ping{0%{transform:scale(1);opacity:.7}70%,100%{transform:scale(1.35);opacity:0}}
+.gh-how-orb{position:absolute;width:420px;height:420px;border-radius:50%;right:-140px;top:-140px;background:radial-gradient(circle,rgb(16 185 129/.28),transparent 65%);animation:gh-float 9s ease-in-out infinite alternate;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.gh-how-bar,.gh-how-pulse,.gh-how-orb{animation:none}}
+
+/* Stat band: one restrained ink panel (Linear/Stripe style), no gaudy fills */
+.gh-stat-band{position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(160deg,#170b33,#120826 55%,#0a1f1a);border:1px solid rgb(255 255 255/.12);box-shadow:0 34px 80px -32px rgb(18 8 38/.7),inset 0 1px 0 rgb(255 255 255/.12)}
+.gh-stat-band::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,#e879f9,#7c3aed,#10b981,transparent);background-size:200% 100%;animation:gh-stat-line 7s linear infinite}
+@keyframes gh-stat-line{to{background-position:200% 0}}
+.gh-stat-band .gh-stat{position:relative;background:none!important;border:0;box-shadow:none;animation:none}
+.gh-stat-band .gh-stat:nth-child(odd){border-right:1px solid rgb(255 255 255/.09)}
+.gh-stat-band .gh-stat:nth-child(-n+2){border-bottom:1px solid rgb(255 255 255/.09)}
+@media(min-width:1024px){.gh-stat-band .gh-stat{border-bottom:0!important}.gh-stat-band .gh-stat:not(:last-child){border-right:1px solid rgb(255 255 255/.09)}}
+.gh-stat-band .gh-stat-orb{display:none}
+.gh-stat-band .gh-stat-icon{background:rgb(255 255 255/.06);border:1px solid rgb(255 255 255/.16);color:#6ee7b7;backdrop-filter:none}
+.gh-stat-band .gh-stat-price .gh-stat-icon{color:#d8b4fe}
+.gh-stat-band .gh-stat-support .gh-stat-icon{color:#f9a8d4}
+.gh-stat-band .gh-stat-exact .gh-stat-icon{color:#7dd3fc}
+.gh-stat-band .gh-stat-bar{background:rgb(255 255 255/.14)}
+.gh-stat-band .gh-stat-bar>span{background:linear-gradient(90deg,#e879f9,#10b981)}
+@media(prefers-reduced-motion:reduce){.gh-stat-band::before{animation:none}}
