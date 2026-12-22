@@ -1472,3 +1472,51 @@
 .gh-footer-link::after{content:"";position:absolute;left:0;bottom:-3px;height:2px;width:100%;border-radius:99px;background:linear-gradient(90deg,#c026d3,#10b981);transform:scaleX(0);transform-origin:0 50%;transition:transform .45s cubic-bezier(.22,1,.36,1)}
 .gh-footer-link:hover::after,.gh-footer-link:focus-visible::after{transform:scaleX(1)}
 @media(prefers-reduced-motion:reduce){.gh-sticky-cta,.gh-back-top,.gh-footer-link::after{transition:none}}
+
+/* ==== More gorgeous (2026-12-23, Sabbir): pure motion/glow layer.
+   No layout, colour or content change. Transform/opacity/filter only. ==== */
+/* Heading underline: gradient keeps flowing + soft glow after draw-in */
+.gh-heading-accent::after{
+  background:linear-gradient(90deg,#c026d3,#7c3aed,#10b981,#c026d3);
+  background-size:220% 100%;
+  box-shadow:0 2px 14px rgb(124 58 237/.45);
+  animation:gh-grad-flow 5s linear infinite;
+}
+@keyframes gh-grad-flow{to{background-position:220% 0}}
+/* Eyebrow labels breathe gently */
+.gh-reveal p[class*="tracking-wide"]{animation:gh-eyebrow 3.4s ease-in-out infinite alternate}
+@keyframes gh-eyebrow{from{opacity:.78}to{opacity:1}}
+/* Aurora sections: slow hue drift on top of existing drift */
+.gh-aurora-section::before{animation:gh-aurora-drift 16s ease-in-out infinite alternate,gh-neon-drift 18s ease-in-out infinite alternate}
+/* Brand logos: lift + full colour on hover/touch */
+.gh-brand-mask img{transition:transform .45s cubic-bezier(.22,1,.36,1),filter .45s ease}
+@media(hover:hover){.gh-brand-mask img:hover{transform:translateY(-3px) scale(1.08);filter:drop-shadow(0 8px 14px rgb(76 29 149/.35))}}
+/* Review cards lift inside marquee */
+.gh-review-track>*{transition:transform .5s cubic-bezier(.22,1,.36,1),box-shadow .5s ease}
+@media(hover:hover){.gh-review-track>*:hover{transform:translateY(-6px) scale(1.015);box-shadow:0 26px 50px -20px rgb(76 29 149/.45)}}
+/* FREE pricing card: breathing emerald halo */
+.gh-price-free{box-shadow:0 30px 70px -24px rgb(5 150 105/.55)}
+@keyframes gh-free-halo{from{box-shadow:0 26px 60px -24px rgb(5 150 105/.45),0 0 0 0 rgb(16 185 129/.35)}to{box-shadow:0 38px 85px -24px rgb(5 150 105/.7),0 0 0 7px rgb(16 185 129/0)}}
+.gh-price-free{animation:gh-price-flow 9s ease-in-out infinite alternate,gh-float 9s ease-in-out infinite alternate,gh-free-halo 2.8s ease-in-out infinite alternate}
+/* Phone mockup: glare sweeps slowly, halo breathes */
+.gh-phone-glare{background:linear-gradient(115deg,transparent 30%,rgb(255 255 255/.20) 48%,transparent 62%);background-size:250% 100%;animation:gh-glare-sweep 5.5s ease-in-out infinite}
+@keyframes gh-glare-sweep{0%,55%{background-position:120% 0}90%,100%{background-position:-60% 0}}
+.gh-phone{box-shadow:0 40px 80px -28px rgb(12 53 39/.55),0 0 55px -12px rgb(124 58 237/.45),inset 0 0 0 2px rgb(255 255 255/.14)}
+/* Sticky CTA: FREE button shine loop, WhatsApp pulse ring */
+.gh-sticky-start{position:relative;overflow:hidden}
+.gh-sticky-start::after{content:"";position:absolute;inset-block:0;left:0;width:45%;background:#fff;opacity:0;filter:blur(6px);transform:translateX(-220%) skewX(-18deg);animation:gh-btn-shine-loop 2.8s ease-in-out infinite;pointer-events:none}
+.gh-sticky-wa{animation:gh-wa-ring 2.4s ease-out infinite}
+@keyframes gh-wa-ring{0%{box-shadow:0 0 0 0 rgb(37 211 102/.5)}70%,100%{box-shadow:0 0 0 11px rgb(37 211 102/0)}}
+.gh-back-top.is-show{animation:gh-arrow-bob 1.6s ease-in-out infinite alternate}
+/* Card icons pop a touch more on hover */
+@media(hover:hover) and (pointer:fine){.gh-card:hover .gh-live-icon{animation-play-state:paused;transform:scale(1.14) rotate(-4deg)}}
+.gh-live-icon{transition:transform .4s cubic-bezier(.22,1,.36,1)}
+/* Stat band numbers glow softly */
+.gh-stat-band .gh-stat{text-shadow:0 0 26px rgb(110 231 183/.18)}
+/* Selection + scrollbar in brand colours */
+.gh-landing ::selection{background:#7c3aed;color:#fff}
+@media(prefers-reduced-motion:reduce){
+  .gh-heading-accent::after,.gh-reveal p[class*="tracking-wide"],.gh-aurora-section::before,
+  .gh-price-free,.gh-phone-glare,.gh-sticky-start::after,.gh-sticky-wa,.gh-back-top.is-show{animation:none}
+  .gh-brand-mask img,.gh-review-track>*,.gh-live-icon{transition:none}
+}
