@@ -37,7 +37,7 @@ export function SiteHeader() {
           {/* Embedded data-URI logo: renders even where the public JPG is absent. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={LOGO_DATA_URI} alt="GasHisab logo" width={36} height={36} className="size-9 shrink-0 rounded-full border-2 border-white/70 bg-white object-cover shadow-[0_0_0_3px_rgba(168,85,247,0.25),0_0_20px_rgba(168,85,247,0.55)] sm:size-10" />
-          <span className="hidden text-base font-bold tracking-tight min-[420px]:inline sm:text-lg">
+          <span className="inline text-[15px] font-bold tracking-tight whitespace-nowrap sm:text-lg">
             <span className="text-[#7c3aed] dark:text-emerald-300">Gas</span>
             <span className="text-emerald-600 dark:text-emerald-300">Hisab</span>
           </span>

@@ -28,16 +28,19 @@ const LPG_BRANDS = [
   { name: "Laugfs", src: "/brands/laugfs.png" },
 ]
 
+/* The BIG headline itself rotates — same size/style every slide:
+   plain / magenta / plain / emerald-italic, crossfading with a soft
+   rise + blur so it feels like a video title change, not a jump cut. */
 const HEADLINES = {
   bn: [
-    "গোডাউনের স্টক — কোন ব্র্যান্ড কয়টা, সব চোখের সামনে।",
-    "রিফিলের হিসাব — খালি গেল, ভরা এলো, এক পয়সাও হারাবে না।",
-    "বাকি আদায় — কার কাছে কত, সব পরিষ্কার।",
+    ["বাকির খাতা থেকে", "মুক্তি", "— আপনার পুরো LPG ব্যবসা,", "এক হিসাবে।"],
+    ["খাতা-কলমের", "ঝামেলা শেষ", "— স্টক, রিফিল আর বাকি,", "সব মোবাইলে।"],
+    ["গোডাউনের হিসাব", "এখন পরিষ্কার", "— কোন ব্র্যান্ড কয়টা,", "চোখের সামনে।"],
   ],
   en: [
-    "Godown stock — every brand, every cylinder, always in sight.",
-    "Refill hisab — empties out, fulls in, nothing ever lost.",
-    "Due collection — who owes how much, always clear.",
+    ["বাকির খাতা থেকে", "মুক্তি", "— your whole LPG business,", "one hisab."],
+    ["Khata-kolom", "hassle is over", "— stock, refill and dues,", "all on your phone."],
+    ["Godown hisab,", "now crystal clear", "— every brand, every cylinder,", "right in sight."],
   ],
 } as const
 
@@ -45,10 +48,10 @@ export function Hero() {
   const { t, lang } = useLanguage()
   const [headline, setHeadline] = useState(0)
 
-  // Rotating headline — a new line every 3.6s, fade + slide up.
+  // Rotating BIG headline — a new slide every 4.2s, smooth crossfade.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const id = setInterval(() => setHeadline((i) => (i + 1) % HEADLINES.bn.length), 3600)
+    const id = setInterval(() => setHeadline((i) => (i + 1) % HEADLINES.bn.length), 4200)
     return () => clearInterval(id)
   }, [])
   const h = t.hero
@@ -148,21 +151,28 @@ export function Hero() {
               </span>
             </p>
 
-            <h1 className="mt-6 text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
-              <span className="gh-hero-word" style={{ animationDelay: "0.1s" }}>{h.titleA}</span>{" "}
-              <span className="gh-hero-word text-[#c026d3] dark:text-fuchsia-300" style={{ animationDelay: "0.26s" }}>{h.titleB}</span>{" "}
-              <span className="gh-hero-word" style={{ animationDelay: "0.42s" }}>{h.titleC}</span>{" "}
-              <span className="gh-hero-word text-emerald-600 italic dark:text-emerald-300" style={{ animationDelay: "0.58s" }}>{h.titleD}</span>
+            {/* BIG headline rotates: all slides stacked in one grid cell,
+                so height never jumps; inactive slides fade + rise + blur
+                out while the next melts in — video-title style. */}
+            <h1 className="gh-hero-in mt-6 grid text-[3.35rem] leading-[1.04] font-black tracking-tight text-balance sm:text-6xl xl:text-7xl">
+              {HEADLINES[lang].map((parts, i) => (
+                <span
+                  key={`${lang}-${i}`}
+                  aria-hidden={i !== headline}
+                  className={`col-start-1 row-start-1 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    i === headline
+                      ? "translate-y-0 opacity-100 blur-none"
+                      : "pointer-events-none translate-y-6 opacity-0 blur-[6px]"
+                  }`}
+                >
+                  <span>{parts[0]}</span>{" "}
+                  <span className="text-[#c026d3] dark:text-fuchsia-300">{parts[1]}</span>{" "}
+                  <span>{parts[2]}</span>{" "}
+                  <span className="text-emerald-600 italic dark:text-emerald-300">{parts[3]}</span>
+                </span>
+              ))}
             </h1>
-
-            {/* Rotating line alongside the headline — headline itself stays. */}
-            <div className="mt-5 flex min-h-8 items-center justify-center gap-3 lg:justify-start">
-              <span aria-hidden="true" className="hidden h-px w-10 bg-emerald-500/60 sm:block" />
-              <p key={`${lang}-${headline}`} className="gh-headline-rotate text-lg font-bold text-emerald-600 sm:text-xl dark:text-emerald-300">
-                {HEADLINES[lang][headline]}
-              </p>
-            </div>
-            <div aria-hidden="true" className="mt-2 flex items-center justify-center gap-1.5 lg:justify-start">
+            <div aria-hidden="true" className="mt-4 flex items-center justify-center gap-1.5 lg:justify-start">
               {HEADLINES.bn.map((_, i) => (
                 <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i === headline ? "w-7 bg-emerald-500" : "w-1.5 bg-muted-foreground/30"}`} />
               ))}
