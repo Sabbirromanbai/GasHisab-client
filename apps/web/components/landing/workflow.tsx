@@ -28,7 +28,7 @@ export function HowItWorks() {
           {t.how.steps.map((step, index) => (
             <li
               key={step.title}
-              className="gh-rise-in rounded-2xl border border-white/15 bg-white/[0.06] p-6 text-center md:text-left"
+              className="gh-card gh-rise-in rounded-2xl border border-white/15 bg-white/[0.06] p-6 text-center md:text-left"
               style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
             >
               <div className="flex justify-center md:justify-start">
@@ -71,7 +71,7 @@ export function RefillWorkflow() {
             return (
               <li key={step.title} className="contents">
                 <article
-                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm sm:text-left"
+                  className="gh-card gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm sm:text-left"
                   style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
                 >
                   <div className="mx-auto flex w-fit rounded-xl bg-[#c026d3]/10 p-2.5 sm:mx-0 dark:bg-fuchsia-400/10">

@@ -48,10 +48,10 @@ export function Hero() {
   const { t, lang } = useLanguage()
   const [headline, setHeadline] = useState(0)
 
-  // Rotating BIG headline — a new slide every 4.2s, smooth crossfade.
+  // Rotating BIG headline — a new slide every 7.5s — slow, so dealers can read it, smooth crossfade.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const id = setInterval(() => setHeadline((i) => (i + 1) % HEADLINES.bn.length), 4200)
+    const id = setInterval(() => setHeadline((i) => (i + 1) % HEADLINES.bn.length), 7500)
     return () => clearInterval(id)
   }, [])
   const h = t.hero
@@ -159,10 +159,10 @@ export function Hero() {
                 <span
                   key={`${lang}-${i}`}
                   aria-hidden={i !== headline}
-                  className={`col-start-1 row-start-1 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                  className={`col-start-1 row-start-1 transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                     i === headline
                       ? "translate-y-0 opacity-100 blur-none"
-                      : "pointer-events-none translate-y-6 opacity-0 blur-[6px]"
+                      : "pointer-events-none translate-y-8 opacity-0 blur-[10px]"
                   }`}
                 >
                   <span>{parts[0]}</span>{" "}
@@ -174,7 +174,7 @@ export function Hero() {
             </h1>
             <div aria-hidden="true" className="mt-4 flex items-center justify-center gap-1.5 lg:justify-start">
               {HEADLINES.bn.map((_, i) => (
-                <span key={i} className={`h-1.5 rounded-full transition-all duration-500 ${i === headline ? "w-7 bg-emerald-500" : "w-1.5 bg-muted-foreground/30"}`} />
+                <span key={i} className={`h-1.5 rounded-full transition-all duration-700 ${i === headline ? "w-7 bg-emerald-500" : "w-1.5 bg-muted-foreground/30"}`} />
               ))}
             </div>
 

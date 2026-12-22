@@ -46,7 +46,7 @@ export function Reports() {
               return (
                 <article
                   key={point.title}
-                  className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#c026d3]/50 hover:shadow-xl hover:shadow-[#c026d3]/5 dark:hover:border-fuchsia-400/40"
+                  className="gh-card gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 sm:text-left hover:border-[#c026d3]/50 hover:shadow-xl hover:shadow-[#c026d3]/5 dark:hover:border-fuchsia-400/40"
                   style={{ "--gh-delay": `${index * 0.12}s` } as CSSProperties}
                 >
                   <div className="flex justify-center sm:justify-start">
@@ -83,7 +83,7 @@ export function WhyGasHisab() {
             return (
               <article
                 key={point.title}
-                className="gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left"
+                className="gh-card gh-rise-in rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-shadow hover:shadow-md sm:text-left"
                 style={{ "--gh-delay": `${index * 0.09}s` } as CSSProperties}
               >
                 <div className="flex justify-center sm:justify-start">

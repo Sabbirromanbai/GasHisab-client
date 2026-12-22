@@ -90,7 +90,7 @@ export function Features() {
             return (
               <Reveal key={feature.title} delay={index * 70} className={`h-full ${index === 0 ? "sm:col-span-2" : ""}`}>
                 <article
-                  className="group h-full rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#7c3aed]/60 sm:text-left hover:shadow-xl hover:shadow-[#1e0a45]/10 dark:hover:border-emerald-400/50 dark:hover:shadow-violet-500/5"
+                  className="gh-card group h-full rounded-2xl border border-border bg-card p-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#7c3aed]/60 sm:text-left hover:shadow-xl hover:shadow-[#1e0a45]/10 dark:hover:border-emerald-400/50 dark:hover:shadow-violet-500/5"
                 >
                   <div className="flex items-start justify-center sm:justify-between">
                     <div className="inline-flex rounded-xl bg-[#7c3aed]/10 p-2.5 transition-transform duration-300 group-hover:scale-110 dark:bg-emerald-400/10">

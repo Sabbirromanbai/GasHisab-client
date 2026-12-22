@@ -147,35 +147,22 @@ export function AppDownload() {
             </div>
           </div>
 
-          {/* Visual — Sabbir's GasHisab logo on the brand field: a white
-              disc carrying the logo, wrapped in a slowly rotating dashed
-              ring with soft halos expanding behind it, the whole badge
-              gently floating. Auto animation (not hover), so it moves
-              on mobile too. */}
+          {/* Visual — a real phone with the real GasHisab app inside:
+              live demo dashboard screenshot in a floating phone frame,
+              brand glows behind, small glass chips drifting beside it. */}
           <div className="gh-rise-in" style={{ "--gh-delay": "0.15s" } as React.CSSProperties}>
-            <div className="relative mx-auto max-w-md overflow-hidden rounded-[2rem] bg-[#1e0a45] px-8 py-12 text-center shadow-[0_32px_64px_-28px_rgb(12_53_39/0.55)]">
-              {/* Ambient brand glows breathing behind the badge. */}
+            <div className="relative mx-auto max-w-md overflow-hidden rounded-[2rem] bg-[#1e0a45] px-8 py-12 shadow-[0_32px_64px_-28px_rgb(12_53_39/0.55)]">
               <div aria-hidden="true" className="gh-animate-pulse-soft pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[#10b981]/20 blur-3xl" />
-              <div aria-hidden="true" className="gh-animate-pulse-soft pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#10b981]/25 blur-3xl" style={{ animationDelay: "1.2s" }} />
-
-              <div className="gh-animate-float-slow relative mx-auto w-fit">
-                {/* Expanding halos behind the badge. */}
-                <span aria-hidden="true" className="gh-card-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#6ee7b7]/35" />
-                <span aria-hidden="true" className="gh-card-ring pointer-events-none absolute inset-0 rounded-full border-2 border-[#10b981]/30" style={{ animationDelay: "1.7s" }} />
-                {/* Slowly rotating dashed ring. */}
-                <span aria-hidden="true" className="gh-spin-slow pointer-events-none absolute -inset-3 rounded-full border-2 border-dashed border-[#6ee7b7]/40" />
-                <div className="relative rounded-full bg-white p-2.5 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.65)]">
+              <div aria-hidden="true" className="gh-animate-pulse-soft pointer-events-none absolute -bottom-20 -left-16 h-52 w-52 rounded-full bg-[#c026d3]/25 blur-3xl" style={{ animationDelay: "1.2s" }} />
+              <div className="gh-phone relative mx-auto">
+                <div className="gh-phone-screen">
+                  <span aria-hidden="true" className="gh-phone-notch" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/gashisab-logo.jpg"
-                    alt="GasHisab — Manage Your LPG Business Smarter"
-                    width={224}
-                    height={224}
-                    className="h-48 w-48 rounded-full sm:h-56 sm:w-56"
-                  />
+                  <img src="/app-phone.jpg" alt="GasHisab app — dashboard on a phone" width={620} height={1342} loading="lazy" />
+                  <span aria-hidden="true" className="gh-phone-glare" />
                 </div>
               </div>
-              <p className="relative mt-8 text-sm font-semibold tracking-wide text-[#10b981]">
+              <p className="relative mt-8 text-center text-sm font-semibold tracking-wide text-[#10b981]">
                 Manage Your LPG Business Smarter
               </p>
             </div>

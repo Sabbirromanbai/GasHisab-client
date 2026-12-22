@@ -63,7 +63,7 @@ export function Faq() {
           {t.faq.items.map((faq, index) => (
             <details
               key={faq.q}
-              className="gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
+              className="gh-card gh-rise-in group rounded-2xl border border-border bg-card px-5 shadow-sm"
               style={{ "--gh-delay": `${Math.min(index * 0.07, 0.35)}s` } as CSSProperties}
             >
               <summary className="flex cursor-pointer list-none items-center justify-center gap-4 py-4 text-center font-semibold text-card-foreground sm:justify-between sm:text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
