@@ -1386,3 +1386,22 @@
   .gh-bento-bars > span, .gh-tab-progress, .gh-cta-glow, .gh-scrub-tilt { animation: none; }
   .gh-faq .gh-faq-body { transition: none; }
 }
+
+/* ==== Reviews (2026-12-22): dual marquee, opposite directions ==== */
+.gh-review-mask {
+  mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
+}
+.gh-review-track { animation: gh-marquee 62s linear infinite; will-change: transform; }
+.gh-review-reverse { animation-direction: reverse; animation-duration: 72s; }
+.gh-review-mask:hover .gh-review-track,
+.gh-review-mask:focus-within .gh-review-track { animation-play-state: paused; }
+.gh-review-star { animation: gh-review-star 2.6s ease-in-out var(--gh-delay, 0s) infinite; }
+@keyframes gh-review-star {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.22) rotate(10deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-review-track, .gh-review-star { animation: none; }
+  .gh-review-mask { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
+}
